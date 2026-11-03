@@ -123,6 +123,11 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-11-03** — **Daily calls PAUSED (founder request) + prod incident (PM).** New kill switch
+  `AUTO_CALLS_PAUSED=1` (set on the `edg3` Railway service) skips the daily briefing loop + the Whoop
+  gratitude auto-call; user-initiated + inbound calls unaffected. Delete the variable to resume.
+  ⚠️ INCIDENT: the deploy from a Windows checkout shipped CRLF `scripts/start.sh` → container crashloop
+  ("set: Illegal option -"), v1 down ~8 min (15:20–15:28 ET). Fixed (LF) + `.gitattributes` forces LF on `*.sh`.
 - **2026-06-13** — **Call-time reminder sync + research misheard-address fix (Core).**
   - **[T1 BUG FIX] Call-time change now syncs the calendar reminder.**
     - **ROOT CAUSE:** `POST /api/onboarding/call-time` updated `call_time` in the DB (scheduler
