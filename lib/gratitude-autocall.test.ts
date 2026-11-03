@@ -63,6 +63,13 @@ describe('R19 T2 — gratitude auto-call re-fire guard', () => {
     expect(h.scheduleCalls).toEqual([1]); // still just the one
   });
 
+  it('AUTO_CALLS_PAUSED=1 places no gratitude auto-call', async () => {
+    makeGratitudeUser(1);
+    process.env.AUTO_CALLS_PAUSED = '1';
+    try { await runGratitudeAutoCall(NOW); } finally { delete process.env.AUTO_CALLS_PAUSED; }
+    expect(h.scheduleCalls).toEqual([]);
+  });
+
   it('does not re-call even if scheduleOpenCall throws (call failed / hung up)', async () => {
     makeGratitudeUser(1);
     h.scheduleThrows = true;

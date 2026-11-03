@@ -95,6 +95,7 @@ export async function runProactiveNotifications(now: Date = new Date()): Promise
  * Self-gated + best-effort: a per-user failure never aborts the sweep. Injectable `now` for tests.
  */
 export async function runGratitudeAutoCall(now: Date = new Date()): Promise<void> {
+  if (process.env.AUTO_CALLS_PAUSED?.trim() === '1') return; // founder kill switch — see autoCallsPaused() in lib/scheduler.ts
   const users = getDb().prepare('SELECT * FROM users WHERE gratitude_mode = 1').all() as User[];
   if (!users.length) return;
   // Dynamic import avoids a static cycle (scheduler imports this module).

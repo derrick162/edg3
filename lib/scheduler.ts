@@ -600,7 +600,17 @@ export function startScheduler() {
 }
 
 // Exported for testing (injectable `now` makes time-based logic deterministic in tests).
+/**
+ * Founder kill switch (2026-11-03, post-freeze): AUTO_CALLS_PAUSED=1 on the Railway service stops every
+ * AUTOMATIC outbound call (the daily briefing + the Whoop gratitude auto-call). User-initiated calls
+ * (dashboard "call me now", journal) and inbound calls are untouched. Unset/anything else = calls run.
+ */
+export function autoCallsPaused(): boolean {
+  return process.env.AUTO_CALLS_PAUSED?.trim() === '1';
+}
+
 export async function checkAndInitiateCalls(now: Date = new Date()) {
+  if (autoCallsPaused()) return;
   const db = getDb();
   const today = format(now, 'yyyy-MM-dd');
 

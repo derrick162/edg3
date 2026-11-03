@@ -115,6 +115,21 @@ beforeEach(() => {
 
 // ── 1. catch-up window ────────────────────────────────────────────────────────
 
+describe('AUTO_CALLS_PAUSED kill switch', () => {
+  afterEach(() => { delete process.env.AUTO_CALLS_PAUSED; });
+  it('places no daily call while paused, even exactly at call_time', async () => {
+    process.env.AUTO_CALLS_PAUSED = '1';
+    await checkAndInitiateCalls(nyTime('2026-06-11', 7, 0));
+    expect(h.briefingCreatePending).not.toHaveBeenCalled();
+    expect(h.initiateCall).not.toHaveBeenCalled();
+  });
+  it('calls resume when the switch is anything but 1', async () => {
+    process.env.AUTO_CALLS_PAUSED = '0';
+    await checkAndInitiateCalls(nyTime('2026-06-11', 7, 0));
+    expect(h.briefingCreatePending).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('scheduler catch-up window', () => {
   it('fires exactly at call_time', async () => {
     await checkAndInitiateCalls(nyTime('2026-06-11', 7, 0));
