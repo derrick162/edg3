@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { isPhotoItemId } from '@/lib/game/quests';
 
 // POST /api/game/discover { id } — the player interacted with a new item for the first time.
 // Owner-scoped; a second call for the same item is a no-op (returns discovered:false).
@@ -15,6 +16,7 @@ export async function POST(req: NextRequest) {
   let body: { id?: number; kind?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
   if (typeof body.id !== 'number') return NextResponse.json({ error: 'id required' }, { status: 400 });
+  if (isPhotoItemId(body.id)) return NextResponse.json({ discovered: false }); // the player's own photo items are never "new"
 
   const discovered = gameQueries.markDiscovered(user.id, body.id);
   if (discovered) gameQueries.recordEvent(user.id, 'change_discovered', { kind: typeof body.kind === 'string' ? body.kind.slice(0, 16) : 'unknown' });

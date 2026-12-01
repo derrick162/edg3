@@ -15,6 +15,7 @@ import {
 } from './catalog';
 import { interpretAnswer, playerSideOfTranscript, type Interpretation, type InterpretContext } from './interpret';
 import { ensureItemArt } from './itemArt';
+import { PHOTO_ITEM_ID_BASE, questById } from './quests';
 
 export interface WorldDelta {
   avatar: AvatarAccessory | null;
@@ -126,9 +127,25 @@ export interface WorldStateItem {
   particles?: string; bed?: string;
 }
 
+/** A town item made from the player's own photo (latest ready one per quest). */
+export interface PhotoWorldItem {
+  /** Town-list id: PHOTO_ITEM_ID_BASE + the submission id (never collides with game_world_items). */
+  id: number;
+  photoItemId: number;
+  questId: string;
+  name: string;
+  x: number; y: number;
+  mode: 'upright' | 'flat';
+  stand: 'easel' | 'table';
+  size: number;
+  assetUrl: string;
+  createdAt: string;
+}
+
 export interface WorldState {
   player: { avatarId: string; avatarName: string; callTime: string; active: boolean; createdAt: string } | null;
   items: WorldStateItem[];
+  photoItems: PhotoWorldItem[];
   undiscovered: number;
   calls: Array<{ id: number; date: string; question: string; status: GameCall['status']; themeId: string | null; trigger: string }>;
   nextQuestion: string | null;
@@ -155,7 +172,7 @@ export function assignStorage<T extends { kind: string; discovered: boolean }>(i
 
 export function buildWorldState(userId: number): WorldState {
   const player: GamePlayer | undefined = gameQueries.getPlayer(userId);
-  if (!player) return { player: null, items: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false };
+  if (!player) return { player: null, items: [], photoItems: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false };
 
   const items: WorldStateItem[] = assignStorage(gameQueries.listItems(userId).flatMap((row): WorldStateItem[] => {
     const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
@@ -171,6 +188,15 @@ export function buildWorldState(userId: number): WorldState {
     return [{ ...base, name: am.name, desc: am.desc, particles: am.particles, bed: am.bed }];
   }));
 
+  const seenQuests = new Set<string>();
+  const photoItems: PhotoWorldItem[] = [];
+  for (const p of gameQueries.listPhotoItems(userId)) { // newest first: the latest ready item per quest is the one on the stand
+    if (p.status !== 'ready' || seenQuests.has(p.quest_id)) continue;
+    const q = questById(p.quest_id); if (!q) continue;
+    seenQuests.add(p.quest_id);
+    photoItems.push({ id: PHOTO_ITEM_ID_BASE + p.id, photoItemId: p.id, questId: q.id, name: q.title, x: p.tile_x, y: p.tile_y, mode: q.placement.mode, stand: q.placement.stand, size: q.placement.size, assetUrl: `/api/game/quests/items/${p.id}/asset`, createdAt: p.created_at });
+  }
+
   const calls = gameQueries.recentCalls(userId, 14);
   const lastAnswered = calls.find(c => c.status === 'answered');
   return {
@@ -182,6 +208,7 @@ export function buildWorldState(userId: number): WorldState {
       createdAt: player.created_at,
     },
     items,
+    photoItems,
     undiscovered: items.filter(i => !i.discovered).length,
     calls: calls.map(c => ({ id: c.id, date: c.call_date, question: c.question_text, status: c.status, themeId: c.theme_id, trigger: c.trigger })),
     nextQuestion: lastAnswered?.next_question ?? null,

@@ -145,7 +145,7 @@ describe('buildWorldState + discovery', () => {
   });
   it('returns an empty state for a user with no player', () => {
     makeUser(3);
-    expect(buildWorldState(3)).toEqual({ player: null, items: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false });
+    expect(buildWorldState(3)).toEqual({ player: null, items: [], photoItems: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false });
   });
 });
 

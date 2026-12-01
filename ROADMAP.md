@@ -124,6 +124,12 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 13)** — **Edg3 Game: photo → town item.** A saved photo plus a quest becomes one
+  idempotent submission; a background job strips metadata, asks the OpenAI image edit model for a
+  transparent cutout of the subject, verifies the PNG really has a background and a subject, stores it
+  encrypted and stands it on the quest's easel (or plate) in the town. Camera review gained "Put it in
+  my town as…" / Use photo; My captures shows progress with Visit item / Try again. Needs
+  `OPENAI_API_KEY` on `edg3` for real generations; dev stub verified the whole path. Spec §5q.
 - **2026-12-01 (late, 12)** — **Edg3 Game: camera captures.** 📷 opens a camera modal: photo (JPEG) or
   short video (≤ 20 s, with sound), review + caption, explicit Save. Saved into `game_captures`
   (owner-only, bytes + note encrypted at rest with new binary crypto helpers, in the deletion order),

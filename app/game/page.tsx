@@ -18,6 +18,7 @@ const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
 const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
 import MessagePanel, { RevealPanel } from './MessagePanel';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
+import { photoItemId } from './three/objects';
 
 /** 3D unless the URL asks for 2D or the device has no WebGL. */
 function pickRenderer(): '3d' | '2d' {
@@ -102,6 +103,10 @@ export default function GamePage() {
   const townItems: CanvasTownItem[] = useMemo(() => (state?.items ?? [])
     .filter(i => i.kind === 'town' && !i.stored && typeof i.x === 'number' && typeof i.y === 'number')
     .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered })), [state]);
+  // The player's own photo cutouts on their quest stands (latest ready per quest). Id space is separate.
+  const photoTownItems: CanvasTownItem[] = useMemo(() => (state?.photoItems ?? [])
+    .map(p => ({ id: p.id, itemId: photoItemId(p.mode, p.stand, p.size, p.assetUrl), name: p.name, x: p.x, y: p.y, sprite: 'snapshot' as ObjectSprite, discovered: true })), [state]);
+  const allTownItems = useMemo(() => [...townItems, ...photoTownItems], [townItems, photoTownItems]);
   // Found town items leave the lawn in batches of three (server rule, `assignStorage`) and live here instead.
   const stored: WorldStateItem[] = useMemo(() => (state?.items ?? []).filter(i => i.kind === 'town' && i.stored), [state]);
   const storedCountRef = useRef<number | null>(null);
@@ -216,13 +221,13 @@ export default function GamePage() {
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       {renderer === '2d' ? (
-        <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems}
+        <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
-        <Town3D avatarId={state.player.avatarId} equipped={equipped} townItems={townItems}
+        <Town3D avatarId={state.player.avatarId} equipped={equipped} townItems={allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -354,9 +359,11 @@ export default function GamePage() {
       {/* camera: take a photo or a short video (quest proof later) */}
       {panel === 'capture' && (
         <CaptureModal onClose={() => setPanel('none')} onShowList={() => setPanel('captures')}
-          onSaved={(kind) => { showToast(kind === 'photo' ? 'Photo saved to your captures.' : 'Video saved to your captures.'); if (soundOn) playUi('discover'); setPanel('captures'); }} />
+          onSaved={(kind, questStarted) => { showToast(questStarted ? 'Creating your town item… you can keep playing.' : kind === 'photo' ? 'Photo saved to your captures.' : 'Video saved to your captures.', 6000); if (soundOn) playUi('discover'); setPanel('captures'); }} />
       )}
-      {panel === 'captures' && <CapturesPanel onClose={() => setPanel('none')} onCapture={() => setPanel('capture')} />}
+      {panel === 'captures' && <CapturesPanel onClose={() => setPanel('none')} onCapture={() => setPanel('capture')}
+        onVisit={(townId) => { setPanel('none'); setNavTarget({ id: townId }); if (soundOn) playUi('blip'); }}
+        onChanged={() => { void load(false); }} />}
 
       {/* storage: found town items, tidied off the lawn three at a time */}
       {panel === 'storage' && (

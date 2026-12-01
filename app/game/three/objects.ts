@@ -32,6 +32,42 @@ function artTexture(sprite: ObjectSprite): THREE.CanvasTexture {
 
 const brass = () => new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 0.9 });
 
+/** Photo items encode their placement in the itemId: photo:<upright|flat>:<easel|table>:<size>:<assetUrl>. */
+export function photoItemId(mode: 'upright' | 'flat', stand: 'easel' | 'table', size: number, assetUrl: string): string { return `photo:${mode}:${stand}:${size}:${assetUrl}`; }
+
+function buildPhotoStand(group: THREE.Group, track: <T extends { dispose(): void }>(d: T) => T, spec: { mode: 'upright' | 'flat'; stand: 'easel' | 'table'; size: number; assetUrl: string }, isDisposed: () => boolean): number {
+  const wood = track(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.8 }));
+  const plateMat = track(new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.35, metalness: 0.05 }));
+  let top = 1.0, surfaceY = 0, surfaceZ = 0, tilt = 0;
+  if (spec.stand === 'easel') {
+    // two legs + a back leg + a ledge; the cutout leans back a touch, facing the plaza (south, +z)
+    const leg = (x: number, z: number, rz: number, rx: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 1.3, 8), wood); m.position.set(x, 0.65, z); m.rotation.set(rx, 0, rz); group.add(m); };
+    leg(-0.3, 0.05, 0.16, 0.0); leg(0.3, 0.05, -0.16, 0.0); leg(0, -0.25, 0, -0.35);
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.04, 0.08), wood); ledge.position.set(0, 0.5, 0.08); group.add(ledge);
+    surfaceY = 0.52; surfaceZ = 0.06; tilt = -0.12; top = 1.45;
+  } else {
+    // a small round table and a plate
+    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 28), wood); tableTop.position.y = 0.7; group.add(tableTop);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.68, 10), wood); post.position.y = 0.35; group.add(post);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.04, 20), wood); foot.position.y = 0.02; group.add(foot);
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.025, 36), plateMat); plate.position.y = 0.735; group.add(plate);
+    surfaceY = 0.75; top = 1.05;
+  }
+  new THREE.TextureLoader().load(spec.assetUrl, (tex) => {
+    if (isDisposed()) { tex.dispose(); return; }
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; track(tex);
+    const img = tex.image as { width: number; height: number };
+    const aspect = img.width / img.height, s = spec.size;
+    const w = aspect >= 1 ? s : s * aspect, h = aspect >= 1 ? s / aspect : s; // fit inside size×size, never stretched
+    const mat = track(new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }));
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    if (spec.mode === 'upright') { plane.position.set(0, surfaceY + h / 2, surfaceZ); plane.rotation.x = tilt; }
+    else { plane.rotation.x = -Math.PI / 2; plane.position.set(0, surfaceY + 0.012, 0); }
+    group.add(plane);
+  }, undefined, () => { /* asset missing: the stand stays */ });
+  return top;
+}
+
 export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?: string): ItemHandle {
   const group = new THREE.Group(); group.position.set(tx + 0.5, 0, ty + 0.5);
   const disposables: Array<{ dispose(): void }> = [];
@@ -84,6 +120,9 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?:
       group.add(model);
       top = 0.95;
     });
+  } else if (sprite === 'snapshot' && itemId?.startsWith('photo:')) {
+    const [, mode, stand, size, ...rest] = itemId.split(':');
+    top = buildPhotoStand(group, track, { mode: mode as 'upright' | 'flat', stand: stand as 'easel' | 'table', size: Number(size) || 1, assetUrl: rest.join(':') }, () => disposed);
   } else {
     const tex = track(artTexture(sprite));
     const billMat = track(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));

@@ -57,7 +57,8 @@ export type ObjectSprite =
   | 'recordPlayer' | 'bandstand' | 'foodCart' | 'bakery' | 'flowerBed' | 'greenhouse' | 'easel' | 'mural'
   | 'writingDesk' | 'mailbox' | 'stretchBars' | 'hoop' | 'bookNook' | 'readingBench' | 'picnicTable'
   | 'campfire' | 'signpost' | 'balloon' | 'workbench' | 'windmill' | 'dock' | 'rowboat' | 'arcade'
-  | 'chessTable' | 'telescope' | 'observatory' | 'wishingWell' | 'lanterns';
+  | 'chessTable' | 'telescope' | 'observatory' | 'wishingWell' | 'lanterns'
+  | 'snapshot';
 
 /** Short synthesized sound loops the player hears when they interact (see ./sfx.ts). */
 export type LoopSound =

@@ -744,6 +744,26 @@ export function initSchema(db: Database.Database) {
       created_at  TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_game_captures_user ON game_captures(user_id, id);
+    -- Edg3 Game photo → town item: one row per (player, capture); the generated cutout lives here
+    -- encrypted; tile_x/tile_y is where the quest's stand shows it. status: pending → ready | failed.
+    CREATE TABLE IF NOT EXISTS game_photo_items (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id     INTEGER NOT NULL REFERENCES users(id),
+      quest_id    TEXT NOT NULL,
+      capture_id  INTEGER NOT NULL REFERENCES game_captures(id),
+      status      TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','ready','failed')),
+      error       TEXT,
+      asset       BLOB,
+      asset_mime  TEXT,
+      width       INTEGER,
+      height      INTEGER,
+      tile_x      INTEGER NOT NULL,
+      tile_y      INTEGER NOT NULL,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, capture_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_photo_items_user ON game_photo_items(user_id, id);
     -- Edg3 Game generated art: one sprite per CATALOG object (not per player, no personal data),
     -- produced once by the images API and shared by everyone. See lib/game/itemArt.ts.
     CREATE TABLE IF NOT EXISTS game_item_art (
@@ -1861,6 +1881,7 @@ export const schedulerLockQueries = {
 // both read this, so adding a user-scoped table without adding it here fails the test.
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
+  'game_photo_items',  // FK capture_id → game_captures; delete first
   'game_captures',
   'game_events',
   'game_messages',     // FK game_call_id → game_calls; delete first
@@ -3862,6 +3883,30 @@ export const gameQueries = {
   countCaptures: (userId: number): number =>
     (getDb().prepare('SELECT COUNT(*) AS n FROM game_captures WHERE user_id = ?').get(userId) as { n: number }).n,
 
+  // ── photo → town items (owner-scoped; asset encrypted at rest) ──
+  addPhotoItem: (userId: number, questId: string, captureId: number, tileX: number, tileY: number): number =>
+    Number(getDb().prepare('INSERT INTO game_photo_items (user_id, quest_id, capture_id, tile_x, tile_y) VALUES (?, ?, ?, ?, ?)').run(userId, questId, captureId, tileX, tileY).lastInsertRowid),
+  getPhotoItem: (userId: number, id: number): GamePhotoItem | undefined =>
+    getDb().prepare('SELECT id, user_id, quest_id, capture_id, status, error, asset_mime, width, height, tile_x, tile_y, created_at, updated_at FROM game_photo_items WHERE id = ? AND user_id = ?').get(id, userId) as GamePhotoItem | undefined,
+  /** Internal (background job): any owner. */
+  getPhotoItemAny: (id: number): GamePhotoItem | undefined =>
+    getDb().prepare('SELECT id, user_id, quest_id, capture_id, status, error, asset_mime, width, height, tile_x, tile_y, created_at, updated_at FROM game_photo_items WHERE id = ?').get(id) as GamePhotoItem | undefined,
+  getPhotoItemByCapture: (userId: number, captureId: number): GamePhotoItem | undefined =>
+    getDb().prepare('SELECT id, user_id, quest_id, capture_id, status, error, asset_mime, width, height, tile_x, tile_y, created_at, updated_at FROM game_photo_items WHERE user_id = ? AND capture_id = ?').get(userId, captureId) as GamePhotoItem | undefined,
+  listPhotoItems: (userId: number, limit = 60): GamePhotoItem[] =>
+    getDb().prepare('SELECT id, user_id, quest_id, capture_id, status, error, asset_mime, width, height, tile_x, tile_y, created_at, updated_at FROM game_photo_items WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as GamePhotoItem[],
+  setPhotoItemStatus: (id: number, status: GamePhotoItem['status'], error: string | null): void => {
+    getDb().prepare("UPDATE game_photo_items SET status = ?, error = ?, updated_at = datetime('now') WHERE id = ?").run(status, error, id);
+  },
+  setPhotoItemAsset: (id: number, asset: Buffer, mime: string, width: number, height: number): void => {
+    getDb().prepare("UPDATE game_photo_items SET status = 'ready', error = NULL, asset = ?, asset_mime = ?, width = ?, height = ?, updated_at = datetime('now') WHERE id = ?").run(encryptBytes(asset), mime, width, height, id);
+  },
+  /** The decrypted cutout (owner-scoped; undefined unless ready). */
+  getPhotoItemAsset: (userId: number, id: number): { bytes: Buffer; mime: string } | undefined => {
+    const row = getDb().prepare("SELECT asset, asset_mime FROM game_photo_items WHERE id = ? AND user_id = ? AND status = 'ready'").get(id, userId) as { asset: Buffer | null; asset_mime: string | null } | undefined;
+    return row?.asset ? { bytes: decryptBytes(Buffer.from(row.asset)), mime: row.asset_mime ?? 'image/png' } : undefined;
+  },
+
   // ── generated item art (catalog-level cache, see lib/game/itemArt.ts) ──
   getItemArt: (itemId: string): { item_id: string; mime: string; bytes: Buffer; prompt: string; model: string; created_at: string } | undefined =>
     getDb().prepare('SELECT * FROM game_item_art WHERE item_id = ?').get(itemId) as { item_id: string; mime: string; bytes: Buffer; prompt: string; model: string; created_at: string } | undefined,
@@ -3885,6 +3930,22 @@ export interface GameCapture {
   quest: string | null;
   status: 'saved' | 'reviewed' | 'completed';
   created_at: string;
+}
+
+export interface GamePhotoItem {
+  id: number;
+  user_id: number;
+  quest_id: string;
+  capture_id: number;
+  status: 'pending' | 'ready' | 'failed';
+  error: string | null;
+  asset_mime: string | null;
+  width: number | null;
+  height: number | null;
+  tile_x: number;
+  tile_y: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface GameMessage {

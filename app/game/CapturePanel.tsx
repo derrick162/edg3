@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAPTURE_LIMITS, type CaptureKind } from '@/lib/game/captures';
 import { pickScreenRecordingMime, formatDuration } from '@/lib/screenRecording';
+import { PHOTO_QUESTS } from '@/lib/game/quests';
 
 type Facing = 'environment' | 'user';
 
@@ -26,7 +27,7 @@ function Sheet({ children, onClose, title }: { children: React.ReactNode; onClos
   );
 }
 
-export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => void; onSaved: (kind: CaptureKind) => void; onShowList: () => void }) {
+export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => void; onSaved: (kind: CaptureKind, questStarted: boolean) => void; onShowList: () => void }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -42,6 +43,8 @@ export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => 
   const [result, setResult] = useState<{ blob: Blob; url: string; durationMs: number | null } | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  // photos can become a town item for a quest (default: the generic snapshot quest); '' = just keep the photo
+  const [quest, setQuest] = useState<string>(PHOTO_QUESTS[0]?.id ?? '');
 
   const stopStream = useCallback(() => {
     recorderRef.current?.state === 'recording' && recorderRef.current.stop();
@@ -116,9 +119,15 @@ export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => 
       if (result.durationMs != null) q.set('duration', String(result.durationMs));
       if (note.trim()) q.set('note', note.trim());
       const res = await fetch(`/api/game/captures?${q}`, { method: 'POST', headers: { 'Content-Type': result.blob.type || (mode === 'photo' ? 'image/jpeg' : 'video/webm') }, body: result.blob });
-      const j = (await res.json().catch(() => ({}))) as { error?: string };
+      const j = (await res.json().catch(() => ({}))) as { error?: string; id?: number };
       if (!res.ok) { setError(j.error ?? `Could not save (HTTP ${res.status})`); return; }
-      onSaved(mode);
+      let questStarted = false;
+      if (mode === 'photo' && quest && typeof j.id === 'number') {
+        // idempotent on the capture id: a double-tap or a reconnect never makes a second item
+        const sub = await fetch('/api/game/quests/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ captureId: j.id, questId: quest }) }).catch(() => null);
+        questStarted = !!sub?.ok;
+      }
+      onSaved(mode, questStarted);
     } catch { setError('Could not save. Check your connection and try again.'); }
     finally { setSaving(false); }
   };
@@ -164,8 +173,17 @@ export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => 
       ) : (
         <div style={{ marginTop: 12 }}>
           <input value={note} onChange={e => setNote(e.target.value.slice(0, CAPTURE_LIMITS.noteMaxChars))} placeholder="What is this? (optional)" className="input" style={{ width: '100%', marginBottom: 10 }} />
+          {mode === 'photo' && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 10 }}>
+              <span style={{ color: 'var(--muted)' }}>Put it in my town as</span>
+              <select value={quest} onChange={e => setQuest(e.target.value)} className="input" style={{ flex: 1 }}>
+                {PHOTO_QUESTS.map(q => <option key={q.id} value={q.id}>{q.title}</option>)}
+                <option value="">Just keep the photo</option>
+              </select>
+            </label>
+          )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save to my captures'}</button>
+            <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : mode === 'photo' && quest ? 'Use photo' : 'Save to my captures'}</button>
             <button type="button" className="btn-secondary" disabled={saving} onClick={retake}>Retake</button>
             <span style={{ color: 'var(--muted)', fontSize: 12 }}>{sizeMb} MB{result.durationMs != null ? ` · ${formatDuration(result.durationMs / 1000)}` : ''}</span>
           </div>
@@ -177,15 +195,33 @@ export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => 
 
 interface CaptureRow { id: number; kind: CaptureKind; mime: string; size: number; durationMs: number | null; note: string | null; quest: string | null; status: 'saved' | 'reviewed' | 'completed'; createdAt: string }
 
-export function CapturesPanel({ onClose, onCapture }: { onClose: () => void; onCapture: () => void }) {
+interface PhotoItemRow { id: number; townId: number; questId: string; questTitle: string; captureId: number; status: 'pending' | 'ready' | 'failed'; error: string | null; assetUrl: string | null; createdAt: string }
+
+export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onClose: () => void; onCapture: () => void; onVisit?: (townId: number) => void; onChanged?: () => void }) {
   const [rows, setRows] = useState<CaptureRow[] | null>(null);
+  const [items, setItems] = useState<PhotoItemRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const readyCountRef = useRef<number | null>(null);
   const load = useCallback(async () => {
-    try { const res = await fetch('/api/game/captures', { cache: 'no-store' }); if (!res.ok) throw new Error(`HTTP ${res.status}`); setRows(((await res.json()) as { captures: CaptureRow[] }).captures); }
-    catch { setError('Could not load your captures.'); }
-  }, []);
+    try {
+      const [a, b] = await Promise.all([fetch('/api/game/captures', { cache: 'no-store' }), fetch('/api/game/quests/items', { cache: 'no-store' })]);
+      if (!a.ok || !b.ok) throw new Error('HTTP');
+      setRows(((await a.json()) as { captures: CaptureRow[] }).captures);
+      const list = ((await b.json()) as { items: PhotoItemRow[] }).items; setItems(list);
+      const ready = list.filter(i => i.status === 'ready').length;
+      if (readyCountRef.current !== null && ready > readyCountRef.current) onChanged?.(); // a new cutout just landed in town
+      readyCountRef.current = ready;
+    } catch { setError('Could not load your captures.'); }
+  }, [onChanged]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
+  // poll while something is still being made
+  useEffect(() => {
+    if (!items.some(i => i.status === 'pending')) return;
+    const id = window.setInterval(() => { void load(); }, 5000);
+    return () => window.clearInterval(id);
+  }, [items, load]);
+  const retry = async (id: number) => { await fetch(`/api/game/quests/items/${id}/retry`, { method: 'POST' }).catch(() => null); void load(); };
   const remove = async (id: number) => {
     if (!window.confirm('Delete this capture? This cannot be undone.')) return;
     await fetch(`/api/game/captures/${id}`, { method: 'DELETE' }).catch(() => null); void load();
@@ -196,6 +232,26 @@ export function CapturesPanel({ onClose, onCapture }: { onClose: () => void; onC
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Photos and videos you took in the game. Only you can see them. Quest review is coming: for now each one is simply kept.</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}><button type="button" className="btn-primary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={onCapture}>📷 New capture</button></div>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
+      {items.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Town items from your photos</div>
+          {items.map(it => (
+            <div key={it.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 8, background: '#0b0b12', display: 'grid', placeItems: 'center', overflow: 'hidden', flex: 'none' }}>
+                {it.assetUrl ? <img src={it.assetUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: 18 }}>{it.status === 'failed' ? '⚠️' : '⏳'}</span>}
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{it.questTitle}</div>
+                <div style={{ fontSize: 12, color: it.status === 'failed' ? 'var(--warning)' : 'var(--muted)' }}>
+                  {it.status === 'pending' ? 'Creating your town item…' : it.status === 'ready' ? 'In your town' : `Could not make it${it.error ? `: ${it.error}` : ''}`}
+                </div>
+              </div>
+              {it.status === 'ready' && onVisit && <button type="button" className="btn-primary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => onVisit(it.townId)}>Visit item</button>}
+              {it.status === 'failed' && <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => void retry(it.id)}>Try again</button>}
+            </div>
+          ))}
+        </div>
+      )}
       {rows && rows.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>Nothing yet.</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
         {rows?.map(r => (
