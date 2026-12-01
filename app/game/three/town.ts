@@ -234,7 +234,54 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   });
 
   // ── buildings ──
-  const wallMats = { home: track(MAT.wallHome()), cafe: track(MAT.wallCafe()), workshop: track(MAT.wallWorkshop()) };
+  // House kit (home + café variants of one kit) in the plaza packs' language: graphite stone plinth with the paving
+  // maps, plastered / brick walls from small procedural canvases, teal standing-seam roofs with brass ridge and
+  // seams, brass-framed warm windows, a brass wall lantern by the door, a stone step and a paved apron.
+  const wallCanvas = (base: [number, number, number], brick: boolean) => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256; const ctx = c.getContext('2d')!;
+    ctx.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) { const v = (hash01(i, 3, 91) - 0.5) * 22; ctx.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${Math.abs(v) / 255})`; ctx.fillRect(hash01(i, 5, 92) * 256, hash01(i, 7, 93) * 256, 3, 3); }
+    if (brick) { ctx.strokeStyle = 'rgba(40,24,18,0.55)'; ctx.lineWidth = 2; for (let y = 0; y < 256; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); for (let x = (y / 16) % 2 ? 0 : 24; x < 256; x += 48) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 16); ctx.stroke(); } } }
+    else { ctx.strokeStyle = 'rgba(70,60,50,0.18)'; ctx.lineWidth = 1.5; for (let y = 40; y < 256; y += 72) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); } }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1.6, 1.5); return t;
+  };
+  const plasterTex = track(wallCanvas([176, 160, 138], false)), brickTex = track(wallCanvas([128, 78, 62], true));
+  const wallMats = {
+    home: track(new THREE.MeshStandardMaterial({ map: plasterTex, color: 0xcfc3ad, roughness: 0.92 })),
+    cafe: track(new THREE.MeshStandardMaterial({ map: brickTex, color: 0xd8b8a8, roughness: 0.9 })),
+    workshop: track(MAT.wallWorkshop()),
+  };
+  const seamRoof = track(new THREE.MeshStandardMaterial({ color: 0x1e8a86, roughness: 0.34, metalness: 0.6 })); // the pack's teal standing-seam metal
+  const seamRoofDark = track(new THREE.MeshStandardMaterial({ color: 0x176b69, roughness: 0.36, metalness: 0.6 }));
+  const brassTrim = track(MAT.brass());
+  const stoneMat = track(MAT.stone());
+  /** A hip or gable roof as sloped slabs with brass seams + ridge cap; w/d = footprint, rise = height, over = overhang. */
+  const buildRoof = (g: THREE.Group, kind: 'hip' | 'gable', w: number, d: number, y0: number, rise: number, mat: THREE.Material) => {
+    const over = 0.3, W = w + over * 2, D = d + over * 2;
+    const slab = (len: number, span: number, rotX: number, rotY: number, cx: number, cz: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, span), mat); m.position.set(cx, y0 + rise / 2, cz); m.rotation.set(rotX, rotY, 0); g.add(m);
+      for (let i = -Math.floor(len / 0.5) / 2; i <= Math.floor(len / 0.5) / 2; i++) { const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, span * 0.98), brassTrim); seam.position.set(i * 0.5, 0.055, 0); m.add(seam); }
+      return m;
+    };
+    const slopeZ = Math.hypot(rise, D / 2), angZ = Math.atan2(rise, D / 2);
+    // rotation.x = +angZ drops the slab's outer (+z) edge; the -z slab mirrors it
+    if (kind === 'gable') {
+      slab(W, slopeZ, angZ, 0, 0, D / 4); slab(W, slopeZ, -angZ, 0, 0, -D / 4);
+      for (const sz of [1, -1]) { // gable ends in the wall material
+        const tri = new THREE.Shape(); tri.moveTo(-w / 2, 0); tri.lineTo(w / 2, 0); tri.lineTo(0, rise); tri.closePath();
+        const end = new THREE.Mesh(new THREE.ShapeGeometry(tri), mat === seamRoofDark ? wallMats.cafe : wallMats.home); end.position.set(0, y0, sz * (d / 2 - 0.01)); if (sz < 0) end.rotation.y = Math.PI; g.add(end);
+      }
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, 0.08, 0.16), brassTrim); ridge.position.set(0, y0 + rise + 0.02, 0); g.add(ridge);
+    } else {
+      const slopeX = Math.hypot(rise, W / 2), angX = Math.atan2(rise, W / 2);
+      slab(W, slopeZ, angZ, 0, 0, D / 4); slab(W, slopeZ, -angZ, 0, 0, -D / 4);
+      for (const sx of [1, -1]) { // side slabs run along z and tilt about z so the outer (±x) edge drops
+        const m = new THREE.Mesh(new THREE.BoxGeometry(slopeX, 0.09, D), mat); m.position.set(sx * W / 4, y0 + rise / 2, 0); m.rotation.z = -sx * angX; g.add(m);
+        for (let i = -Math.floor(D / 0.5) / 2; i <= Math.floor(D / 0.5) / 2; i++) { const seam = new THREE.Mesh(new THREE.BoxGeometry(slopeX * 0.98, 0.03, 0.03), brassTrim); seam.position.set(0, 0.055, i * 0.5); m.add(seam); }
+      }
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 10), brassTrim); cap.position.set(0, y0 + rise - 0.02, 0); g.add(cap);
+    }
+  };
   const roofMat = track(MAT.teal()), roofDark = track(MAT.tealDark()), wood = track(MAT.wood()), woodWarm = track(MAT.woodWarm());
   const litMat = track(MAT.windowLit()), darkMat = track(MAT.windowDark());
   const workshopWindowMat = track(MAT.windowDark());
@@ -243,6 +290,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   let spillDecal: THREE.Mesh | null = null;
   let spillSpot: THREE.SpotLight | null = null;
   const doors = new Map<Building3D, THREE.Vector3>();
+  const flowerBoxes: Array<{ g: THREE.Group; x: number; y: number; z: number }> = [];
   /** Pack window materials (one per instance) that ramp to amber on the unlock. */
   const workshopWindowMats: THREE.MeshStandardMaterial[] = [];
 
@@ -262,9 +310,19 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       g.add(box(3.3, 0.06, 0.12, brass, 0, h + 0.2, 1.62));
       g.add(cyl(0.18, 0.18, 0.7, track(MAT.stoneDark()), 0.9, h + 0.3, -0.8, 12)); // vent stack
     } else {
-      const roof = mesh(new THREE.ConeGeometry(2.45, 1.25, 4), b.kind === 'cafe' ? roofDark : roofMat, 0, h + 0.62, 0); roof.rotation.y = Math.PI / 4; g.add(roof);
-      g.add(box(3.25, 0.08, 3.25, brass, 0, h + 0.02, 0)); // eave trim
-      g.add(box(0.36, 0.7, 0.36, track(MAT.stoneDark()), 0.8, h + 0.75, -0.6)); // chimney
+      // kit roof: home = hip with brass cap, café = gable with brick gable ends; both standing-seam teal
+      buildRoof(g, b.kind === 'home' ? 'hip' : 'gable', 2.9, 2.9, h, b.kind === 'home' ? 1.15 : 1.0, b.kind === 'home' ? seamRoof : seamRoofDark);
+      g.add(box(3.2, 0.1, 3.2, stoneMat, 0, h - 0.05, 0)); // stone cornice band under the eaves
+      const chimney = box(0.4, 0.9, 0.4, stoneMat, 0.85, h + 0.75, -0.7); g.add(chimney); g.add(box(0.48, 0.06, 0.48, brass, 0.85, h + 1.22, -0.7)); // brass cap
+      // quoins at the corners + a paved apron and stone step at the door
+      for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) g.add(box(0.18, 0.28, 0.18, stoneMat, sx * 1.42, 0.32 + i * 0.6, 1.42 * dir));
+      const apron = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), pavingMat); apron.rotation.x = -Math.PI / 2; apron.position.set(0, 0.035, 2.1 * dir); g.add(apron);
+      g.add(box(1.2, 0.12, 0.5, stoneMat, 0, 0.12, 1.7 * dir)); // step
+      // brass wall lantern beside the door (warm glass), matching the plaza lampposts
+      const lantern = new THREE.Group(); lantern.position.set(0.72, 1.75, 1.5 * dir);
+      lantern.add(box(0.06, 0.06, 0.18, brass, 0, 0, -0.05 * dir), box(0.16, 0.22, 0.16, track(MAT.lampGlass()), 0, -0.14, 0.08 * dir), box(0.2, 0.04, 0.2, brass, 0, -0.01, 0.08 * dir), box(0.2, 0.03, 0.2, brass, 0, -0.27, 0.08 * dir));
+      g.add(lantern);
+      const ll = new THREE.PointLight(0xffb347, 6, 5, 2); ll.position.set(0.72, 1.6, 1.9 * dir); g.add(ll);
     }
     // door
     const doorY = 0.72, doorZ = 1.46 * dir;
@@ -275,7 +333,13 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     const winMat = b.kind === 'workshop' ? workshopWindowMat : b.kind === 'home' && !b.isPlayersHome ? darkMat : litMat;
     for (const wx of [-0.95, 0.95]) {
       g.add(box(0.6, 0.7, 0.04, winMat, wx, 1.35, doorZ));
-      g.add(box(0.7, 0.05, 0.1, brass, wx, 1.72, doorZ));
+      if (b.kind === 'workshop') { g.add(box(0.7, 0.05, 0.1, brass, wx, 1.72, doorZ)); continue; }
+      // kit window: brass frame + mullions + a stone sill
+      g.add(box(0.7, 0.05, 0.08, brass, wx, 1.72, doorZ + 0.02 * dir), box(0.7, 0.05, 0.08, brass, wx, 0.98, doorZ + 0.02 * dir));
+      g.add(box(0.05, 0.75, 0.08, brass, wx - 0.33, 1.35, doorZ + 0.02 * dir), box(0.05, 0.75, 0.08, brass, wx + 0.33, 1.35, doorZ + 0.02 * dir));
+      g.add(box(0.03, 0.7, 0.05, brass, wx, 1.35, doorZ + 0.03 * dir), box(0.6, 0.03, 0.05, brass, wx, 1.35, doorZ + 0.03 * dir));
+      g.add(box(0.8, 0.06, 0.16, stoneMat, wx, 0.95, doorZ + 0.05 * dir));
+      if (b.kind === 'cafe') { g.add(box(0.7, 0.16, 0.2, woodWarm, wx, 0.85, doorZ + 0.1 * dir)); flowerBoxes.push({ g, x: wx, y: 0.93, z: doorZ + 0.1 * dir }); }
     }
     if (b.kind === 'workshop') {
       // wide ribbed shutter beside the door + a high strip window
@@ -306,8 +370,10 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     }
     if (b.kind === 'cafe') {
       // striped awning + warm light
-      const awning = box(2.6, 0.06, 0.9, roofMat, 0, 1.95, doorZ + 0.45 * dir); awning.rotation.x = -0.25 * dir; g.add(awning);
-      for (let i = -2; i <= 2; i++) g.add(box(0.3, 0.07, 0.9, brass, i * 0.5, 1.95, doorZ + 0.45 * dir)).rotation.x = -0.25 * dir;
+      const awning = box(2.6, 0.04, 0.95, seamRoofDark, 0, 1.95, doorZ + 0.45 * dir); awning.rotation.x = -0.25 * dir; g.add(awning);
+      for (let i = -2; i <= 2; i++) g.add(box(0.3, 0.05, 0.95, brass, i * 0.5, 1.95, doorZ + 0.45 * dir)).rotation.x = -0.25 * dir;
+      for (const sx of [-1.2, 1.2]) { const rod = box(0.03, 0.03, 0.9, brass, sx, 1.84, doorZ + 0.45 * dir); rod.rotation.x = -0.25 * dir; g.add(rod); }
+      g.add(box(0.5, 0.3, 0.04, woodWarm, -1.2, 2.25, doorZ + 0.3 * dir), box(0.04, 0.3, 0.3, brass, -1.2, 2.45, doorZ + 0.15 * dir)); // hanging sign
       const pl = new THREE.PointLight(0xffb06b, 14, 7, 2); pl.position.set(0, 1.6, doorZ + 0.6 * dir); g.add(pl);
     }
     if (b.isPlayersHome) {
@@ -321,6 +387,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   // ── props: lamps, benches, planters, signpost, bollards, railings, gold trees ──
   const lampGlass = track(MAT.lampGlass());
   const lampLights: THREE.PointLight[] = [];
+  const planterPots: Array<{ g: THREE.Group; placeholder: THREE.Mesh; blue: boolean }> = [];
   const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
   const lampShells: Array<{ g: THREE.Group; shell: THREE.Group; light: THREE.PointLight }> = [];
   const benchShells: Array<{ g: THREE.Group; shell: THREE.Group }> = [];
@@ -355,8 +422,11 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       }
       case 'planterGrass': case 'planterBlue': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-        g.add(box(0.9, 0.5, 0.9, track(MAT.stone()), 0, 0.25, 0), box(0.98, 0.06, 0.98, brass, 0, 0.52, 0));
-        g.add(mesh(new THREE.SphereGeometry(0.42, 10, 8), p.sprite === 'planterBlue' ? track(MAT.flowersBlue()) : track(MAT.moss()), 0, 0.7, 0));
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.56, 0.52, 4, 1), pavingMat); body.rotation.y = Math.PI / 4; body.position.y = 0.26; g.add(body);
+        for (const [sx, sz, w, d] of [[0, 0.45, 0.98, 0.06], [0, -0.45, 0.98, 0.06], [0.45, 0, 0.06, 0.98], [-0.45, 0, 0.06, 0.98]] as const) g.add(box(w, 0.05, d, brass, sx, 0.54, sz)); // thin brass lip
+        const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.04, 4), track(MAT.stoneDark())); soil.rotation.y = Math.PI / 4; soil.position.y = 0.52; g.add(soil);
+        const ball = mesh(new THREE.SphereGeometry(0.34, 10, 8), p.sprite === 'planterBlue' ? track(MAT.flowersBlue()) : track(MAT.moss()), 0, 0.78, 0); g.add(ball);
+        planterPots.push({ g, placeholder: ball, blue: p.sprite === 'planterBlue' });
         group.add(g); break;
       }
       case 'signpost': {
@@ -445,6 +515,13 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     if (disposed || (!shrub && !tuft)) return;
     const shrubT = shrub ? flattenByMaterial(shrub) : null, tuftT = tuft ? flattenByMaterial(tuft) : null;
     if (shrubT) foliage.push(shrubT); if (tuftT) foliage.push(tuftT);
+    if (shrubT) {
+      // a blue-flowering variant of the pack shrub for the blue planters
+      const blueT = shrubT.clone(true); blueT.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color.set(0x5b6fd6); mat.emissive.set(0x1b2560); mat.emissiveIntensity = 0.35; m.material = mat; } });
+      foliage.push(blueT);
+      for (const pot of planterPots) { pot.g.remove(pot.placeholder); pot.placeholder.geometry.dispose(); const inst = instanceOf(pot.blue ? blueT : shrubT, 0, 0, 0.62, hash01(pot.g.position.x, pot.g.position.z, 17) * Math.PI * 2); inst.position.y = 0.5; pot.g.add(inst); }
+      for (const fb of flowerBoxes) { const inst = instanceOf(shrubT, fb.x, fb.z, 0.28, 0.4); inst.position.y = fb.y; fb.g.add(inst); }
+    }
     const clusters = new THREE.Group();
     const taken = new Set<string>([...props3d().map(p => `${Math.floor(p.x)},${Math.floor(p.z)}`), '24,5', '23,5', '24,6', '15,12']);
     const isPath = (x: number, y: number) => BASE_MAP[y]?.[x] === '=' || BASE_MAP[y]?.[x] === 'P';

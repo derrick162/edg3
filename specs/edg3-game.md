@@ -150,6 +150,25 @@ Any photo (not just meals): the player takes a photo, taps **Use photo**, and th
 - **UI:** the camera's review step has "Put it in my town as [quest ▾ / Just keep the photo]"; Save becomes **Use photo**; a toast says "Creating your town item… you can keep playing"; My captures shows "Town items from your photos" with Creating… / In your town + **Visit item** / Could not make it + **Try again**, polling every 5 s while pending, and refreshes the town when one lands.
 - **Not done / to verify with a key:** `OPENAI_API_KEY` is not set on the Railway service yet, so real generations fail with "Image generation is not set up on this server yet" (Try again works once the key is set). Verified locally end to end with the dev stub (`POST /api/game/dev/simulate { fakePhotoItem }`): placement, idempotency, refresh, asset route. The optimised "game copy" (downscaled PNG) is skipped: no image library in this repo, the 1024² PNG is ~1 MB and loads fine.
 
+## 5r. Scenery audit + house kit (2026-12-01)
+**Inventory by reusable asset type** (role · current geometry · finished replacement?):
+| Type | In-game role | Today | Replacement |
+|---|---|---|---|
+| Terrain: turf / paving / paths / pond | ground, walkability from the tile map | grass pack maps, realism-pack paving, art-pack path texture, procedural sunken pond | ✅ done (path texture is the 2D pack's; fine) |
+| Plaza props: bench, lamppost, fountain | sit (bench), light pools, centrepiece + ripples | plaza prop pack GLBs | ✅ done |
+| Planters ("ball on a pedestal") ×6 | solid decor at plaza corners + café fronts; **no call/quest trigger** (traced: `DECOR` solid tiles only) | was stone box + brass slab + moss/blue sphere | ✅ now a graphite tapered pot (paving maps) with a thin brass lip, soil bed and the **realism-pack shrub** (blue-flowering tint for the blue ones) |
+| Houses: home ×4, café ×2 | player's home (lit, name plate), cafés (awning light); doors are the nav anchors | were flat boxes + 4-sided cone roofs | ✅ **house kit, two variants**: plaster (home, hip roof + brass cap) and brick (café, gable roof with brick gable ends, teal awning on brass rods, hanging sign, flower boxes); both: standing-seam teal roofs with brass seams, stone cornice, chimney with brass cap, brass-framed mullioned windows with stone sills, quoins, stone step, paved apron, brass wall lantern. Footprint, door positions (`doors` map), facing, collision (`H` tiles) and lights unchanged |
+| Workshop | music unlock (windows ramp amber), reveal landmark | workshop-detail GLB (pack) | ✅ done |
+| Signpost, bollards, railings | solid decor by the pond / junction | procedural brass + wood | ❌ small; could reuse the lamppost's brass material; low priority |
+| Vegetation: trees, shrubs, ornamental grass, tufts | border hedge, gold accents, bank reeds | realism + grass packs | ✅ done |
+| Gratitude tree | landmark with trunk zone | upright sprite | ⏳ needs Derrick's PNG dropped in |
+| Vinyl + headphones | player avatar + accessory | builder GLB (v4 head fix) + pack headphones | ✅ done |
+| Other 19 avatars | picker alternatives | 2D body sprites as billboards | ❌ no 3D; a kit from the Vinyl builder could cover them later |
+| Catalog objects that spawn after calls (27) | the daily reward; nav/near/E; record player spins | record player = pack GLB; **26 others = procedural billboards** | ⏳ covered by the generated item art pipeline (§5n) once `OPENAI_API_KEY` is set; a GLB pack would be the premium path |
+| Quest stands (easel, table + plate) | hold the player's photo cutouts | procedural (kit materials) | ✅ acceptable; could join a future prop pack |
+| Effects: particles, water, lamp pools, spill | ambience | procedural | ✅ fine |
+Before/after from the gameplay camera: `kit-before-cafe.png` / `kit-after-cafe.png`, `kit-before-home.png` / `kit-after-home.png` (dev-out). **Still needs a model:** signpost/bollards/railings (minor), the 19 non-Vinyl avatars, and any catalog object you want as real 3D rather than generated art. **Can reuse the kit as is:** all 6 houses (any new house = one more `H` block + a variant), planters anywhere, the stands.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

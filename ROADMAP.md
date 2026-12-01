@@ -124,6 +124,12 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 14)** — **Edg3 Game: scenery audit + house kit.** Inventory of every scenery type
+  (spec §5r). Homes and cafés rebuilt as two variants of one kit in the prop packs' language (teal
+  standing-seam roofs, brass trim, warm mullioned windows, stone plinth/step/apron, wall lanterns,
+  café awning + sign + flower boxes); planters are graphite pots with the realism-pack shrub. Doors,
+  collision, facing and lights unchanged. Remaining: signpost/railings, non-Vinyl avatars, catalog
+  objects (generated art covers them once the key is set).
 - **2026-12-01 (late, 13)** — **Edg3 Game: photo → town item.** A saved photo plus a quest becomes one
   idempotent submission; a background job strips metadata, asks the OpenAI image edit model for a
   transparent cutout of the subject, verifies the PNG really has a background and a subject, stores it
