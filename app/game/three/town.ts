@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TERRAIN_FILES } from '@/lib/game/art';
 import { MAP_W, MAP_H, BASE_MAP, isWalkableTile } from '@/lib/game/town';
 import { buildings3d, props3d, trees3d, tilesOf, FOUNTAIN, type Building3D } from '@/lib/game/layout3d';
-import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS, PAVING_MAPS, softDotTexture, flattenByMaterial, instanceOf, hash01 } from './assets';
+import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS, PAVING_MAPS, GRASS_MAPS, softDotTexture, flattenByMaterial, instanceOf, hash01 } from './assets';
 
 export interface TownHandles {
   group: THREE.Group;
@@ -78,13 +78,34 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
 
   // ── ground ──
-  const grassTex = track(loadTexture(TERRAIN_FILES.grass, 0.5));
+  // turf: the grass replacement pack at one metre per repeat (the plane is MAP_W+8 × MAP_H+8 metres), mild normal,
+  // metallic 0, mipmapped. A broad, soft world-space brightness variation (2-3 m blobs) hides the repeat at
+  // walking distance. Near-white tint: the blue-hour lights supply the cool cast, lamps bring it back to olive.
+  const GRASS_W = MAP_W + 8, GRASS_H = MAP_H + 8;
+  const grassBase = track(loadTexture(GRASS_MAPS.base, 1)); grassBase.repeat.set(GRASS_W, GRASS_H);
+  const grassNormal = track(loadTexture(GRASS_MAPS.normal, 1)); grassNormal.colorSpace = THREE.NoColorSpace; grassNormal.repeat.set(GRASS_W, GRASS_H);
+  const grassRough = track(loadTexture(GRASS_MAPS.roughness, 1)); grassRough.colorSpace = THREE.NoColorSpace; grassRough.repeat.set(GRASS_W, GRASS_H);
+  const grassVar = track((() => {
+    const small = document.createElement('canvas'); small.width = small.height = 16; const sc = small.getContext('2d')!;
+    const img = sc.createImageData(16, 16);
+    for (let i = 0; i < 256; i++) { const v = 96 + Math.floor(hash01(i % 16, Math.floor(i / 16), 21) * 128); img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+    sc.putImageData(img, 0, 0);
+    const c = document.createElement('canvas'); c.width = c.height = 256; const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(small, 0, 0, 256, 256);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; return t;
+  })());
+  const grassMat = track(new THREE.MeshStandardMaterial({ map: grassBase, normalMap: grassNormal, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: grassRough, roughness: 1, metalness: 0, color: 0xbccbc0 }));
+  grassMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrassVar = { value: grassVar }; shader.uniforms.uGrassRepeat = { value: new THREE.Vector2(GRASS_W, GRASS_H) };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uGrassVar; uniform vec2 uGrassRepeat;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 gv = vMapUv / uGrassRepeat * vec2(2.6, 1.9); float v = texture2D(uGrassVar, gv).g; diffuseColor.rgb *= mix(0.84, 1.12, v); }');
+  };
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(GRASS_W, GRASS_H), grassMat);
+  grass.rotation.x = -Math.PI / 2; grass.position.set(MAP_W / 2, -0.01, MAP_H / 2); group.add(grass);
   const pathTex = track(loadTexture(TERRAIN_FILES.path, 1));
   const plazaTex = track(loadTexture(TERRAIN_FILES.plaza, 1));
   const waterTex = track(loadTexture(TERRAIN_FILES.water, 1));
-  grassTex.repeat.set(MAP_W / 4, MAP_H / 4);
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W + 8, MAP_H + 8), track(MAT.grass(grassTex)));
-  grass.rotation.x = -Math.PI / 2; grass.position.set(MAP_W / 2, -0.01, MAP_H / 2); group.add(grass);
   const path = tileLayer(tilesOf('='), 0.02, track(MAT.graphite(pathTex))); if (path) group.add(path);
   // plaza: the realism pack's graphite paving (base sRGB, normal + roughness linear), one texture per tile = consistent world scale
   const pavingBase = track(loadTexture(PAVING_MAPS.base, 1));
@@ -386,6 +407,46 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       if (isWalkableTile(x, y) && tpl === tuftT && hash01(x, y, 12) > 0.5) clusters.add(instanceOf(tpl, x + 0.5 - ox * 0.5, y + 0.5 - oz * 0.5, 0.6, hash01(x, y, 13) * Math.PI * 2));
     }
     group.add(clusters); foliage.push(clusters);
+  });
+
+  // fine grass tufts (grass pack): a narrow band where turf meets paving, and around the planter bases. Sparse,
+  // varied angle/scale/spacing, never on paving or a walkable tile; roughly half as many on phones.
+  void loadGlb(MODEL_URLS.grassTuftFine).then(src => {
+    if (!src || disposed) return;
+    const tpl = flattenByMaterial(src); foliage.push(tpl);
+    for (const mm of tpl.children) { const mat = (mm as THREE.Mesh).material as THREE.MeshStandardMaterial; mat.side = THREE.DoubleSide; }
+    const phone = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
+    const keep = phone ? 0.5 : 1;
+    const tufts = new THREE.Group();
+    const isPaving = (x: number, y: number) => BASE_MAP[y]?.[x] === '=' || BASE_MAP[y]?.[x] === 'P';
+    const put = (x: number, z: number, salt: number) => tufts.add(instanceOf(tpl, x, z, 1.0 + hash01(x, z, salt) * 0.7, hash01(x, z, salt + 1) * Math.PI * 2));
+    for (let y = 1; y < MAP_H - 1; y++) for (let x = 1; x < MAP_W - 1; x++) {
+      if (BASE_MAP[y][x] !== '.') continue;
+      const edges: Array<[number, number]> = [];
+      if (isPaving(x - 1, y)) edges.push([-1, 0]); if (isPaving(x + 1, y)) edges.push([1, 0]);
+      if (isPaving(x, y - 1)) edges.push([0, -1]); if (isPaving(x, y + 1)) edges.push([0, 1]);
+      for (const [ex, ez] of edges) {
+        // two slots per tile edge, each kept with ~45 % chance (about half that on a phone)
+        for (let k = 0; k < 2; k++) {
+          if (hash01(x * 2 + k, y * 2 + ex + ez * 3, 31) > 0.45 * keep) continue;
+          const along = (k === 0 ? 0.25 : 0.75) + (hash01(x, y, 32 + k) - 0.5) * 0.3;
+          const inset = 0.12 + hash01(x, y, 34 + k) * 0.2;
+          const px = x + (ex === 0 ? along : ex > 0 ? 1 - inset : inset), pz = y + (ez === 0 ? along : ez > 0 ? 1 - inset : inset);
+          put(px, pz, 40 + k);
+        }
+      }
+    }
+    for (const p of props3d()) {
+      if (p.sprite !== 'planterGrass' && p.sprite !== 'planterBlue') continue;
+      const n = phone ? 3 : 5;
+      for (let i = 0; i < n; i++) {
+        const a = hash01(p.x, p.z, 50 + i) * Math.PI * 2, d = 0.58 + hash01(p.x, p.z, 60 + i) * 0.14;
+        const px = p.x + Math.cos(a) * d, pz = p.z + Math.sin(a) * d;
+        if (isPaving(Math.floor(px), Math.floor(pz))) continue;
+        put(px, pz, 70 + i);
+      }
+    }
+    group.add(tufts); foliage.push(tufts);
   });
 
   scene.add(group);

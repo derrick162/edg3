@@ -124,6 +124,18 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 7)** — **Edg3 Game: grass replacement pack.** Pack turf maps at 1 m per repeat
+  with a broad world-space variation (no visible grid), blue-hour lighting supplies the cool cast and
+  lamps bring it back to olive; fine vertex-coloured tufts scattered sparsely along paving edges and
+  planter bases (half as many on phones). Fixed `flattenByMaterial` dropping vertex colours (black
+  blades). More design backlog logged in spec §7b: object-tied audio snippets, micro-moment prompts,
+  the four-chapter real-life checklist (voice-verified, no deadlines, swap-quest). Spec §5k.
+- **2026-12-01 (late, 6)** — **Edg3 Game: plaza prop pack.** Derrick's bench, tiered fountain and
+  lamppost GLBs replace the procedural props at the same spots and scale; fountain cascades flow
+  downward (scrolling highlight on the pack's stream meshes), the particle plume is gone in favour of
+  soft basin ripples, and every lantern casts an amber pool on the paving. Collisions and interactions
+  unchanged; fallbacks kept. Verified desktop + phone. Design backlog (momentum meter, gratitude
+  fountain, skill trees, avatar-chat micro-quests) logged in `specs/edg3-game.md` §7b. Spec §5j.
 - **2026-12-01 (late, 5)** — **Edg3 Game: fixes from Derrick's first real calls.** (1) "Calling…"
   no longer sticks: the page refreshes on tab return/focus, polls every 5 s while a call is in
   flight, and an unfinished call row counts as in flight for 6 min, not 15. (2) Body-attached

@@ -24,6 +24,15 @@ export const MODEL_URLS = {
   plazaBench: '/game/models/plaza-bench.glb',
   plazaFountain: '/game/models/plaza-fountain.glb',
   plazaLamp: '/game/models/plaza-lamppost.glb',
+  // grass replacement pack: a fine 7–16 cm tuft for paving and planter edges
+  grassTuftFine: '/game/models/grass-tuft.glb',
+} as const;
+
+/** Grass replacement pack (1024², ~1 m per repeat): sRGB base, linear normal + roughness. */
+export const GRASS_MAPS = {
+  base: '/game/art/materials/grass-basecolor.png',
+  normal: '/game/art/materials/grass-normal.png',
+  roughness: '/game/art/materials/grass-roughness.png',
 } as const;
 
 export const PAVING_MAPS = {
@@ -84,17 +93,20 @@ export function flattenByMaterial(src: THREE.Object3D): THREE.Group {
     const m = o as THREE.Mesh;
     if (!m.isMesh || Array.isArray(m.material)) return;
     const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld);
-    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(key)) g.deleteAttribute(key);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((g.attributes.position.count) * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
     const list = byMat.get(m.material) ?? []; list.push(g); byMat.set(m.material, list);
   });
   const out = new THREE.Group();
   for (const [mat, geos] of byMat) {
+    // vertex colours survive only when every part has them; otherwise drop them AND the material flag
+    // (a vertexColors material with no colour attribute samples black)
+    const std = mat as THREE.MeshStandardMaterial;
+    if (!geos.every(g => g.attributes.color)) { geos.forEach(g => g.deleteAttribute('color')); std.vertexColors = false; }
     const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
     geos.forEach(g => { if (g !== merged) g.dispose(); });
     if (!merged) continue;
-    const std = mat as THREE.MeshStandardMaterial;
     if (std.transparent || std.alphaTest > 0) { std.transparent = false; std.alphaTest = 0.5; std.depthWrite = true; std.side = THREE.DoubleSide; }
     const mesh = new THREE.Mesh(merged, mat); mesh.castShadow = false; mesh.receiveShadow = false;
     out.add(mesh);
