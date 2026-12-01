@@ -3758,7 +3758,8 @@ export const gameQueries = {
   recentCalls: (userId: number, limit = 10): GameCall[] =>
     (getDb().prepare('SELECT * FROM game_calls WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as GameCall[]).map(decryptGameCall),
   /** The latest call that is still being placed/in progress, if any (for the "calling…" UI). */
-  inFlightCall: (userId: number, withinMinutes = 15): GameCall | undefined => {
+  /** A game call is capped at 4 min (GAME_CALL_MAX_SECONDS); after 6 min an unfinished row is stale, not in flight. */
+  inFlightCall: (userId: number, withinMinutes = 6): GameCall | undefined => {
     const row = getDb().prepare(
       "SELECT * FROM game_calls WHERE user_id = ? AND status = 'calling' AND created_at >= datetime('now', ? || ' minutes') ORDER BY id DESC LIMIT 1",
     ).get(userId, `-${withinMinutes}`) as GameCall | undefined;

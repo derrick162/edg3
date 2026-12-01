@@ -80,11 +80,16 @@ export default function GamePage() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(true); }, [load]);
 
-  // Poll every 30s while the tab is visible so a change that lands after a call shows up.
+  // Poll while the tab is visible so a change that lands after a call shows up: every 5 s while Edge is
+  // calling (so "Calling…" clears the moment the call ends), every 30 s otherwise. Coming back to the
+  // tab (the player was on the phone) refreshes immediately.
+  const inFlight = !!state?.inFlight;
   useEffect(() => {
-    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void load(false); }, 30_000);
-    return () => window.clearInterval(id);
-  }, [load]);
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void load(false); }, inFlight ? 5_000 : 30_000);
+    const onVis = () => { if (document.visibilityState === 'visible') void load(false); };
+    document.addEventListener('visibilitychange', onVis); window.addEventListener('focus', onVis);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', onVis); };
+  }, [load, inFlight]);
 
   // ── derived world ──
   const townItems: CanvasTownItem[] = useMemo(() => (state?.items ?? [])

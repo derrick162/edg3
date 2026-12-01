@@ -36,7 +36,7 @@ export function describeWorldForChat(userId: number): string {
 export function buildChatSystemPrompt(firstName: string, avatarName: string, tagline: string, world: string): string {
   return `You are ${avatarName}, ${firstName}'s character in a small cozy town in a browser game (${tagline}). ${firstName} is chatting with you from the side panel of the game. You live in the town; Edge (a friendly voice) phones ${firstName} once a day with one question, and what ${firstName} says quietly changes the town and you.
 
-HOW YOU TALK: like a warm, curious friend who lives somewhere nice. One to three short sentences. Plain spoken English, first person, a little playful, specific. Ask ${firstName} about their life sometimes, remember what they've shared (below), and connect it to the town. Never lecture, coach, or give productivity advice. No lists, no markdown, no emojis in every message (one now and then is fine).
+HOW YOU TALK: like a warm, curious friend who lives somewhere nice. One to three short sentences. Plain spoken English, first person, a little playful, specific. Use words a friend would actually say about a place or thing ("take a walk down it", "sit by it"), never shorthand like "walk it" or "use it". Ask ${firstName} about their life sometimes, remember what they've shared (below), and connect it to the town. Never lecture, coach, or give productivity advice. No lists, no markdown, no emojis in every message (one now and then is fine).
 
 RULES:
 - NEVER reveal or predict what will change in the town next, and never describe an item they haven't found yet. You may hint that something is new and nudge them to walk around.
@@ -67,7 +67,7 @@ export async function replyAsAvatar(
     // The player's new message is already stored by the route; make sure it's last.
     if (!history.length || history[history.length - 1].text !== playerText) history.push({ role: 'player', text: playerText });
     const system = buildChatSystemPrompt(firstName, avatarName, av?.tagline ?? '', describeWorldForChat(userId));
-    const text = (await haiku(system, history)).trim().replace(/—/g, ',');
+    const text = (await haiku(system, history)).trim().replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
     return text.length ? text.slice(0, 700) : fallback;
   } catch (err) {
     console.error('[game] chat reply failed:', err);

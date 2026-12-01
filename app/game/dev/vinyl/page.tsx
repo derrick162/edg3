@@ -11,7 +11,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildVinyl, VINYL_HEIGHT } from '../../three/vinylBuilder';
+import { buildVinyl, VINYL_HEIGHT } from '../../three/vinylBuilder3';
 
 const W = 900, H = 640;
 

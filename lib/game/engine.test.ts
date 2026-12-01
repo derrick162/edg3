@@ -65,9 +65,9 @@ describe('applyGameCallOutcome', () => {
     const r = await applyGameCallOutcome(briefingId, 'AI: q\nUser: I miss making music with my old band', true, musicModel);
     expect(r.applied).toBe(true);
     expect(r.themeId).toBe('music');
-    expect(r.added).toEqual({ avatar: 'av_headphones', town: 'tw_record_player', ambient: 'am_notes' });
+    expect(r.added).toEqual({ avatar: null, town: 'tw_record_player', ambient: 'am_notes' }); // body items paused (AVATAR_ITEMS_ENABLED)
     const items = gameQueries.listItems(1);
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(2);
     expect(items.every(i => i.note === 'making music with my old band')).toBe(true);
     expect(items.every(i => i.discovered_at === null)).toBe(true);
     const call = gameQueries.getCallByBriefing(briefingId)!;
@@ -83,7 +83,7 @@ describe('applyGameCallOutcome', () => {
     await applyGameCallOutcome(briefingId, 'User: I miss making music', true, musicModel);
     const again = await applyGameCallOutcome(briefingId, 'User: I miss making music', true, musicModel);
     expect(again).toEqual({ applied: false, reason: 'already_processed' });
-    expect(gameQueries.listItems(1)).toHaveLength(3);
+    expect(gameQueries.listItems(1)).toHaveLength(2);
     expect((getDb().prepare("SELECT COUNT(*) AS n FROM game_events WHERE event = 'world_update_applied'").get() as { n: number }).n).toBe(1);
   });
 
@@ -106,8 +106,8 @@ describe('applyGameCallOutcome', () => {
     const c2 = fakeCall(1, q2.text);
     const r2 = await applyGameCallOutcome(c2.briefingId, 'User: probably a song I used to play on guitar with my sister', true, noModel);
     expect(r2.themeId).toBe('music');
-    expect(r2.added).toEqual({ avatar: 'av_guitar', town: 'tw_bandstand', ambient: null });
-    expect(gameQueries.listItems(1).map(i => i.item_id)).toEqual(['av_headphones', 'tw_record_player', 'am_notes', 'av_guitar', 'tw_bandstand']);
+    expect(r2.added).toEqual({ avatar: null, town: 'tw_bandstand', ambient: null });
+    expect(gameQueries.listItems(1).map(i => i.item_id)).toEqual(['tw_record_player', 'am_notes', 'tw_bandstand']);
     // day-3 question is a curated music follow-up not yet asked
     const q3 = nextQuestionFor(gameQueries.recentCalls(1, 10));
     expect(themeById('music')!.followUps).toContain(q3.text);
@@ -117,8 +117,8 @@ describe('applyGameCallOutcome', () => {
   it('a theme that is exhausted borrows from spark; a brand-new user gets the opening question', () => {
     const owned = new Set(['av_headphones', 'av_guitar', 'tw_record_player', 'tw_bandstand', 'am_notes']);
     const d = chooseDelta('music', owned);
-    expect(d.avatar?.id).toBe('av_spark_pin'); expect(d.town?.id).toBe('tw_wishing_well'); expect(d.ambient).toBeNull();
-    expect(nextQuestionFor([])).toEqual(OPENING_QUESTION);
+    expect(d.avatar).toBeNull(); expect(d.town?.id).toBe('tw_wishing_well'); expect(d.ambient).toBeNull();
+    expect(nextQuestionFor([])).toMatchObject(OPENING_QUESTION);
   });
 
   it('returns no_game_call for a non-game briefing', async () => {
@@ -133,7 +133,7 @@ describe('buildWorldState + discovery', () => {
     await applyGameCallOutcome(briefingId, 'User: I miss making music', true, musicModel);
     const s = buildWorldState(1);
     expect(s.player?.avatarName).toBe('Vinyl');
-    expect(s.undiscovered).toBe(3);
+    expect(s.undiscovered).toBe(2);
     const town = s.items.find(i => i.kind === 'town')!;
     expect(town).toMatchObject({ itemId: 'tw_record_player', x: 24, y: 5, sprite: 'recordPlayer', loop: 'musicbox', note: 'making music with my old band' });
     expect(s.nextQuestion).toMatch(/guitar/);
@@ -141,7 +141,7 @@ describe('buildWorldState + discovery', () => {
     expect(gameQueries.markDiscovered(2, town.id)).toBe(false);
     expect(gameQueries.markDiscovered(1, town.id)).toBe(true);
     expect(gameQueries.markDiscovered(1, town.id)).toBe(false);
-    expect(buildWorldState(1).undiscovered).toBe(2);
+    expect(buildWorldState(1).undiscovered).toBe(1);
   });
   it('returns an empty state for a user with no player', () => {
     makeUser(3);

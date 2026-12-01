@@ -127,7 +127,11 @@ export default function Town3D(props: Town3DProps) {
     const syncItems = (list: CanvasTownItem[]) => {
       const ids = new Set(list.map(i => i.id));
       for (const [id, h] of items) if (!ids.has(id)) { scene.remove(h.group); h.dispose(); items.delete(id); }
-      for (const it of list) if (!items.has(it.id)) { const h = buildItem(it.sprite as ObjectSprite, it.x, it.y); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it })); }
+      for (const it of list) {
+        const existing = items.get(it.id);
+        if (existing) { existing.item = it; continue; } // keep discovered/near state fresh (the "!" bubble goes away once seen)
+        const h = buildItem(it.sprite as ObjectSprite, it.x, it.y); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it }));
+      }
     };
 
     // ── input ──

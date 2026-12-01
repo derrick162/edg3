@@ -124,6 +124,16 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 5)** — **Edg3 Game: fixes from Derrick's first real calls.** (1) "Calling…"
+  no longer sticks: the page refreshes on tab return/focus, polls every 5 s while a call is in
+  flight, and an unfinished call row counts as in flight for 6 min, not 15. (2) Body-attached
+  (avatar) items are paused (`AVATAR_ITEMS_ENABLED=false`): town + ambient changes only, since an
+  unseen "guitar on his back" reads as a bug. (3) Same topic two calls running → Edge opens by
+  offering a change of subject; "something else" always leads to a fresh question from another
+  theme and never back to the first one (`nextQuestionFor().altText`, prompt CHANGING THE SUBJECT
+  rule). (4) The "!" bubble disappears once an item is viewed (3D renderer refreshes item state).
+  (5) Chat: em dashes become ", " (was "soft,it's"); the avatar is told to use natural phrasing.
+  +3 tests. Character builder v3 (sheet-projected textures) exported for approval, not swapped in.
 - **2026-12-01 (late, 4)** — **Edg3 Game: Vinyl character builder (dev tool).** In-browser builder
   that sculpts, textures (painted 2048² atlas), skins (17 bones) and animates (Idle/Walk) Vinyl from
   the turnaround and exports a GLB via GLTFExporter + a dev-only asset route; renders + walk clip

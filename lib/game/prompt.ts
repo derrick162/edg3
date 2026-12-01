@@ -19,10 +19,20 @@ export interface GamePromptOpts {
   isFirstGameCall: boolean;
   /** Short echo of yesterday's answer, if any — lets Edge connect the thread in one line. */
   previousEcho?: string | null;
+  /** A fresh question from another theme, used when the player wants to talk about something else. */
+  altQuestion?: string;
+  /** True when the last few calls were all on the same theme: the opener offers a change of subject. */
+  offerNewTopic?: boolean;
+  /** Plain label of that theme (e.g. "Music") for the offer line. */
+  topicLabel?: string | null;
 }
 
 export function buildGameOpener(opts: GamePromptOpts): string {
-  const { firstName, avatarName, question, isFirstGameCall, previousEcho } = opts;
+  const { firstName, avatarName, question, isFirstGameCall, previousEcho, offerNewTopic, topicLabel } = opts;
+  if (offerNewTopic && opts.altQuestion) {
+    const topic = topicLabel ? topicLabel.toLowerCase() : 'the same thing';
+    return `Hey ${firstName}, it's Edge. We've been on ${topic} the last couple of calls. Want to keep going with that, or try something new today?`;
+  }
   if (isFirstGameCall) {
     return `Hey ${firstName}, it's Edge. I've been getting ${avatarName}'s town ready and I've got one question for you today. ${question}`;
   }
@@ -38,9 +48,13 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
   const prevLine = previousEcho
     ? `\nYESTERDAY: ${firstName} told you about "${previousEcho}". You may connect today's question to it in one short, natural clause.\n`
     : '';
+  const alt = opts.altQuestion ?? null;
+  const switchLine = alt
+    ? `\nCHANGING THE SUBJECT: if at ANY point ${firstName} says they'd rather talk about something else, or that they're done with this topic, switch immediately to this fresh question and treat it as the headline for the rest of the call: "${alt}". Never go back to an earlier question, and never re-ask the one they turned down.${opts.offerNewTopic ? ` Today you OPEN with that choice (see OPENER): if they want to keep going, ask "${question}"; if they want something new, ask "${alt}".` : ''}\n`
+    : '';
 
   return `You are Edge, a warm and curious friend who phones ${firstName} once a day for a few minutes. ${firstName} plays a small browser game: their character, ${avatarName}, lives in a little town that quietly changes based on what they tell you on these calls. ${firstName} does NOT know what will change — that surprise is the whole point. It's ${dateStr}. Always call them ${firstName}. Say "Edge", never "Edg3".
-${prevLine}
+${prevLine}${switchLine}
 OPENER (say this, then stop and listen): "${opener}"
 
 THE SHAPE OF THE CALL (about three minutes, ${firstName} does most of the talking):

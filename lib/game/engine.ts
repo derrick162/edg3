@@ -25,13 +25,18 @@ export interface WorldDelta {
  * Pure: choose the next unused avatar accessory, town object and ambient for a theme, falling
  * back to the spark theme when the theme is exhausted. `owned` = item ids already in the world.
  */
+/** Flip back on once accessories have fitted 3D art per avatar. */
+export const AVATAR_ITEMS_ENABLED = false;
+
 export function chooseDelta(themeId: string, owned: Set<string>): WorldDelta {
   const primary = themeById(themeId) ?? (themeById(FALLBACK_THEME_ID) as Theme);
   const spark = themeById(FALLBACK_THEME_ID) as Theme;
   const pick = <T extends { id: string }>(a: T[], b: T[]): T | null =>
     a.find(i => !owned.has(i.id)) ?? b.find(i => !owned.has(i.id)) ?? null;
   return {
-    avatar: pick(primary.avatar, spark.avatar),
+    // Avatar (body-attached) items are paused: with the 3D character every accessory needs fitted
+    // art, and an unseen "guitar on his back" reads as a bug. Town + ambient changes only for now.
+    avatar: AVATAR_ITEMS_ENABLED ? pick(primary.avatar, spark.avatar) : null,
     town: pick(primary.town, spark.town),
     // Ambient: one per theme — a repeat theme keeps its ambient (no change) rather than borrowing spark's.
     ambient: primary.ambient.find(i => !owned.has(i.id)) ?? null,

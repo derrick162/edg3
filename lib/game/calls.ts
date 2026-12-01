@@ -15,7 +15,7 @@
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
 import { initiateCall, VOICES_11LABS } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
-import { OPENING_QUESTION, avatarById } from './catalog';
+import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, themeById } from './catalog';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
 
@@ -37,15 +37,47 @@ export const GAME_CALL_TUNING = {
 } as const;
 
 /** Pure: the question for a player's next call, given their call history. */
-export function nextQuestionFor(calls: Array<{ status: string; question_text: string; next_question: string | null; theme_id: string | null }>): { id: string; text: string } {
+export interface NextQuestion {
+  id: string;
+  text: string;
+  /** How many of the most recent answered calls (including the last) landed on the same theme. */
+  sameTopicStreak: number;
+  /** The theme those calls were about (null for the opening question). */
+  themeId: string | null;
+  /**
+   * A fresh question from a different theme, asked only if the player wants to change subject. Never the
+   * opening question and never one already asked — "something else" must lead somewhere new.
+   */
+  altText: string;
+}
+
+/** Offer a change of subject in the opener once this many calls in a row were on the same theme. */
+export const SAME_TOPIC_OFFER_AFTER = 2;
+
+export function nextQuestionFor(calls: Array<{ status: string; question_text: string; next_question: string | null; theme_id: string | null }>): NextQuestion {
   const answered = calls.filter(c => c.status === 'answered');
-  if (answered.length === 0) return OPENING_QUESTION;
-  const last = answered[0];
   const asked = calls.map(c => c.question_text);
+  if (answered.length === 0) return { ...OPENING_QUESTION, sameTopicStreak: 0, themeId: null, altText: freshQuestion(null, asked) };
+  const last = answered[0];
   const text = last.next_question && !asked.map(norm).includes(norm(last.next_question))
     ? last.next_question
     : pickCuratedQuestion(last.theme_id ?? 'spark', asked);
-  return { id: `q${answered.length}`, text };
+  let streak = 0;
+  for (const c of answered) { if (c.theme_id && c.theme_id === last.theme_id) streak++; else break; }
+  return { id: `q${answered.length}`, text, sameTopicStreak: streak, themeId: last.theme_id, altText: freshQuestion(last.theme_id, [...asked, text]) };
+}
+
+/** A question from a different theme than `avoidTheme` (generic pool first), not yet asked, never the opener. */
+export function freshQuestion(avoidTheme: string | null, asked: string[]): string {
+  const taken = new Set([...asked, OPENING_QUESTION.text].map(norm));
+  const generic = GENERIC_FOLLOW_UPS.find(q => !taken.has(norm(q)));
+  if (generic) return generic;
+  for (const t of THEMES) {
+    if (t.id === avoidTheme || t.id === 'spark') continue;
+    const q = t.followUps.find(f => !taken.has(norm(f)));
+    if (q) return q;
+  }
+  return GENERIC_FOLLOW_UPS[0];
 }
 
 function norm(s: string): string { return s.trim().toLowerCase().replace(/\s+/g, ' '); }
@@ -81,7 +113,9 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const isFirstGameCall = !history.some(c => c.status === 'answered');
   const previousEcho = isFirstGameCall ? null : previousEchoFor(userId);
   const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
-  const promptOpts = { firstName, avatarName, dateStr, question: q.text, isFirstGameCall, previousEcho };
+  const offerNewTopic = q.sameTopicStreak >= SAME_TOPIC_OFFER_AFTER;
+  const topicLabel = q.themeId ? (themeById(q.themeId)?.label ?? q.themeId) : null;
+  const promptOpts = { firstName, avatarName, dateStr, question: q.text, isFirstGameCall, previousEcho, altQuestion: q.altText, offerNewTopic, topicLabel };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
+import { nextQuestionFor, freshQuestion, SAME_TOPIC_OFFER_AFTER } from './calls';
+import { OPENING_QUESTION, GENERIC_FOLLOW_UPS, themeById } from './catalog';
 
 const base = { firstName: 'Derrick', avatarName: 'Vinyl', dateStr: 'Tuesday December 2', question: "What's a song you wish you could play with someone again?", isFirstGameCall: false, previousEcho: 'making music with your old band' };
 
@@ -32,5 +34,39 @@ describe('game prompt', () => {
   it('caps the call at three minutes plus margin', () => {
     expect(GAME_CALL_MAX_SECONDS).toBeGreaterThanOrEqual(180);
     expect(GAME_CALL_MAX_SECONDS).toBeLessThanOrEqual(300);
+  });
+});
+
+describe('same topic two calls running → offer a change, and "something else" never goes back', () => {
+  const call = (theme: string, q: string, next: string | null) => ({ status: 'answered', question_text: q, next_question: next, theme_id: theme });
+  it('counts the same-theme streak and supplies a fresh question from another theme', () => {
+    const music = themeById('music')!;
+    const one = nextQuestionFor([call('music', OPENING_QUESTION.text, music.followUps[0])]);
+    expect(one.sameTopicStreak).toBe(1);
+    const two = nextQuestionFor([call('music', music.followUps[0], music.followUps[1]), call('music', OPENING_QUESTION.text, music.followUps[0])]);
+    expect(two.sameTopicStreak).toBe(SAME_TOPIC_OFFER_AFTER);
+    expect(two.text).toBe(music.followUps[1]);
+    expect(two.altText).not.toBe(OPENING_QUESTION.text);
+    expect(music.followUps).not.toContain(two.altText);
+    expect(GENERIC_FOLLOW_UPS).toContain(two.altText);
+    const mixed = nextQuestionFor([call('cooking', 'x?', null), call('music', OPENING_QUESTION.text, null)]);
+    expect(mixed.sameTopicStreak).toBe(1);
+  });
+  it('freshQuestion skips the opener and anything already asked', () => {
+    const asked = [OPENING_QUESTION.text, ...GENERIC_FOLLOW_UPS];
+    const q = freshQuestion('music', asked);
+    expect(q).not.toBe(OPENING_QUESTION.text); expect(asked).not.toContain(q);
+  });
+  it('the opener offers the choice and the prompt forbids going back to an earlier question', () => {
+    const opts = { firstName: 'Derrick', avatarName: 'Vinyl', dateStr: 'Monday, December 1', question: 'What song next?', isFirstGameCall: false, previousEcho: null, altQuestion: GENERIC_FOLLOW_UPS[0], offerNewTopic: true, topicLabel: 'Music' };
+    expect(buildGameOpener(opts)).toMatch(/on music the last couple of calls/);
+    expect(buildGameOpener(opts)).toMatch(/try something new/);
+    const p = buildGameSystemPrompt(opts);
+    expect(p).toContain(GENERIC_FOLLOW_UPS[0]);
+    expect(p).toMatch(/Never go back to an earlier question/);
+    // without a streak the opener is the normal one, but the switch rule still applies
+    const p2 = buildGameSystemPrompt({ ...opts, offerNewTopic: false });
+    expect(buildGameOpener({ ...opts, offerNewTopic: false })).toBe(`Hey Derrick, it's Edge. Here's today's question: What song next?`);
+    expect(p2).toMatch(/CHANGING THE SUBJECT/);
   });
 });
