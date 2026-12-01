@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { DECOR, SPRITE_FILES, TERRAIN_FILES, buildings, solidDecorTiles, terrainFor, WORKSHOP_HOUSE_INDEX } from './art';
+import { DECOR, SPRITE_FILES, TERRAIN_FILES, buildings, solidDecorTiles, terrainFor, WORKSHOP_HOUSE_INDEX, OPTIONAL_SPRITE_FILES } from './art';
 import { allTownObjects, townObjectById } from './catalog';
 import { isWalkableTile, SPAWN, houseOrigins, BASE_MAP } from './town';
 
 describe('plaza art pack', () => {
   it('every referenced file exists in public/', () => {
+    const optional = new Set<string>(OPTIONAL_SPRITE_FILES.map(k => SPRITE_FILES[k]));
     for (const f of [...Object.values(SPRITE_FILES), ...Object.values(TERRAIN_FILES)]) {
+      if (optional.has(f)) continue; // dropped in by Derrick (gratitude tree); absent = not drawn, never broken
       expect(fs.existsSync(path.join(process.cwd(), 'public', f)), f).toBe(true);
     }
   });

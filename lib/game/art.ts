@@ -40,6 +40,8 @@ export const TERRAIN_FILES = {
 } as const;
 
 export type SpriteKey = keyof typeof SPRITE_FILES;
+/** Sprites whose file is dropped in by Derrick rather than shipped with the repo (missing = not drawn). */
+export const OPTIONAL_SPRITE_FILES: SpriteKey[] = ['gratitudeTree'];
 export type TerrainKey = keyof typeof TERRAIN_FILES;
 
 /** Which terrain texture a map character gets. Houses and border trees sit on grass. */

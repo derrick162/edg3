@@ -54,6 +54,10 @@ export default function PrivacyPage() {
                 <p>If you connect your Whoop device, we request read-only access to your <strong style={{ color: 'var(--text-strong)' }}>recovery score, sleep data, and strain</strong> from the Whoop API. We use this data solely to personalize your daily briefing — for example, noting your recovery level and adjusting the day&apos;s recommendations accordingly. We do not share your health data with any third party, do not store raw health metrics beyond the current briefing session, and do not use it for any purpose other than personalizing your briefing. You can disconnect Whoop at any time from your dashboard. Health data is treated as sensitive personal information and handled with the same encrypted-at-rest protections as the rest of your data.</p>
               </div>
               <div>
+                <p className="font-semibold mb-2" style={{ color: 'var(--text-strong)' }}>Game Photos &amp; Videos</p>
+                <p>In the Edg3 Game you can choose to take a photo or a short video with your camera (for example to show a quest you completed). Your camera is only used when you press the capture button, nothing is saved until you press Save, and what you save is stored encrypted at rest, visible only to you, and deleted with your account. You can delete any capture at any time from the game.</p>
+              </div>
+              <div>
                 <p className="font-semibold mb-2" style={{ color: 'var(--text-strong)' }}>Call Transcripts &amp; Responses</p>
                 <p>We store transcripts of your daily briefing calls and your spoken responses. This data is used exclusively to improve the quality and continuity of your personal briefings.</p>
               </div>

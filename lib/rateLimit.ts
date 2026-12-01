@@ -63,6 +63,7 @@ export const LIMITS = {
   suggestPriorities:    { limit: 5,  windowMs: 60 * 60 * 1000 },  // 5  / hour per user (LLM onboarding suggestion)
   accountDelete:        { limit: 3,  windowMs: 60 * 60 * 1000 },  // 3  / hour per user (destructive cascade)
   accountExport:        { limit: 5,  windowMs: 60 * 60 * 1000 },  // 5  / hour per user (full PII decrypt + download)
+  captureSave:          { limit: 30, windowMs: 60 * 60 * 1000 },  // 30 / hour per user (game photo / video uploads)
   onboardingPriorities: { limit: 10, windowMs: 60 * 60 * 1000 },  // 10 / hour per user (writes priorities + memory + facts)
   prioritiesKeep:       { limit: 20, windowMs: 60 * 60 * 1000 },  // 20 / hour per user (refresh priorities week_of)
   onboardingProfile:    { limit: 5,  windowMs: 60 * 60 * 1000 },  // 5  / hour per user (profile write + LLM prompt input)

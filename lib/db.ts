@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { isValidTimeZone } from './time';
 import { timezoneFromPhone } from './phoneTimezone';
-import { encryptField, encryptNullable, decryptField, decryptNullable, safeDecryptField, safeDecryptNullable } from './crypto';
+import { encryptField, encryptNullable, decryptField, decryptNullable, safeDecryptField, safeDecryptNullable, encryptBytes, decryptBytes } from './crypto';
 
 // On Railway, use the mounted volume at /data. Locally, use ./data
 export const DB_PATH = process.env.DB_PATH || path.join(process.cwd(), 'data', 'edg3.db');
@@ -728,6 +728,22 @@ export function initSchema(db: Database.Database) {
       created_at   TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_game_messages_user ON game_messages(user_id, id);
+    -- Edg3 Game captures: photos / short videos a player takes for quests. bytes + note are encrypted
+    -- at rest (a player's own camera is sensitive personal data). status: saved → reviewed → completed.
+    CREATE TABLE IF NOT EXISTS game_captures (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id     INTEGER NOT NULL REFERENCES users(id),
+      kind        TEXT NOT NULL CHECK(kind IN ('photo','video')),
+      mime        TEXT NOT NULL,
+      bytes       BLOB NOT NULL,
+      size        INTEGER NOT NULL,
+      duration_ms INTEGER,
+      note        TEXT,
+      quest       TEXT,
+      status      TEXT NOT NULL DEFAULT 'saved' CHECK(status IN ('saved','reviewed','completed')),
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_captures_user ON game_captures(user_id, id);
     -- Edg3 Game generated art: one sprite per CATALOG object (not per player, no personal data),
     -- produced once by the images API and shared by everyone. See lib/game/itemArt.ts.
     CREATE TABLE IF NOT EXISTS game_item_art (
@@ -1845,6 +1861,7 @@ export const schedulerLockQueries = {
 // both read this, so adding a user-scoped table without adding it here fails the test.
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
+  'game_captures',
   'game_events',
   'game_messages',     // FK game_call_id → game_calls; delete first
   'game_world_items',  // FK game_call_id → game_calls; delete first
@@ -3823,6 +3840,28 @@ export const gameQueries = {
     return rows.reverse().map(m => ({ ...m, text: safeDecryptField(m.text, 'game_messages.text') }));
   },
 
+  // ── captures (photos / videos; owner-scoped; bytes encrypted at rest) ──
+  addCapture: (userId: number, kind: GameCapture['kind'], mime: string, bytes: Buffer, durationMs: number | null, note: string | null): number => {
+    const r = getDb().prepare(
+      'INSERT INTO game_captures (user_id, kind, mime, bytes, size, duration_ms, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(userId, kind, mime, encryptBytes(bytes), bytes.length, durationMs, encryptNullable(note));
+    return Number(r.lastInsertRowid);
+  },
+  /** Newest first, metadata only (no bytes). Owner-scoped. */
+  listCaptures: (userId: number, limit = 60): GameCapture[] =>
+    (getDb().prepare(
+      'SELECT id, user_id, kind, mime, size, duration_ms, note, quest, status, created_at FROM game_captures WHERE user_id = ? ORDER BY id DESC LIMIT ?',
+    ).all(userId, limit) as GameCapture[]).map(c => ({ ...c, note: safeDecryptNullable(c.note, 'game_captures.note') })),
+  /** One capture with its decrypted bytes. Owner-scoped (undefined for anyone else). */
+  getCapture: (userId: number, id: number): (GameCapture & { bytes: Buffer }) | undefined => {
+    const row = getDb().prepare('SELECT * FROM game_captures WHERE id = ? AND user_id = ?').get(id, userId) as (GameCapture & { bytes: Buffer }) | undefined;
+    return row ? { ...row, bytes: decryptBytes(Buffer.from(row.bytes)), note: safeDecryptNullable(row.note, 'game_captures.note') } : undefined;
+  },
+  deleteCapture: (userId: number, id: number): boolean =>
+    getDb().prepare('DELETE FROM game_captures WHERE id = ? AND user_id = ?').run(id, userId).changes > 0,
+  countCaptures: (userId: number): number =>
+    (getDb().prepare('SELECT COUNT(*) AS n FROM game_captures WHERE user_id = ?').get(userId) as { n: number }).n,
+
   // ── generated item art (catalog-level cache, see lib/game/itemArt.ts) ──
   getItemArt: (itemId: string): { item_id: string; mime: string; bytes: Buffer; prompt: string; model: string; created_at: string } | undefined =>
     getDb().prepare('SELECT * FROM game_item_art WHERE item_id = ?').get(itemId) as { item_id: string; mime: string; bytes: Buffer; prompt: string; model: string; created_at: string } | undefined,
@@ -3834,6 +3873,19 @@ export const gameQueries = {
   },
   deleteItemArt: (itemId: string): void => { getDb().prepare('DELETE FROM game_item_art WHERE item_id = ?').run(itemId); },
 };
+
+export interface GameCapture {
+  id: number;
+  user_id: number;
+  kind: 'photo' | 'video';
+  mime: string;
+  size: number;
+  duration_ms: number | null;
+  note: string | null;   // decrypted on read
+  quest: string | null;
+  status: 'saved' | 'reviewed' | 'completed';
+  created_at: string;
+}
 
 export interface GameMessage {
   id: number;

@@ -124,6 +124,11 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 12)** — **Edg3 Game: camera captures.** 📷 opens a camera modal: photo (JPEG) or
+  short video (≤ 20 s, with sound), review + caption, explicit Save. Saved into `game_captures`
+  (owner-only, bytes + note encrypted at rest with new binary crypto helpers, in the deletion order),
+  listed in a "My captures" panel with delete. Privacy page updated. Quest review / auto-complete is
+  the next step. +6 tests. Spec §5p.
 - **2026-12-01 (late, 11)** — **Edg3 Game: Vinyl face fix, chat toggle, gratitude tree.** Distortion traced
   to the low reveal camera + a skull underside that ran on into a bare second chin (plus a nose ball
   sampling the side view); jaw rebuilt as a flat chin plane sampling the chin row, nose as a low

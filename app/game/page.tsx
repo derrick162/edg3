@@ -17,6 +17,7 @@ import { hasFittedVariant } from '@/lib/game/avatarSprite';
 const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
 const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
 import MessagePanel, { RevealPanel } from './MessagePanel';
+import { CaptureModal, CapturesPanel } from './CapturePanel';
 
 /** 3D unless the URL asks for 2D or the device has no WebGL. */
 function pickRenderer(): '3d' | '2d' {
@@ -43,7 +44,7 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures'>('none');
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [renderer, setRenderer] = useState<'3d' | '2d' | null>(null);
@@ -272,6 +273,7 @@ export default function GamePage() {
               ✨ {pending.length} new
             </button>
           )}
+          <IconBtn label="Camera" onClick={() => { setPanel(p => p === 'capture' ? 'none' : 'capture'); if (soundOn) playUi('blip'); }}>📷</IconBtn>
           {stored.length > 0 && <IconBtn label="Storage" onClick={() => { setPanel(p => p === 'storage' ? 'none' : 'storage'); if (soundOn) playUi('blip'); }}>🗃️</IconBtn>}
           {renderer === '3d' && <IconBtn label="Message" onClick={() => { setMsgOpen(o => !o); if (soundOn) playUi('blip'); }}>✉️</IconBtn>}
           <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
@@ -348,6 +350,13 @@ export default function GamePage() {
           ))}
         </Modal>
       )}
+
+      {/* camera: take a photo or a short video (quest proof later) */}
+      {panel === 'capture' && (
+        <CaptureModal onClose={() => setPanel('none')} onShowList={() => setPanel('captures')}
+          onSaved={(kind) => { showToast(kind === 'photo' ? 'Photo saved to your captures.' : 'Video saved to your captures.'); if (soundOn) playUi('discover'); setPanel('captures'); }} />
+      )}
+      {panel === 'captures' && <CapturesPanel onClose={() => setPanel('none')} onCapture={() => setPanel('capture')} />}
 
       {/* storage: found town items, tidied off the lawn three at a time */}
       {panel === 'storage' && (

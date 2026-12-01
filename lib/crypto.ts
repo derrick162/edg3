@@ -227,3 +227,31 @@ export async function reEncryptAllUserData(
   );
   return summary;
 }
+
+// ── Binary variant (media blobs: game captures). Same key, AES-256-GCM, per-value IV. ──
+// Stored format: ASCII "ENC1" || iv[12] || authTag[16] || ciphertext. Without a key, bytes are stored
+// as-is (same fail-safe rollout as the string fields); legacy plain bytes decrypt to themselves.
+const BYTES_MAGIC = Buffer.from('ENC1', 'ascii');
+
+export function isEncryptedBytes(buf: Buffer): boolean {
+  return buf.length >= 32 && buf.subarray(0, 4).equals(BYTES_MAGIC);
+}
+
+export function encryptBytes(plain: Buffer): Buffer {
+  const key = resolveKey();
+  if (!key || plain.length === 0 || isEncryptedBytes(plain)) return plain;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return Buffer.concat([BYTES_MAGIC, iv, cipher.getAuthTag(), ct]);
+}
+
+export function decryptBytes(value: Buffer): Buffer {
+  if (!isEncryptedBytes(value)) return value;
+  const key = resolveKey();
+  if (!key) throw new Error('DATA_ENCRYPTION_KEY is not set but the data is encrypted');
+  const iv = value.subarray(4, 16), tag = value.subarray(16, 32), ct = value.subarray(32);
+  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ct), decipher.final()]);
+}
