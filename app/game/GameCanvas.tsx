@@ -2,15 +2,17 @@
 
 /**
  * Edg3 Game — the walkable town. A single <canvas> running its own requestAnimationFrame loop;
- * React only wires props in and events out. Everything is drawn procedurally (no sprite sheets)
- * except the avatar's head, which is the chosen portrait's head crop, so the whole thing stays
- * light on an older Android phone. Keyboard (WASD / arrows, E / Enter / Space to interact) and
- * touch (on-screen d-pad + action button) both work.
+ * React only wires props in and events out. Terrain, buildings and dressing come from the plaza
+ * art pack (lib/game/art.ts); the avatar is a chibi body with the chosen portrait as its head,
+ * and catalog objects without pack art are drawn procedurally. Until the art has loaded, the
+ * original procedural map renders, so the town is never blank. Keyboard (WASD / arrows, E / Enter /
+ * Space to interact) and touch (on-screen d-pad + action button) both work.
  */
 import { useEffect, useRef } from 'react';
 import { BASE_MAP, MAP_W, MAP_H, TILE, SPAWN, isOpenGround, houseOrigins } from '@/lib/game/town';
 import type { AccessoryDraw, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { playFootstep } from '@/lib/game/sfx';
+import { DECOR, buildings, loadArt, drawSprite, terrainFor, solidDecorTiles, type ArtImages } from '@/lib/game/art';
 
 export interface CanvasTownItem { id: number; itemId: string; name: string; x: number; y: number; sprite: ObjectSprite; discovered: boolean }
 
@@ -23,6 +25,10 @@ export interface GameCanvasProps {
   /** When true (a card is open), input is ignored and the avatar stands still. */
   paused: boolean;
   soundOn: boolean;
+  /** The workshop (top-right building) lights up once the music unlock has landed. */
+  workshopActive: boolean;
+  /** The item whose card is open right now — the record player shows a "playing" indicator. */
+  activeItemId: number | null;
   onInteract: (item: CanvasTownItem) => void;
   onNear: (item: CanvasTownItem | null) => void;
 }
@@ -42,6 +48,7 @@ const PALETTE: Record<string, { body: string; trim: string; skin: string }> = {
 };
 
 const SOLID_OBJECT_PAD = 6;
+const SOLID_DECOR = new Set(solidDecorTiles().map(t => `${t.x},${t.y}`));
 
 export default function GameCanvas(props: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -58,10 +65,20 @@ export default function GameCanvas(props: GameCanvasProps) {
     const head = new Image();
     head.src = `/game/avatars/h${props.avatarId.slice(1)}.webp`;
     let headReady = false; head.onload = () => { headReady = true; };
-    const base = renderBaseMap();
+    let base = renderBaseMap(null);
+    let art: ArtImages | null = null;
+    let cancelled = false;
+    loadArt().then(a => { if (cancelled) return; art = a; base = renderBaseMap(a); });
+    const trees = treeSpots();
+    const houses = buildings();
 
     // ── state ──
     const player = { x: (SPAWN.x + 0.5) * TILE, y: (SPAWN.y + 1) * TILE - 4, facing: 1, moving: false, phase: 0 };
+    // Dev only: ?spawn=x,y drops the avatar on a tile so any part of town can be checked quickly.
+    if (process.env.NODE_ENV !== 'production') {
+      const m = /[?&]spawn=(\d+),(\d+)/.exec(window.location.search);
+      if (m) { player.x = (Number(m[1]) + 0.5) * TILE; player.y = (Number(m[2]) + 1) * TILE - 4; }
+    }
     const keys = new Set<string>();
     let nearId: number | null = null;
     let particles: Particle[] = [];
@@ -74,7 +91,8 @@ export default function GameCanvas(props: GameCanvasProps) {
       cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
       dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
-      zoom = Math.max(1.25, Math.min(2.2, cssW / 420));
+      // Pulled in (art pass) so the player and reveal props read on a phone: ~7.5 tiles wide at 375px.
+      zoom = Math.max(1.5, Math.min(2.4, cssW / 340));
     };
     resize();
     const ro = new ResizeObserver(resize); ro.observe(canvas);
@@ -96,6 +114,7 @@ export default function GameCanvas(props: GameCanvasProps) {
       const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
       if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
       if (!isOpenGround(BASE_MAP[ty][tx])) return true;
+      if (SOLID_DECOR.has(`${tx},${ty}`)) return true;
       for (const it of propsRef.current.townItems) {
         if (wx >= it.x * TILE + SOLID_OBJECT_PAD && wx <= (it.x + 1) * TILE - SOLID_OBJECT_PAD && wy >= it.y * TILE + 10 && wy <= (it.y + 1) * TILE) return true;
       }
@@ -163,21 +182,68 @@ export default function GameCanvas(props: GameCanvasProps) {
       ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -camX * dpr * zoom, -camY * dpr * zoom);
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(base, 0, 0, base.width, base.height, 0, 0, MAP_W * TILE, MAP_H * TILE);
-      drawWaterShimmer(ctx, t);
-      drawFountainWater(ctx, t);
+      drawWaterShimmer(ctx, t, !!art);
+      if (!art) drawFountainWater(ctx, t);
 
-      // painter's order: objects + player by foot y
-      const drawables: Array<{ y: number; draw: () => void }> = p.townItems.map(it => ({
-        y: (it.y + 1) * TILE,
-        draw: () => drawObject(ctx, it.sprite, it.x * TILE, it.y * TILE, t, !it.discovered, it.id === nearId),
-      }));
+      const inView = (x: number, y: number, pad = 120) => x > camX - pad && x < camX + viewW + pad && y > camY - pad && y < camY + viewH + pad;
+      // painter's order: everything upright sorted by its ground contact point
+      const drawables: Array<{ y: number; draw: () => void }> = [];
+      const a = art;
+      if (a) {
+        for (const tr of trees) {
+          const img = a.sprites[tr.sprite]; if (!img || !inView(tr.cx, tr.baseY)) continue;
+          drawables.push({ y: tr.baseY, draw: () => { shadow(ctx, tr.cx, tr.baseY, tr.w * 0.35); drawSprite(ctx, img, tr.cx, tr.baseY, tr.w); } });
+        }
+        for (const d of DECOR) {
+          if (d.decal) continue;
+          const img = a.sprites[d.sprite]; if (!img) continue;
+          const cx = (d.x + 0.5) * TILE, baseY = (d.y + 1) * TILE - 2;
+          if (!inView(cx, baseY)) continue;
+          drawables.push({ y: baseY, draw: () => { shadow(ctx, cx, baseY, d.w * TILE * 0.4); drawSprite(ctx, img, cx, baseY, d.w * TILE); } });
+        }
+        for (const h of houses) {
+          const img = a.sprites[h.sprite]; if (!img) continue;
+          const cx = (h.x + 1.5) * TILE, baseY = (h.y + 3) * TILE + 2;
+          if (!inView(cx, baseY, 160)) continue;
+          const lit = h.isWorkshop && p.workshopActive;
+          drawables.push({ y: baseY, draw: () => { const hh = drawSprite(ctx, img, cx, baseY, 3.6 * TILE); if (lit) drawWorkshopLights(ctx, cx, baseY, 3.6 * TILE, hh, t); } });
+        }
+        const fountain = a.sprites.fountain;
+        if (fountain) drawables.push({ y: 12 * TILE, draw: () => { drawSprite(ctx, fountain, 16 * TILE, 12 * TILE + 2, 2.9 * TILE); drawFountainRipples(ctx, t); } });
+      }
+      for (const it of p.townItems) {
+        const cx = (it.x + 0.5) * TILE, baseY = (it.y + 1) * TILE;
+        if (!inView(cx, baseY)) continue;
+        const packImg = a ? (it.sprite === 'recordPlayer' ? a.sprites.recordPlayer : it.sprite === 'signpost' ? a.sprites.signpost : undefined) : undefined;
+        drawables.push({
+          y: baseY,
+          draw: () => packImg
+            ? drawPackObject(ctx, packImg, cx, baseY, it.sprite === 'recordPlayer' ? 1.15 * TILE : 1.1 * TILE, t, !it.discovered, it.id === nearId, it.id === p.activeItemId && it.sprite === 'recordPlayer')
+            : drawObject(ctx, it.sprite, it.x * TILE, it.y * TILE, t, !it.discovered, it.id === nearId),
+        });
+      }
       drawables.push({ y: player.y, draw: () => drawAvatar(ctx, player.x, player.y, player.facing, player.moving ? player.phase : 0, headReady ? head : null, PALETTE[p.avatarId] ?? PALETTE.a01, p.accessories, t) });
-      drawables.sort((a, b) => a.y - b.y).forEach(d => d.draw());
+      drawables.sort((x, y) => x.y - y.y).forEach(d => d.draw());
+
+      // light pass: lamp glows (soft, additive) after everything upright
+      if (a) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const d of DECOR) {
+          if (!d.glow) continue;
+          const img = a.sprites[d.sprite]; if (!img) continue;
+          const cx = (d.x + 0.5) * TILE, baseY = (d.y + 1) * TILE - 2;
+          if (!inView(cx, baseY)) continue;
+          const hh = d.w * TILE * (img.naturalHeight / img.naturalWidth);
+          const gy = baseY - hh * 0.82, r = 30 + Math.sin(t * 2 + d.x) * 1.5;
+          const g = ctx.createRadialGradient(cx, gy, 2, cx, gy, r);
+          g.addColorStop(0, 'rgba(255, 190, 90, 0.35)'); g.addColorStop(1, 'rgba(255, 160, 60, 0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, gy, r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
 
       if (particleKind) drawParticles(ctx, particles, particleKind, t);
-      if (p.night) {
-        ctx.fillStyle = 'rgba(10, 12, 40, 0.28)'; ctx.fillRect(camX, camY, viewW, viewH);
-      }
+      if (p.night) { ctx.fillStyle = a ? 'rgba(10, 12, 40, 0.16)' : 'rgba(10, 12, 40, 0.28)'; ctx.fillRect(camX, camY, viewW, viewH); }
 
       // off-screen hint: arrow toward the nearest undiscovered object
       const pending = p.townItems.filter(i => !i.discovered);
@@ -203,6 +269,7 @@ export default function GameCanvas(props: GameCanvasProps) {
     raf = requestAnimationFrame(step);
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf); ro.disconnect();
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur);
     };
@@ -240,6 +307,28 @@ export default function GameCanvas(props: GameCanvasProps) {
 
 function clamp(v: number, lo: number, hi: number): number { return v < lo ? lo : v > hi ? hi : v; }
 
+function shadow(ctx: CanvasRenderingContext2D, cx: number, baseY: number, rx: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(cx, baseY, rx, Math.max(3, rx * 0.3), 0, 0, Math.PI * 2); ctx.fill();
+}
+
+/** Trees on the map's '#' tiles: teal (big) along the outer edge, gold inside. Sorted by trunk base. */
+function treeSpots(): Array<{ sprite: 'treeTeal' | 'treeGold'; cx: number; baseY: number; w: number }> {
+  const out: Array<{ sprite: 'treeTeal' | 'treeGold'; cx: number; baseY: number; w: number }> = [];
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    if (BASE_MAP[y][x] !== '#') continue;
+    const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
+    if (border) {
+      // every other border tile, so canopies overlap into a hedge without 100 draws
+      if (((x === 0 || x === MAP_W - 1) ? y : x) % 2 === 1) continue;
+      const cx = (x + 0.5) * TILE + (x === 0 ? -4 : x === MAP_W - 1 ? 4 : 0);
+      out.push({ sprite: 'treeTeal', cx, baseY: (y + 1) * TILE + (y === 0 ? 10 : 0), w: 2.6 * TILE });
+    } else {
+      out.push({ sprite: 'treeGold', cx: (x + 0.5) * TILE, baseY: (y + 1) * TILE, w: 2.2 * TILE });
+    }
+  }
+  return out;
+}
+
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; seed: number }
 
 function spawnParticle(kind: ParticleKind, camX: number, camY: number, w: number, h: number, anywhere: boolean): Particle {
@@ -274,10 +363,46 @@ function drawParticles(ctx: CanvasRenderingContext2D, ps: Particle[], kind: Part
 
 // ── base map (rendered once, at 2× for crispness under zoom) ──────────────────────────────────
 
-function renderBaseMap(): HTMLCanvasElement {
+function renderBaseMap(art: ArtImages | null): HTMLCanvasElement {
   const S = 2;
   const c = document.createElement('canvas'); c.width = MAP_W * TILE * S; c.height = MAP_H * TILE * S;
   const g = c.getContext('2d')!; g.scale(S, S);
+  if (art && art.terrain.grass && art.terrain.path && art.terrain.plaza && art.terrain.water) {
+    // textures: one 512px texture covers a 4×4 tile block (128px of texture per tile)
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      const tex = art.terrain[terrainFor(BASE_MAP[y][x])]!;
+      const cell = tex.naturalWidth / 4;
+      g.drawImage(tex, (x % 4) * cell, (y % 4) * cell, cell, cell, x * TILE, y * TILE, TILE, TILE);
+    }
+    // soft plaza edge + water shoreline
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      const ch = BASE_MAP[y][x];
+      if (ch === '~') {
+        g.fillStyle = 'rgba(160, 230, 255, 0.45)';
+        if (BASE_MAP[y - 1]?.[x] !== '~') g.fillRect(x * TILE, y * TILE, TILE, 2);
+        if (BASE_MAP[y][x - 1] !== '~') g.fillRect(x * TILE, y * TILE, 2, TILE);
+        if (BASE_MAP[y][x + 1] !== '~') g.fillRect(x * TILE + TILE - 2, y * TILE, 2, TILE);
+        if (BASE_MAP[y + 1]?.[x] !== '~') g.fillRect(x * TILE, y * TILE + TILE - 2, TILE, 2);
+      }
+      if (ch === 'P' || ch === 'F') {
+        g.fillStyle = 'rgba(255,255,255,0.05)';
+        if (BASE_MAP[y - 1]?.[x] === '.') g.fillRect(x * TILE, y * TILE, TILE, 1.5);
+        if (BASE_MAP[y + 1]?.[x] === '.') g.fillRect(x * TILE, y * TILE + TILE - 1.5, TILE, 1.5);
+      }
+    }
+    // walkable decals (puddles) live in the base layer: under everything that moves
+    for (const d of DECOR) {
+      if (!d.decal) continue;
+      const img = art.sprites[d.sprite]; if (!img) continue;
+      const w = d.w * TILE, h = w * (img.naturalHeight / img.naturalWidth);
+      g.globalAlpha = 0.85;
+      g.drawImage(img, (d.x + 0.5) * TILE - w / 2, (d.y + 1) * TILE - h, w, h);
+      g.globalAlpha = 1;
+    }
+    return c;
+  }
+
+  // ── procedural fallback (before the art pack has loaded) ──
   const rnd = seeded(7);
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const ch = BASE_MAP[y][x]; const px = x * TILE, py = y * TILE;
@@ -294,30 +419,21 @@ function renderBaseMap(): HTMLCanvasElement {
         g.fillStyle = (x + y) % 2 ? '#8e8aa3' : '#9a96ae'; g.fillRect(px, py, TILE, TILE);
         g.strokeStyle = 'rgba(0,0,0,0.12)'; g.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
         break;
-      case 'F':
-        g.fillStyle = '#9a96ae'; g.fillRect(px, py, TILE, TILE);
-        break;
-      case '~':
-        g.fillStyle = '#2d6fb5'; g.fillRect(px, py, TILE, TILE);
-        break;
-      case 'H':
-        g.fillStyle = '#3f7d3a'; g.fillRect(px, py, TILE, TILE);
-        break;
+      case 'F': g.fillStyle = '#9a96ae'; g.fillRect(px, py, TILE, TILE); break;
+      case '~': g.fillStyle = '#2d6fb5'; g.fillRect(px, py, TILE, TILE); break;
+      case 'H': g.fillStyle = '#3f7d3a'; g.fillRect(px, py, TILE, TILE); break;
     }
   }
-  // water edge
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (BASE_MAP[y][x] === '~') {
     g.fillStyle = '#5aa0dd';
     if (BASE_MAP[y - 1]?.[x] !== '~') g.fillRect(x * TILE, y * TILE, TILE, 3);
     if (BASE_MAP[y][x - 1] !== '~') g.fillRect(x * TILE, y * TILE, 3, TILE);
   }
-  // fountain basin (2×2 at F tiles)
   const fx = 15 * TILE, fy = 9 * TILE;
   g.fillStyle = '#6b6785'; g.beginPath(); g.ellipse(fx + TILE, fy + TILE * 1.5, 34, 26, 0, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#3b82c4'; g.beginPath(); g.ellipse(fx + TILE, fy + TILE * 1.5, 27, 20, 0, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#8f8ba8'; g.beginPath(); g.ellipse(fx + TILE, fy + TILE * 1.3, 9, 6, 0, 0, Math.PI * 2); g.fill();
   g.fillRect(fx + TILE - 3, fy + TILE * 0.7, 6, 20);
-  // houses
   const roofs = ['#b4452f', '#2f5fb4', '#8a5bb8', '#c2812a', '#3a8a6a', '#b43f72', '#4d6fb0', '#9c6b3c'];
   houseOrigins().forEach((h, i) => {
     const x = h.x * TILE, y = h.y * TILE, w = TILE * 3, hh = TILE * 3;
@@ -326,9 +442,7 @@ function renderBaseMap(): HTMLCanvasElement {
     g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(x + 4, y + 30, w - 8, 4);
     g.fillStyle = '#5b3a1e'; g.fillRect(x + w / 2 - 7, y + hh - 24, 14, 22);
     g.fillStyle = '#fde68a'; g.fillRect(x + 12, y + 44, 12, 12); g.fillRect(x + w - 24, y + 44, 12, 12);
-    g.strokeStyle = '#7c5a2e'; g.lineWidth = 1; g.strokeRect(x + 12.5, y + 44.5, 12, 12); g.strokeRect(x + w - 23.5, y + 44.5, 12, 12);
   });
-  // trees
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (BASE_MAP[y][x] === '#') {
     const px = x * TILE + 16, py = y * TILE + 22;
     g.fillStyle = 'rgba(0,0,0,0.18)'; g.beginPath(); g.ellipse(px, py + 8, 11, 4, 0, 0, Math.PI * 2); g.fill();
@@ -344,8 +458,8 @@ function seeded(seed: number): () => number {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-function drawWaterShimmer(ctx: CanvasRenderingContext2D, t: number): void {
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
+function drawWaterShimmer(ctx: CanvasRenderingContext2D, t: number, subtle: boolean): void {
+  ctx.strokeStyle = subtle ? 'rgba(200,240,255,0.18)' : 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (BASE_MAP[y][x] === '~') {
     const ox = x * TILE + 6 + ((Math.sin(t * 1.2 + x * 1.7 + y) + 1) * 8);
     const oy = y * TILE + 10 + ((y * 5 + x * 3) % 12);
@@ -363,6 +477,56 @@ function drawFountainWater(ctx: CanvasRenderingContext2D, t: number): void {
   }
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx - 8, cy - 14, cx - 14, cy + 6); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx + 8, cy - 14, cx + 14, cy + 6); ctx.stroke();
+}
+
+/** Subtle expanding rings on the art fountain's lower basin. */
+function drawFountainRipples(ctx: CanvasRenderingContext2D, t: number): void {
+  const cx = 16 * TILE, cy = 11.45 * TILE;
+  for (let i = 0; i < 3; i++) {
+    const ph = ((t * 0.5) + i / 3) % 1;
+    ctx.strokeStyle = `rgba(180, 240, 255, ${0.35 * (1 - ph)})`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 12 + ph * 26, 4 + ph * 8, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+/** Workshop activation: amber glow in the dark upper windows + a warm pool at the entrance. */
+function drawWorkshopLights(ctx: CanvasRenderingContext2D, cx: number, baseY: number, w: number, h: number, t: number): void {
+  const flicker = 0.85 + 0.15 * Math.sin(t * 3.1) * Math.sin(t * 7.3);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const fx of [-0.33, 0.33]) {
+    const wx = cx + fx * w, wy = baseY - h * 0.6;
+    const g = ctx.createRadialGradient(wx, wy, 1, wx, wy, w * 0.14);
+    g.addColorStop(0, `rgba(255, 180, 70, ${0.55 * flicker})`); g.addColorStop(1, 'rgba(255, 150, 40, 0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(wx, wy, w * 0.14, 0, Math.PI * 2); ctx.fill();
+  }
+  const pool = ctx.createRadialGradient(cx, baseY + 4, 2, cx, baseY + 4, w * 0.4);
+  pool.addColorStop(0, `rgba(255, 190, 90, ${0.32 * flicker})`); pool.addColorStop(1, 'rgba(255, 160, 60, 0)');
+  ctx.fillStyle = pool; ctx.beginPath(); ctx.ellipse(cx, baseY + 4, w * 0.4, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** A catalog object drawn with a pack sprite (record player, signpost) + the shared new/near cues. */
+function drawPackObject(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cx: number, baseY: number, w: number, t: number, isNew: boolean, near: boolean, playing: boolean): void {
+  shadow(ctx, cx, baseY - 2, w * 0.45);
+  if (isNew || near) {
+    const pulse = 0.35 + 0.25 * Math.sin(t * 4);
+    ctx.strokeStyle = isNew ? `rgba(251,191,36,${pulse + 0.2})` : `rgba(255,255,255,${pulse})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, baseY - 2, w * 0.55 + Math.sin(t * 4) * 1.5, 6, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  const h = drawSprite(ctx, img, cx, baseY, w);
+  if (playing) {
+    // a small animated "playing" indicator: pulsing amber dot + rising notes
+    const g = 0.6 + 0.4 * Math.sin(t * 6);
+    ctx.fillStyle = `rgba(255, 190, 90, ${g})`; ctx.beginPath(); ctx.arc(cx + w * 0.3, baseY - h * 0.55, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fde68a'; ctx.font = '10px serif';
+    for (let i = 0; i < 3; i++) { const ph = ((t * 0.6) + i / 3) % 1; ctx.globalAlpha = 1 - ph; ctx.fillText(i % 2 ? '♪' : '♫', cx - 6 + i * 6 + Math.sin(t * 2 + i) * 3, baseY - h - 4 - ph * 22); }
+    ctx.globalAlpha = 1;
+  }
+  if (isNew) {
+    const by = Math.sin(t * 3) * 2;
+    ctx.fillStyle = '#fbbf24'; rr(ctx, cx - 5, baseY - h - 20 + by, 10, 12, 3); ctx.beginPath(); ctx.moveTo(cx - 2, baseY - h - 8 + by); ctx.lineTo(cx + 2, baseY - h - 8 + by); ctx.lineTo(cx, baseY - h - 4 + by); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.font = 'bold 10px sans-serif'; ctx.fillText('!', cx - 1.7, baseY - h - 10.5 + by);
+  }
 }
 
 // ── avatar ────────────────────────────────────────────────────────────────────────────────────
@@ -410,8 +574,12 @@ function drawAvatar(ctx: CanvasRenderingContext2D, x: number, y: number, facing:
   ctx.restore();
   ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, hy, hr, 0, Math.PI * 2); ctx.stroke();
 
-  // head accessories
-  if (has('headphones')) { ctx.strokeStyle = '#d4a017'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, hy - 1, hr + 1.5, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke(); ctx.fillStyle = '#d4a017'; rr(ctx, -hr - 3, hy - 4, 4, 7, 1.5); rr(ctx, hr - 1, hy - 4, 4, 7, 1.5); }
+  // head accessories (the brass headphones match the art pack's accessory: brown cups, brass band + amber ring)
+  if (has('headphones')) {
+    ctx.strokeStyle = '#d4a017'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, hy - 1, hr + 1.5, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+    ctx.fillStyle = '#5b2e2e'; rr(ctx, -hr - 3.5, hy - 4.5, 5, 8, 2); rr(ctx, hr - 1.5, hy - 4.5, 5, 8, 2);
+    ctx.strokeStyle = `rgba(255,190,90,${0.7 + 0.3 * Math.sin(t * 3)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(-hr - 1, hy - 0.5, 1.6, 0, Math.PI * 2); ctx.moveTo(hr + 2.6, hy - 0.5); ctx.arc(hr + 1, hy - 0.5, 1.6, 0, Math.PI * 2); ctx.stroke();
+  }
   if (has('chefHat')) { ctx.fillStyle = '#fff'; rr(ctx, -8, hy - hr - 3, 16, 5, 1); ctx.beginPath(); ctx.arc(-5, hy - hr - 7, 5, 0, Math.PI * 2); ctx.arc(1, hy - hr - 9, 6, 0, Math.PI * 2); ctx.arc(6, hy - hr - 6, 4.5, 0, Math.PI * 2); ctx.fill(); }
   if (has('flowerCrown')) { [-7, -3, 1, 5].forEach((fx, i) => { ctx.fillStyle = ['#f472b6', '#fde68a', '#a78bfa', '#f87171'][i]; ctx.beginPath(); ctx.arc(fx, hy - hr + 1, 2.2, 0, Math.PI * 2); ctx.fill(); }); ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, hy, hr - 1, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
   if (has('beret')) { ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.ellipse(-2, hy - hr + 1, 11, 4.5, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#60a5fa'; ctx.fillRect(-6, hy - hr - 1, 2, 2); ctx.fillStyle = '#fbbf24'; ctx.fillRect(3, hy - hr, 2, 2); }
@@ -428,11 +596,10 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath(); ctx.fill();
 }
 
-// ── town objects ──────────────────────────────────────────────────────────────────────────────
+// ── town objects without pack art (procedural) ────────────────────────────────────────────────
 
 function drawObject(ctx: CanvasRenderingContext2D, sprite: ObjectSprite, x: number, y: number, t: number, isNew: boolean, near: boolean): void {
   ctx.save(); ctx.translate(x, y);
-  // shadow
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(16, 30, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
   if (isNew || near) {
     const pulse = 0.35 + 0.25 * Math.sin(t * 4);

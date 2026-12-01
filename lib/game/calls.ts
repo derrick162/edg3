@@ -13,9 +13,9 @@
  * opt in explicitly and can pause from the game.
  */
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
-import { initiateCall } from '../vapi';
+import { initiateCall, VOICES_11LABS } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
-import { OPENING_QUESTION } from './catalog';
+import { OPENING_QUESTION, avatarById } from './catalog';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
 
@@ -25,6 +25,16 @@ export class GameCallError extends Error {
 
 /** How long after call_time the sweep will still fire if the exact minute was missed. */
 export const GAME_CALL_GRACE_MINUTES = 5;
+
+/**
+ * Voice + turn-taking for game calls — identical to the Edg3 AI project call (lib/projectCall.ts
+ * there): the ElevenLabs Edge voice (v1's briefings are TEMPORARILY on Azure, which Derrick heard as
+ * "robotic" on the first game call, 2026-12-01) and a 1.4s start-speaking wait so Edge doesn't cut in.
+ */
+export const GAME_CALL_TUNING = {
+  voice: { ...VOICES_11LABS.daniel },
+  startSpeakingWaitSeconds: 1.4,
+} as const;
 
 /** Pure: the question for a player's next call, given their call history. */
 export function nextQuestionFor(calls: Array<{ status: string; question_text: string; next_question: string | null; theme_id: string | null }>): { id: string; text: string } {
@@ -70,7 +80,8 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const dateStr = ttsSafeDate(new Date(new Date().toLocaleString('en-US', { timeZone: timezone })));
   const isFirstGameCall = !history.some(c => c.status === 'answered');
   const previousEcho = isFirstGameCall ? null : previousEchoFor(userId);
-  const promptOpts = { firstName, dateStr, question: q.text, isFirstGameCall, previousEcho };
+  const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
+  const promptOpts = { firstName, avatarName, dateStr, question: q.text, isFirstGameCall, previousEcho };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 
@@ -99,6 +110,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
       systemPrompt,            // promptOverride — the game prompt wins precedence
       false,                   // recordCall — no audio needed for the game
       GAME_CALL_MAX_SECONDS,   // ≤3 min answer + margin
+      GAME_CALL_TUNING,        // Edge's ElevenLabs voice + patient turn-taking (same as Edg3 AI calls)
     );
     if (call.id) briefingQueries.update(briefingId, { vapi_call_id: call.id });
     console.log(`[game] Vapi game call initiated for user ${userId}: ${call.id} (${trigger})`);

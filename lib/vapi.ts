@@ -671,6 +671,11 @@ export async function initiateCall(
   // of answer, so they pass ~240; every other call keeps the 1800s default below.
   maxDurationSecondsOverride: number | null = null,
 
+  // Edg3 Game — per-call tuning so a game call can use the SAME voice + turn-taking as the Edg3 AI
+  // project calls (ElevenLabs Edge voice; 1.4s start-speaking wait so Edge never cuts the player
+  // off) without touching the briefing defaults. null = briefing behaviour.
+  callTuning: { voice?: { provider: string; voiceId: string; model?: string; stability?: number; similarityBoost?: number; speed?: number }; startSpeakingWaitSeconds?: number } | null = null,
+
 ): Promise<VapiCallResponse> {
 
   if (!VAPI_API_KEY) throw new Error('VAPI_API_KEY not configured');
@@ -1118,7 +1123,7 @@ Always end with warmth. This person is building something — remind them of tha
   // Journaling — opt-in call recording. JSON.stringify below strips the key when recording is off.
   const artifactPlan = recordCall ? { recordingEnabled: true } : undefined;
 
-  const effectiveVoice = isCantonese ? { provider: 'azure', voiceId: 'zh-HK-WanLungNeural' } : voiceConfig;
+  const effectiveVoice = callTuning?.voice ?? (isCantonese ? { provider: 'azure', voiceId: 'zh-HK-WanLungNeural' } : voiceConfig);
 
   // C13 — always set a transcriber: tuned en Deepgram for English, OpenAI for Cantonese.
   const transcriber = selectTranscriber(language);
@@ -1291,7 +1296,7 @@ Always end with warmth. This person is building something — remind them of tha
 
       // 0.4 was too fast (jumps on any micro-pause); 1.5 had noticeable lag.
 
-      startSpeakingPlan: { waitSeconds: 0.5, smartEndpointingPlan: { provider: 'livekit' } },
+      startSpeakingPlan: { waitSeconds: callTuning?.startSpeakingWaitSeconds ?? 0.5, smartEndpointingPlan: { provider: 'livekit' } },
 
       // Idle hold behaviour: reassure on silence instead of going dead and hanging up.
 

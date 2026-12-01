@@ -135,7 +135,7 @@ describe('buildWorldState + discovery', () => {
     expect(s.player?.avatarName).toBe('Vinyl');
     expect(s.undiscovered).toBe(3);
     const town = s.items.find(i => i.kind === 'town')!;
-    expect(town).toMatchObject({ itemId: 'tw_record_player', x: 12, y: 8, sprite: 'recordPlayer', loop: 'musicbox', note: 'making music with my old band' });
+    expect(town).toMatchObject({ itemId: 'tw_record_player', x: 24, y: 5, sprite: 'recordPlayer', loop: 'musicbox', note: 'making music with my old band' });
     expect(s.nextQuestion).toMatch(/guitar/);
     makeUser(2);
     expect(gameQueries.markDiscovered(2, town.id)).toBe(false);

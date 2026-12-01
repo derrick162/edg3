@@ -120,8 +120,10 @@ export const THEMES: Theme[] = [
       { id: 'av_guitar', name: 'Travel guitar', draw: 'guitar', desc: 'A small guitar slung across the back.' },
     ],
     town: [
-      { id: 'tw_record_player', name: 'Record player', sprite: 'recordPlayer', x: 12, y: 8, loop: 'musicbox',
-        interact: 'The needle drops. A warm little loop plays.', desc: 'A record player on a crate in the town square.' },
+      // Sits just outside the workshop (the top-right building), beside its shutter — the workshop
+      // lights up at the same time (see lib/game/art.ts WORKSHOP_HOUSE_INDEX).
+      { id: 'tw_record_player', name: 'Record player', sprite: 'recordPlayer', x: 24, y: 5, loop: 'musicbox',
+        interact: 'The needle drops. A warm little loop plays. The workshop lights are on.', desc: 'A record player outside the workshop.' },
       { id: 'tw_bandstand', name: 'Bandstand', sprite: 'bandstand', x: 19, y: 13, loop: 'jam',
         interact: 'Someone left a drum kit and an amp here. The town is waiting for a show.', desc: 'A small bandstand at the edge of the square.' },
     ],

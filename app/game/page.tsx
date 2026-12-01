@@ -137,10 +137,14 @@ export default function GamePage() {
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden' }}>
-      <style>{`@media (hover: hover) and (pointer: fine) { .game-touch { display: none !important; } }`}</style>
+      <style>{`@media (hover: hover) and (pointer: fine) { .game-touch { display: none !important; } }
+        .game-banner { top: 58px; } .game-near { bottom: 96px; }
+        @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
       <GameCanvas avatarId={state.player.avatarId} accessories={accessories} townItems={townItems}
         particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
-        paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear} />
+        paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
+        workshopActive={(state.items ?? []).some(i => i.kind === 'town' && i.themeId === 'music')}
+        activeItemId={card?.id ?? null} />
 
       {/* top bar */}
       <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', pointerEvents: 'none' }}>
@@ -169,7 +173,7 @@ export default function GamePage() {
 
       {/* reveal banner */}
       {pending.length > 0 && panel === 'none' && !card && (
-        <div style={{ position: 'absolute', top: 58, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none', width: 'min(92vw, 520px)', display: 'flex', justifyContent: 'center' }}>
+        <div className="game-banner" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none', width: 'min(92vw, 520px)', display: 'flex', justifyContent: 'center' }}>
           <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13, color: 'var(--edg-fg-soft)', border: '1px solid rgba(251,191,36,0.4)', textAlign: 'center' }}>
             Something changed since your call. Follow the <span style={{ color: '#fbbf24' }}>▲</span> and look for the <span style={{ color: '#fbbf24' }}>!</span>
           </div>
@@ -178,7 +182,7 @@ export default function GamePage() {
 
       {/* near prompt */}
       {near && !card && panel === 'none' && (
-        <div style={{ position: 'absolute', bottom: 96, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
+        <div className="game-near" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
           <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13 }}>
             <b>{near.name}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦</span>
           </div>
@@ -194,7 +198,7 @@ export default function GamePage() {
       {card && (
         <Modal onClose={closeCard}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-            <div style={{ fontSize: 34, lineHeight: 1 }}>{card.kind === 'avatar' ? '🧢' : card.kind === 'ambient' ? '🌤️' : '📍'}</div>
+            <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={56} /></div>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New on ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : 'New in town'}</div>
               <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
@@ -214,7 +218,7 @@ export default function GamePage() {
           <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Edge built these from your last call. Tap an item on you or in the air to see it; walk to anything in town.</p>
           {pending.map(i => (
             <div key={i.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 20 }}>{i.kind === 'avatar' ? '🧢' : i.kind === 'ambient' ? '🌤️' : '📍'}</span>
+              <span style={{ fontSize: 20, display: 'inline-flex' }}><ItemIcon item={i} size={32} /></span>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600 }}>{i.name}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.kind === 'town' ? 'Somewhere in town — follow the ▲' : i.kind === 'avatar' ? `On ${avatarName}` : 'In the air over the town'}</div>
@@ -274,6 +278,13 @@ export default function GamePage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0a0a0f', color: 'var(--foreground)', padding: 24 }}>{children}</div>;
+}
+
+/** Art-pack icon for items that have one (headphones, record player); an emoji otherwise. */
+function ItemIcon({ item, size }: { item: Pick<WorldStateItem, 'kind' | 'itemId'>; size: number }) {
+  const art = item.itemId === 'av_headphones' ? '/game/art/sprites/headphones.png' : item.itemId === 'tw_record_player' ? '/game/art/sprites/record-player.png' : null;
+  if (art) return <img src={art} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} />;
+  return <>{item.kind === 'avatar' ? '🧢' : item.kind === 'ambient' ? '🌤️' : '📍'}</>;
 }
 
 function Chip({ children }: { children: React.ReactNode }) {
