@@ -146,14 +146,14 @@ export function buildVinyl(): BuiltVinyl {
       const sx = Math.sin(theta) * Math.cos(phi), sy = Math.cos(theta), sz = Math.sin(theta) * Math.sin(phi);
       // hairline from the sheet: high forehead in front, around the ears at the sides, nape at the back
       const yWorld = 1.645 + sy * 0.105;
-      if (sz > 0.2 && yWorld < 1.705 + (sz - 0.2) * 0.06) continue;
+      if (sz > 0.2 && yWorld < 1.722 + (sz - 0.2) * 0.07) continue;
       if (Math.abs(sx) > 0.6 && sz > -0.3 && yWorld < 1.645) continue;
       if (sz < -0.3 && yWorld < 1.565) continue;
       const r = 0.015 + rnd() * 0.017;
       const c = new THREE.SphereGeometry(r, 7, 5); c.scale(1 + rnd() * 0.6, 0.8 + rnd() * 0.5, 1); c.rotateY(rnd() * Math.PI);
       const top = Math.max(0, sy - 0.45) * 0.05;                       // more volume on the crown, like the sheet
       const out = 0.1 + rnd() * 0.012 + top;
-      c.translate(sx * out * 1.03, 1.648 + sy * out * 1.06, sz * out * 1.0 - 0.006);
+      c.translate(sx * out * 1.03, 1.648 + sy * out * 1.06, sz * out * (sz > 0.3 ? 0.93 : 1.0) - 0.012);
       clumps.push(c);
     }
     const hair = mergeGeometries(clumps, false)!; clumps.forEach(c => c.dispose());
@@ -255,7 +255,7 @@ export function buildVinyl(): BuiltVinyl {
   const idle = new THREE.AnimationClip('Idle', 2.8, [
     posT('hips', [0, 1.4, 2.8], [[0, 0.9, 0], [0, 0.912, 0], [0, 0.9, 0]]),
     rot('chest', [0, 1.4, 2.8], [[0.02, 0, 0], [0.045, 0.02, 0], [0.02, 0, 0]]),
-    rot('head', [0, 1.4, 2.8], [[-0.02, 0.04, 0.01], [0.01, -0.05, -0.01], [-0.02, 0.04, 0.01]]),
+    rot('head', [0, 1.4, 2.8], [[-0.2, 0.04, 0.01], [-0.17, -0.05, -0.01], [-0.2, 0.04, 0.01]]),   // pitched ~10° up: the follow camera looks down at him
     rot('upperArmL', [0, 1.4, 2.8], [[0.03, 0, -0.02], [0.06, 0, -0.05], [0.03, 0, -0.02]]),
     rot('upperArmR', [0, 1.4, 2.8], [[0.03, 0, 0.02], [0.06, 0, 0.05], [0.03, 0, 0.02]]),
     rot('forearmL', [0, 2.8], [[-0.12, 0, 0], [-0.12, 0, 0]]), rot('forearmR', [0, 2.8], [[-0.12, 0, 0], [-0.12, 0, 0]]),
@@ -276,7 +276,7 @@ export function buildVinyl(): BuiltVinyl {
     rot('forearmL', T, [[-0.3, 0, 0], [-0.22, 0, 0], [-0.3, 0, 0], [-0.22, 0, 0], [-0.3, 0, 0]]),
     rot('forearmR', T, [[-0.3, 0, 0], [-0.22, 0, 0], [-0.3, 0, 0], [-0.22, 0, 0], [-0.3, 0, 0]]),
     rot('chest', T, [[0.05, 0.08, 0], [0.05, 0, 0], [0.05, -0.08, 0], [0.05, 0, 0], [0.05, 0.08, 0]]),
-    rot('head', T, [[0, -0.06, 0], [0, 0, 0], [0, 0.06, 0], [0, 0, 0], [0, -0.06, 0]]),
+    rot('head', T, [[-0.18, -0.06, 0], [-0.18, 0, 0], [-0.18, 0.06, 0], [-0.18, 0, 0], [-0.18, -0.06, 0]]),
   ]);
 
   return { root: group, mesh, skeleton, clips: [idle, walk], atlas: null };

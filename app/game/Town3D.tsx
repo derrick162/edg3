@@ -322,7 +322,8 @@ export default function Town3D(props: Town3DProps) {
       const cx = THREE.MathUtils.lerp(px, MAP_W / 2, zk * 0.7), cz = THREE.MathUtils.lerp(pz, MAP_H / 2, zk * 0.7);
       // zooming out tilts the camera toward top-down (height grows faster than distance), pushes the fog back and lifts
       // the ambient a little, so the overview reads as the whole lit town rather than a dark horizon
-      followPos.set(cx, (portrait ? 5.6 : 4.4) * zoom * (1 + zk * 0.9), cz + (portrait ? 6.4 : 5.0) * zoom * (1 - zk * 0.45)); followLook.set(cx, 1.0 - zk, cz - 0.5 - zk * 1.5);
+      // walking view a few degrees lower than before (4.4/5.0 → 4.0/5.4) so faces are seen less from above
+      followPos.set(cx, (portrait ? 5.3 : 4.0) * zoom * (1 + zk * 1.0), cz + (portrait ? 6.6 : 5.4) * zoom * (1 - zk * 0.5)); followLook.set(cx, 1.05 - zk, cz - 0.5 - zk * 1.5);
       fog.near = 16 + zk * 30; fog.far = 34 + zk * 50; hemi.intensity = 1.7 + zk * 1.1;
       // reveal: waist-up, landmark behind him (workshop when it is lit and near, otherwise the fountain)
       const dWs = Math.hypot(workshop.cx - player.x, workshop.cz - player.z);

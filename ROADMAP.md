@@ -124,6 +124,8 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 15)** — **Edg3 Game: Vinyl face at gameplay distance.** Head pitched toward the
+  raised follow camera in idle + walk, hairline back off the brow, walking camera slightly lower.
 - **2026-12-01 (late, 14)** — **Edg3 Game: scenery audit + house kit.** Inventory of every scenery type
   (spec §5r). Homes and cafés rebuilt as two variants of one kit in the prop packs' language (teal
   standing-seam roofs, brass trim, warm mullioned windows, stone plinth/step/apron, wall lanterns,
