@@ -40,7 +40,10 @@ export function avatarById(id: string): AvatarDef | undefined {
   return AVATARS.find(a => a.id === id);
 }
 
-/** How the canvas draws an accessory on the chibi body. */
+/**
+ * Accessory art key. The in-world avatar is a full-body pack sprite (./avatarSprite.ts) and only
+ * changes when a fitted variant exists; this key names the item's icon / future variant art.
+ */
 export type AccessoryDraw =
   | 'headphones' | 'guitar' | 'chefHat' | 'apron' | 'flowerCrown' | 'basket' | 'beret' | 'paintSplash'
   | 'quill' | 'notebook' | 'sweatband' | 'sneakers' | 'glasses' | 'bookBag' | 'scarf' | 'bracelet'

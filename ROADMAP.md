@@ -124,6 +124,13 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (evening)** — **Edg3 Game: full-body avatar sprites.** Derrick's 20-sprite pack
+  (`public/game/avatars/body`) replaces the chibi-body + portrait-head composite in the town.
+  `lib/game/avatarSprite.ts` maps roster ids to files by character design (not position), draws
+  from the pack's foot anchor at the existing player position at one common scale; movement,
+  collision, sorting and the HUD/picker portraits are untouched. Accessory overlays removed from
+  the in-world sprite; a fitted-variant hook (`AVATAR_VARIANT_FILES`) is ready for scarf/headphone
+  art, and earned items show in the reveal card + a top-bar inventory until then. +4 tests.
 - **2026-12-01 (later)** — **Edg3 Game: art pack, call voice/script, avatar chat.** (1) Derrick's plaza art
   pack wired in (`lib/game/art.ts`): blue-hour terrain, home/café/workshop on the V1 house footprints,
   fountain, trees, lamps, benches, planters, bollards/railings, puddles; record player now beside the

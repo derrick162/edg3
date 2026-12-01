@@ -3,22 +3,25 @@
 /**
  * Edg3 Game — the walkable town. A single <canvas> running its own requestAnimationFrame loop;
  * React only wires props in and events out. Terrain, buildings and dressing come from the plaza
- * art pack (lib/game/art.ts); the avatar is a chibi body with the chosen portrait as its head,
- * and catalog objects without pack art are drawn procedurally. Until the art has loaded, the
- * original procedural map renders, so the town is never blank. Keyboard (WASD / arrows, E / Enter /
+ * art pack (lib/game/art.ts); the avatar is the character's full-body sprite
+ * (lib/game/avatarSprite.ts) drawn from its foot anchor at the player's position, and catalog
+ * objects without pack art are drawn procedurally. Until the art has loaded, the original
+ * procedural map renders, so the town is never blank. Keyboard (WASD / arrows, E / Enter /
  * Space to interact) and touch (on-screen d-pad + action button) both work.
  */
 import { useEffect, useRef } from 'react';
 import { BASE_MAP, MAP_W, MAP_H, TILE, SPAWN, isOpenGround, houseOrigins } from '@/lib/game/town';
-import type { AccessoryDraw, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
+import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { playFootstep } from '@/lib/game/sfx';
 import { DECOR, buildings, loadArt, drawSprite, terrainFor, solidDecorTiles, type ArtImages } from '@/lib/game/art';
+import { avatarSpriteUrl, AVATAR_SPRITE_SIZE, AVATAR_FOOT_ANCHOR, AVATAR_SPRITE_SCALE } from '@/lib/game/avatarSprite';
 
 export interface CanvasTownItem { id: number; itemId: string; name: string; x: number; y: number; sprite: ObjectSprite; discovered: boolean }
 
 export interface GameCanvasProps {
   avatarId: string;
-  accessories: AccessoryDraw[];
+  /** Accessory item ids the avatar has earned; used to pick a fitted sprite variant when one exists. */
+  equipped: string[];
   townItems: CanvasTownItem[];
   particles: ParticleKind | null;
   night: boolean;
@@ -32,20 +35,6 @@ export interface GameCanvasProps {
   onInteract: (item: CanvasTownItem) => void;
   onNear: (item: CanvasTownItem | null) => void;
 }
-
-/** Body/clothing colours per portrait, roughly matched to the art. */
-const PALETTE: Record<string, { body: string; trim: string; skin: string }> = {
-  a01: { body: '#1f7a6d', trim: '#d4a017', skin: '#d9a173' }, a02: { body: '#c2410c', trim: '#7c3aed', skin: '#f1c8a8' },
-  a03: { body: '#ead9c0', trim: '#b91c1c', skin: '#f3e2c9' }, a04: { body: '#6d28d9', trim: '#c4b5fd', skin: '#f1d2c2' },
-  a05: { body: '#1d4ed8', trim: '#fbbf24', skin: '#8d5a3b' }, a06: { body: '#1e2a5a', trim: '#f0abfc', skin: '#e7bf9c' },
-  a07: { body: '#d6b98c', trim: '#92400e', skin: '#f3e8d2' }, a08: { body: '#ea580c', trim: '#fde68a', skin: '#b5744a' },
-  a09: { body: '#7c4a2d', trim: '#b45309', skin: '#c9a27e' }, a10: { body: '#14b8a6', trim: '#a5f3fc', skin: '#7fd3d0' },
-  a11: { body: '#be185d', trim: '#fbcfe8', skin: '#a56a46' }, a12: { body: '#334155', trim: '#f8fafc', skin: '#f5f5f4' },
-  a13: { body: '#1e1b4b', trim: '#fbbf24', skin: '#5b3a29' }, a14: { body: '#6b7280', trim: '#84cc16', skin: '#65a30d' },
-  a15: { body: '#f9a8a0', trim: '#7c2d12', skin: '#e8b596' }, a16: { body: '#6b1f5a', trim: '#f5d0fe', skin: '#e9d5ff' },
-  a17: { body: '#9ca3af', trim: '#a3e635', skin: '#ecd6c6' }, a18: { body: '#4d7c0f', trim: '#dc2626', skin: '#fef3c7' },
-  a19: { body: '#1e40af', trim: '#fde68a', skin: '#c68a5c' }, a20: { body: '#6b7280', trim: '#65a30d', skin: '#9ca3af' },
-};
 
 const SOLID_OBJECT_PAD = 6;
 const SOLID_DECOR = new Set(solidDecorTiles().map(t => `${t.x},${t.y}`));
@@ -62,9 +51,20 @@ export default function GameCanvas(props: GameCanvasProps) {
     const ctx = canvas.getContext('2d'); if (!ctx) return;
 
     // ── assets ──
-    const head = new Image();
-    head.src = `/game/avatars/h${props.avatarId.slice(1)}.webp`;
-    let headReady = false; head.onload = () => { headReady = true; };
+    // The avatar's full-body sprite. Re-resolved each frame from avatar id + equipped accessory
+    // ids so a fitted variant swaps in the moment it is earned; the previous frame stays up until
+    // the new file has loaded, so the avatar never blinks out.
+    let sprite: HTMLImageElement | null = null;
+    let spriteUrl: string | null = null;
+    let spriteLoading: string | null = null;
+    const ensureSprite = (url: string | null) => {
+      if (!url || url === spriteUrl || url === spriteLoading) return;
+      spriteLoading = url;
+      const img = new Image();
+      img.onload = () => { if (cancelled || spriteLoading !== url) return; sprite = img; spriteUrl = url; spriteLoading = null; };
+      img.onerror = () => { if (spriteLoading === url) spriteLoading = null; };
+      img.src = url;
+    };
     let base = renderBaseMap(null);
     let art: ArtImages | null = null;
     let cancelled = false;
@@ -222,7 +222,8 @@ export default function GameCanvas(props: GameCanvasProps) {
             : drawObject(ctx, it.sprite, it.x * TILE, it.y * TILE, t, !it.discovered, it.id === nearId),
         });
       }
-      drawables.push({ y: player.y, draw: () => drawAvatar(ctx, player.x, player.y, player.facing, player.moving ? player.phase : 0, headReady ? head : null, PALETTE[p.avatarId] ?? PALETTE.a01, p.accessories, t) });
+      ensureSprite(avatarSpriteUrl(p.avatarId, p.equipped));
+      drawables.push({ y: player.y, draw: () => drawAvatar(ctx, player.x, player.y, player.facing, player.moving ? player.phase : 0, sprite, t) });
       drawables.sort((x, y) => x.y - y.y).forEach(d => d.draw());
 
       // light pass: lamp glows (soft, additive) after everything upright
@@ -274,7 +275,6 @@ export default function GameCanvas(props: GameCanvasProps) {
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur);
     };
     // The loop reads live props through propsRef; only the avatar identity needs a restart.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.avatarId]);
 
   // ── touch controls ──
@@ -531,63 +531,22 @@ function drawPackObject(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cx
 
 // ── avatar ────────────────────────────────────────────────────────────────────────────────────
 
-function drawAvatar(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, phase: number, head: HTMLImageElement | null, pal: { body: string; trim: string; skin: string }, acc: AccessoryDraw[], t: number): void {
-  const has = (a: AccessoryDraw) => acc.includes(a);
-  const bob = phase ? Math.abs(Math.sin(phase)) * 2 : Math.sin(t * 2) * 0.6;
-  const leg = phase ? Math.sin(phase) * 4 : 0;
+/**
+ * The full-body sprite, drawn with its foot anchor (128, 248 of the 256 px frame) at the player's
+ * world position (x, y = ground contact; the same point that drives collision and the painter's
+ * sort). One standing frame per character for now: walking is a small bob + lean on that frame,
+ * and facing flips it. Until the PNG has loaded a soft silhouette stands in.
+ */
+function drawAvatar(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, phase: number, sprite: HTMLImageElement | null, t: number): void {
+  const bob = phase ? Math.abs(Math.sin(phase)) * 1.6 : Math.sin(t * 2) * 0.5;
+  const lean = phase ? Math.sin(phase) * 0.045 : 0;
   ctx.save(); ctx.translate(x, y);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 1, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.scale(facing, 1); ctx.translate(0, -bob);
-
-  // behind-body accessories
-  if (has('starCloak')) { ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.moveTo(-9, -24); ctx.lineTo(9, -24); ctx.lineTo(13, 2); ctx.lineTo(-13, 2); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fde68a'; [[-6, -14], [3, -8], [-2, -3], [7, -18]].forEach(([sx, sy]) => ctx.fillRect(sx, sy, 1.5, 1.5)); }
-  if (has('backpack')) { ctx.fillStyle = '#7c3f1d'; rr(ctx, -13, -22, 9, 14, 3); ctx.fillStyle = '#fbbf24'; ctx.fillRect(-11, -18, 5, 2); }
-  if (has('bookBag')) { ctx.fillStyle = '#92400e'; rr(ctx, -13, -16, 9, 11, 2); ctx.fillStyle = '#fde68a'; ctx.fillRect(-12, -13, 7, 1.5); }
-  if (has('guitar')) { ctx.save(); ctx.rotate(-0.6); ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.ellipse(-10, -10, 6, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#78350f'; ctx.fillRect(-11, -30, 2.5, 22); ctx.restore(); }
-  if (has('surfboard')) { ctx.save(); ctx.rotate(0.9); ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.ellipse(-4, -14, 4, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-4.5, -26, 1, 24); ctx.restore(); }
-
-  // legs
-  ctx.fillStyle = has('sneakers') ? '#f43f5e' : '#2b2b36';
-  ctx.fillRect(-6 + leg * 0.5, -8, 5, 8); ctx.fillRect(1 - leg * 0.5, -8, 5, 8);
-  if (has('sneakers')) { ctx.fillStyle = '#fff'; ctx.fillRect(-6 + leg * 0.5, -2, 5, 2); ctx.fillRect(1 - leg * 0.5, -2, 5, 2); }
-  // body
-  ctx.fillStyle = pal.body; rr(ctx, -8, -24, 16, 17, 4);
-  ctx.fillStyle = pal.trim; ctx.fillRect(-1, -22, 2, 13);
-  if (has('apron')) { ctx.fillStyle = '#f5f5f4'; rr(ctx, -6, -18, 12, 11, 2); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1; for (let i = -5; i < 6; i += 3) { ctx.beginPath(); ctx.moveTo(i, -18); ctx.lineTo(i, -7); ctx.stroke(); } }
-  if (has('toolbelt')) { ctx.fillStyle = '#7c4a1d'; ctx.fillRect(-9, -11, 18, 3); ctx.fillStyle = '#9ca3af'; ctx.fillRect(4, -13, 3, 5); ctx.fillRect(-6, -13, 2, 4); }
-  if (has('paintSplash')) { ['#f472b6', '#60a5fa', '#fbbf24'].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(-5 + i * 4, -14 + (i % 2) * 4, 2, 0, Math.PI * 2); ctx.fill(); }); }
-  if (has('quill')) { ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.moveTo(5, -22); ctx.lineTo(8, -30); ctx.lineTo(7, -20); ctx.closePath(); ctx.fill(); }
-  if (has('notebook')) { ctx.fillStyle = '#f59e0b'; ctx.fillRect(2, -15, 5, 6); ctx.fillStyle = '#fff'; ctx.fillRect(3, -14, 3, 1); }
-  if (has('sparkPin')) { const g = 0.6 + 0.4 * Math.sin(t * 4); ctx.fillStyle = `rgba(253,224,71,${g})`; ctx.beginPath(); ctx.arc(-4, -19, 2.2, 0, Math.PI * 2); ctx.fill(); }
-  if (has('gamepad')) { ctx.fillStyle = '#4b5563'; rr(ctx, -6, -20, 6, 3.5, 1.5); ctx.fillStyle = '#f43f5e'; ctx.fillRect(-2, -19.5, 1, 1); ctx.fillStyle = '#60a5fa'; ctx.fillRect(-5, -19.5, 1, 1); }
-  if (has('compass')) { ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(0, -16); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(0, -14, 3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#b91c1c'; ctx.fillRect(-0.5, -16.5, 1, 2.5); }
-  if (has('telescope')) { ctx.fillStyle = '#b45309'; ctx.fillRect(4, -14, 3, 7); ctx.fillStyle = '#fbbf24'; ctx.fillRect(4, -15, 3, 1.5); }
-  if (has('bracelet')) { ['#f472b6', '#60a5fa', '#fbbf24'].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(8, -14 + i, 3, 1); }); }
-  if (has('lantern')) { ctx.fillStyle = '#374151'; ctx.fillRect(10, -18, 4, 6); const g = 0.7 + 0.3 * Math.sin(t * 6); ctx.fillStyle = `rgba(253,224,71,${g})`; ctx.fillRect(11, -17, 2, 4); }
-  if (has('basket')) { ctx.fillStyle = '#b45309'; rr(ctx, 8, -14, 8, 6, 2); ctx.fillStyle = '#4ade80'; ctx.fillRect(10, -17, 2, 3); ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.arc(13, -16, 1.5, 0, Math.PI * 2); ctx.fill(); }
-  if (has('scarf')) { ctx.fillStyle = '#dc2626'; rr(ctx, -9, -25, 18, 4, 2); ctx.fillRect(4, -24, 4, 12); ctx.fillStyle = '#fbbf24'; ctx.fillRect(4, -16, 4, 1.5); }
-
-  // head
-  const hy = -34, hr = 11;
-  ctx.save(); ctx.beginPath(); ctx.arc(0, hy, hr, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
-  if (head) ctx.drawImage(head, -hr, hy - hr, hr * 2, hr * 2); else { ctx.fillStyle = pal.skin; ctx.fillRect(-hr, hy - hr, hr * 2, hr * 2); }
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, hy, hr, 0, Math.PI * 2); ctx.stroke();
-
-  // head accessories (the brass headphones match the art pack's accessory: brown cups, brass band + amber ring)
-  if (has('headphones')) {
-    ctx.strokeStyle = '#d4a017'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, hy - 1, hr + 1.5, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
-    ctx.fillStyle = '#5b2e2e'; rr(ctx, -hr - 3.5, hy - 4.5, 5, 8, 2); rr(ctx, hr - 1.5, hy - 4.5, 5, 8, 2);
-    ctx.strokeStyle = `rgba(255,190,90,${0.7 + 0.3 * Math.sin(t * 3)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(-hr - 1, hy - 0.5, 1.6, 0, Math.PI * 2); ctx.moveTo(hr + 2.6, hy - 0.5); ctx.arc(hr + 1, hy - 0.5, 1.6, 0, Math.PI * 2); ctx.stroke();
-  }
-  if (has('chefHat')) { ctx.fillStyle = '#fff'; rr(ctx, -8, hy - hr - 3, 16, 5, 1); ctx.beginPath(); ctx.arc(-5, hy - hr - 7, 5, 0, Math.PI * 2); ctx.arc(1, hy - hr - 9, 6, 0, Math.PI * 2); ctx.arc(6, hy - hr - 6, 4.5, 0, Math.PI * 2); ctx.fill(); }
-  if (has('flowerCrown')) { [-7, -3, 1, 5].forEach((fx, i) => { ctx.fillStyle = ['#f472b6', '#fde68a', '#a78bfa', '#f87171'][i]; ctx.beginPath(); ctx.arc(fx, hy - hr + 1, 2.2, 0, Math.PI * 2); ctx.fill(); }); ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, hy, hr - 1, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
-  if (has('beret')) { ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.ellipse(-2, hy - hr + 1, 11, 4.5, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#60a5fa'; ctx.fillRect(-6, hy - hr - 1, 2, 2); ctx.fillStyle = '#fbbf24'; ctx.fillRect(3, hy - hr, 2, 2); }
-  if (has('sweatband')) { ctx.fillStyle = '#f43f5e'; ctx.fillRect(-hr + 1, hy - 6, hr * 2 - 2, 3); }
-  if (has('glasses')) { ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(-4, hy - 1, 3.2, 0, Math.PI * 2); ctx.moveTo(7.2, hy - 1); ctx.arc(4, hy - 1, 3.2, 0, Math.PI * 2); ctx.moveTo(-0.8, hy - 1); ctx.lineTo(0.8, hy - 1); ctx.stroke(); }
-  if (has('goggles')) { ctx.fillStyle = '#374151'; rr(ctx, -9, hy - 10, 18, 5, 2); ctx.fillStyle = '#93c5fd'; ctx.fillRect(-7, hy - 9, 5, 3); ctx.fillRect(2, hy - 9, 5, 3); }
-  if (has('snorkel')) { ctx.fillStyle = '#0ea5e9'; rr(ctx, -9, hy - 10, 18, 5, 2); ctx.fillStyle = '#e0f2fe'; ctx.fillRect(-7, hy - 9, 14, 3); ctx.strokeStyle = '#0ea5e9'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(9, hy - 8); ctx.lineTo(12, hy - 8); ctx.lineTo(12, hy - 18); ctx.stroke(); }
-  if (has('crown')) { ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(-8, hy - hr + 2); ctx.lineTo(-8, hy - hr - 5); ctx.lineTo(-4, hy - hr - 1); ctx.lineTo(0, hy - hr - 6); ctx.lineTo(4, hy - hr - 1); ctx.lineTo(8, hy - hr - 5); ctx.lineTo(8, hy - hr + 2); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(0, 1, 12, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.scale(facing, 1); ctx.rotate(lean); ctx.translate(0, -bob);
+  const s = AVATAR_SPRITE_SCALE, size = AVATAR_SPRITE_SIZE * s;
+  const ox = -AVATAR_FOOT_ANCHOR.x * s, oy = -AVATAR_FOOT_ANCHOR.y * s;
+  if (sprite) ctx.drawImage(sprite, 0, 0, AVATAR_SPRITE_SIZE, AVATAR_SPRITE_SIZE, ox, oy, size, size);
+  else { ctx.fillStyle = 'rgba(255,255,255,0.16)'; rr(ctx, -9, -50, 18, 50, 8); }
   ctx.restore();
 }
 

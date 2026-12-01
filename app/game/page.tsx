@@ -11,7 +11,8 @@ import { AVATARS } from '@/lib/game/catalog';
 import type { WorldState, WorldStateItem } from '@/lib/game/engine';
 import type { CanvasTownItem } from './GameCanvas';
 import { ensureAudio, setMuted, startBed, playLoop, playUi, type BedHandle } from '@/lib/game/sfx';
-import type { AmbientBed, AccessoryDraw, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
+import type { AmbientBed, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
+import { hasFittedVariant } from '@/lib/game/avatarSprite';
 
 const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
 import ChatPanel from './ChatPanel';
@@ -71,7 +72,10 @@ export default function GamePage() {
   const townItems: CanvasTownItem[] = useMemo(() => (state?.items ?? [])
     .filter(i => i.kind === 'town' && typeof i.x === 'number' && typeof i.y === 'number')
     .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered })), [state]);
-  const accessories: AccessoryDraw[] = useMemo(() => (state?.items ?? []).filter(i => i.kind === 'avatar' && i.draw).map(i => i.draw as AccessoryDraw), [state]);
+  // Earned accessories. The in-world sprite only changes when a fitted variant exists for the
+  // avatar + item; otherwise the item lives in the inventory (top bar) and the reveal card.
+  const carried: WorldStateItem[] = useMemo(() => (state?.items ?? []).filter(i => i.kind === 'avatar'), [state]);
+  const equipped: string[] = useMemo(() => carried.map(i => i.itemId), [carried]);
   const ambient = useMemo(() => { const a = (state?.items ?? []).filter(i => i.kind === 'ambient'); return a.length ? a[a.length - 1] : null; }, [state]);
   const pending = useMemo(() => (state?.items ?? []).filter(i => !i.discovered), [state]);
   const night = ambient?.bed === 'crickets';
@@ -150,7 +154,7 @@ export default function GamePage() {
         @media (min-width: 900px) { .game-mobile-only { display: none !important; } }
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-      <GameCanvas avatarId={state.player.avatarId} accessories={accessories} townItems={townItems}
+      <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems}
         particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
         paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
         workshopActive={(state.items ?? []).some(i => i.kind === 'town' && i.themeId === 'music')}
@@ -162,6 +166,16 @@ export default function GamePage() {
           <img src={`/game/avatars/h${state.player.avatarId.slice(1)}.webp`} alt="" width={26} height={26} style={{ borderRadius: 13, objectFit: 'cover' }} />
           <span style={{ fontWeight: 600 }}>{avatarName}</span>
           <span style={{ color: 'var(--muted)' }}>· {state.firstName}&apos;s town</span>
+          {carried.filter(i => i.discovered).length > 0 && (
+            <span style={{ display: 'inline-flex', gap: 4, marginLeft: 2 }} aria-label={`${avatarName}'s things`}>
+              {carried.filter(i => i.discovered).map(i => (
+                <button key={i.id} type="button" title={i.name} aria-label={i.name} onClick={() => openCard(i)}
+                  style={{ width: 24, height: 24, padding: 0, border: '1px solid rgba(255,255,255,0.14)', borderRadius: 7, background: 'rgba(255,255,255,0.06)', cursor: 'pointer', display: 'grid', placeItems: 'center', fontSize: 13, color: 'var(--foreground)' }}>
+                  <ItemIcon item={i} size={18} />
+                </button>
+              ))}
+            </span>
+          )}
         </Chip>
         <Chip>
           {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● Edge is calling you now…</span>
@@ -210,10 +224,13 @@ export default function GamePage() {
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={56} /></div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New on ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : 'New in town'}</div>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : 'New in town'}</div>
               <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
               {card.note && <p style={{ margin: '0 0 8px', color: '#fbbf24', fontStyle: 'italic' }}>Because you said: “{card.note}”</p>}
               <p style={{ margin: 0, color: 'var(--edg-fg-soft)' }}>{card.interact ?? card.desc}</p>
+              {card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) && (
+                <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--muted)' }}>{avatarName} keeps it close. Tap it next to {avatarName}&apos;s name any time.</p>
+              )}
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
@@ -231,7 +248,7 @@ export default function GamePage() {
               <span style={{ fontSize: 20, display: 'inline-flex' }}><ItemIcon item={i} size={32} /></span>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600 }}>{i.name}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.kind === 'town' ? 'Somewhere in town — follow the ▲' : i.kind === 'avatar' ? `On ${avatarName}` : 'In the air over the town'}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.kind === 'town' ? 'Somewhere in town — follow the ▲' : i.kind === 'avatar' ? `For ${avatarName}` : 'In the air over the town'}</div>
               </div>
               {i.kind !== 'town' && <button type="button" className="btn-primary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => openCard(i)}>See it</button>}
             </div>
