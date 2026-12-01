@@ -14,6 +14,8 @@ export const MODEL_URLS = {
   recordPlayer: '/game/models/record-player.glb',
   headphones: '/game/models/headphones.glb',
   vinyl: '/game/models/vinyl-head-fix.glb',
+  // 3D avatar pilots: roster id → published GLB (see AVATAR_MODEL_URLS)
+  orbit: '/game/models/orbit.glb',
   // workshop realism pack
   workshopDetail: '/game/models/workshop-detail.glb',
   treeGreen: '/game/models/tree-green.glb',
@@ -27,6 +29,11 @@ export const MODEL_URLS = {
   // grass replacement pack: a fine 7–16 cm tuft for paving and planter edges
   grassTuftFine: '/game/models/grass-tuft.glb',
 } as const;
+
+/** Roster ids that have a rigged GLB (Idle / Walk / Sit, feet at the origin, facing +z). Others stay on their sprite. */
+export const AVATAR_MODEL_URLS: Record<string, string> = {
+  a04: MODEL_URLS.orbit,   // Orbit — the first non-Vinyl 3D pilot
+};
 
 /** Grass replacement pack (1024², ~1 m per repeat): sRGB base, linear normal + roughness. */
 export const GRASS_MAPS = {

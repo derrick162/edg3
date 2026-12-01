@@ -13,7 +13,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { loadGlb, cloneGlb, MODEL_URLS } from './assets';
+import { loadGlb, cloneGlb, MODEL_URLS, AVATAR_MODEL_URLS } from './assets';
 import { softDotTexture } from './assets';
 void softDotTexture;
 
@@ -254,6 +254,33 @@ export async function loadVinylRig(): Promise<CharacterRig> {
     }
   } catch { /* fall through to the procedural rig */ }
   return buildVinylRig();
+}
+
+/**
+ * The rig for any roster avatar: Vinyl's GLB (procedural fallback) for a01; a published GLB for the ids in
+ * AVATAR_MODEL_URLS (the id's full-body sprite stays the fallback when the file is missing or broken);
+ * the sprite billboard for everyone else. Never throws.
+ */
+export async function loadAvatarRig(avatarId: string, spriteUrl: string): Promise<CharacterRig> {
+  if (avatarId === 'a01') return loadVinylRig();
+  const url = AVATAR_MODEL_URLS[avatarId];
+  if (url) {
+    try {
+      const head = await fetch(url, { method: 'HEAD' });
+      if (head.ok) {
+        const gltf = await new GLTFLoader().loadAsync(url);
+        const find = (re: RegExp) => gltf.animations.find(c => re.test(c.name));
+        const idle = find(/idle/i), walk = find(/walk/i), sit = find(/sit/i) ?? null;
+        if (idle && walk) {
+          const root = new THREE.Group(); root.add(gltf.scene);
+          gltf.scene.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) m.frustumCulled = false; });
+          const box = new THREE.Box3().setFromObject(gltf.scene);
+          return wrapRig(root, box.max.y, { idle, walk, sit }, null, 0);
+        }
+      }
+    } catch { /* fall through to the sprite */ }
+  }
+  return buildSpriteCharacter(spriteUrl);
 }
 
 /** Other avatars: their full-body sprite as a billboard, feet at the origin. */

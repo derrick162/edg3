@@ -210,7 +210,7 @@ export default function GamePage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { showToast(data.error || 'Could not start the call.'); return; }
       if (soundOn) playUi('ring');
-      showToast(`${state?.player?.avatarName ?? 'Your avatar'} is calling you now. You can close this page.`);
+      showToast(`${state?.player?.avatarName ?? 'Your companion'} is calling you now. You can close this page.`);
       void load(false);
     } finally { setBusy(false); }
   };
@@ -437,7 +437,7 @@ export default function GamePage() {
             {state.player.active
               ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}>⏸ Pause daily calls</button>
               : <button type="button" className="btn-primary" onClick={() => setActive(true)}>▶ Resume daily calls</button>}
-            <button type="button" className="btn-secondary" onClick={() => { setState(s => s ? { ...s, player: null } : s); }}>Change avatar or time</button>
+            <button type="button" className="btn-secondary" onClick={() => { setState(s => s ? { ...s, player: null } : s); }}>Change companion or time</button>
             <a href="/dashboard" className="btn-secondary" style={{ textDecoration: 'none' }}>Back to Edg3</a>
           </div>
         </Modal>
@@ -514,8 +514,8 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
     <div style={{ minHeight: '100vh', background: '#0a0a0f', color: 'var(--foreground)', padding: '24px 16px 48px' }}>
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--accent)' }}>Edg3 Game</div>
-        <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>Pick who you are in town, {firstName}.</h1>
-        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>Your avatar will call you once a day with one question. Answer for up to three minutes. The next time you open this page, something will have changed.</p>
+        <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>Pick your companion, {firstName}.</h1>
+        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>Your companion will call you once a day with one question. Answer for up to three minutes. The next time you open this page, something will have changed.</p>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
           {AVATARS.map(a => (
@@ -533,7 +533,7 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
             <div><div style={{ fontWeight: 600 }}>{chosen.name}</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{chosen.tagline}</div></div>
           </div>
           <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>
-            <span>When should your avatar call you each day?</span>
+            <span>When should your companion call you each day?</span>
             <input type="time" value={callTime} onChange={e => setCallTime(e.target.value)} className="input" style={{ maxWidth: 200 }} />
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>Not before 7 AM. Your time zone is whatever Edg3 already has for you.</span>
           </label>

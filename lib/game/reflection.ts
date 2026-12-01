@@ -7,6 +7,7 @@
  * device's speech voice.
  */
 import { gameQueries, userQueries } from '../db';
+import { VOICES_11LABS } from '../vapi';
 import { avatarById, townObjectById, ambientById, accessoryById } from './catalog';
 
 export const REFLECTION_MAX_CHARS = 420;
@@ -63,11 +64,11 @@ const ELEVEN_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
 
 export function voiceAvailable(): boolean { return !!process.env.ELEVENLABS_API_KEY; }
 
-/** ElevenLabs TTS in the game voice (GAME_VOICE_ID, default = the Edge voice used on calls). mp3 bytes or null. */
+/** ElevenLabs TTS in the companion's voice (GAME_VOICE_ID, default = Vinyl's call voice, VOICES_11LABS.vinyl). mp3 bytes or null. */
 export async function synthesizeVoice(text: string): Promise<Buffer | null> {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return null;
-  const voiceId = process.env.GAME_VOICE_ID || '3WqHLnw80rOZqJzW9YRB'; // the same ElevenLabs voice the game calls use (VOICES_11LABS.daniel)
+  const voiceId = process.env.GAME_VOICE_ID || VOICES_11LABS.vinyl.voiceId; // the same ElevenLabs voice the game calls use
   const res = await fetch(`${ELEVEN_URL}/${voiceId}?output_format=mp3_44100_64`, {
     method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
     body: JSON.stringify({ text, model_id: 'eleven_turbo_v2_5', voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.3 } }),

@@ -22,7 +22,7 @@ import { playFootstep } from '@/lib/game/sfx';
 import { buildTown, type TownHandles } from './three/town';
 import { buildItem, type ItemHandle } from './three/objects';
 import { softDotTexture } from './three/assets';
-import { loadVinylRig, buildSpriteCharacter, type CharacterRig, type RigMode } from './three/vinyl';
+import { loadAvatarRig, type CharacterRig, type RigMode } from './three/vinyl';
 import type { CanvasTownItem } from './GameCanvas';
 
 export interface Town3DProps {
@@ -131,7 +131,7 @@ export default function Town3D(props: Town3DProps) {
     let rig: CharacterRig | null = null;
     let rigMode: RigMode = 'idle';
     const avatarId = props.avatarId;
-    (avatarId === 'a01' ? loadVinylRig() : Promise.resolve(buildSpriteCharacter(avatarSpriteUrl(avatarId) ?? '/game/avatars/body/vinyl.png')))
+    loadAvatarRig(avatarId, avatarSpriteUrl(avatarId) ?? '/game/avatars/body/vinyl.png')
       .then(r => { if (cancelled) { r.dispose(); return; } rig = r; scene.add(r.root); });
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.035; scene.add(shadow);
@@ -200,6 +200,7 @@ export default function Town3D(props: Town3DProps) {
     let raf = 0, last = performance.now(), t = 0;
     const tmp = new THREE.Vector3();
 
+    let manualStep = false;   // dev: __view.step(dt, n) drives frames without the animation loop (hidden tabs throttle rAF)
     const step = (now: number) => {
       const real = fixedDt > 0 ? fixedDt : Math.min(2.5, (now - last) / 1000); last = now;
       const sub = Math.max(1, Math.min(50, Math.round(real / 0.033)));
@@ -352,9 +353,10 @@ export default function Town3D(props: Town3DProps) {
         const ax = Math.round((tmp.x + 1) / 2 * r.width), ay = Math.round((1 - tmp.y) / 2 * r.height);
         if (Math.abs(ax - lastAnchorX) > 1 || Math.abs(ay - lastAnchorY) > 1) { lastAnchorX = ax; lastAnchorY = ay; p.onAnchor({ x: ax, y: ay, w: r.width, h: r.height }); }
       }
-      raf = requestAnimationFrame(step);
+      if (!manualStep) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
+    (window as unknown as { __view?: { step?: unknown } }).__view!.step = (dt: number, n = 1) => { const saved = fixedDt; fixedDt = dt; manualStep = true; for (let i = 0; i < n; i++) step(performance.now()); manualStep = false; fixedDt = saved; };
 
     return () => {
       cancelled = true;

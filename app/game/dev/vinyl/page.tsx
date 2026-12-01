@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Dev-only character builder: /game/dev/vinyl. Builds the textured, skinned Vinyl in the browser,
+ * Dev-only character builder: /game/dev/vinyl (?avatar=orbit for the Orbit pilot). Builds the textured, skinned character in the browser,
  * previews it (orbit), plays Idle / Walk, exports vinyl-v2.glb through GLTFExporter to
  * public/game/dev-out via the dev asset route, and renders a turnaround + close-up + walk frames.
  */
@@ -12,6 +12,14 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildVinyl, VINYL_HEIGHT } from '../../three/vinylBuilder3';
+import { buildOrbit, ORBIT_HEIGHT } from '../../three/orbitBuilder';
+
+/** Which character this page builds + the file it exports (the game loads vinyl-head-fix.glb for a01, orbit.glb for a04). */
+function pickAvatar(): { key: string; build: () => ReturnType<typeof buildVinyl>; height: number; glb: string } {
+  const key = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('avatar') : null;
+  if (key === 'orbit') return { key, build: buildOrbit, height: ORBIT_HEIGHT, glb: 'orbit.glb' };
+  return { key: 'vinyl', build: buildVinyl, height: VINYL_HEIGHT, glb: 'vinyl-head-fix.glb' };
+}
 
 const W = 900, H = 640;
 
@@ -19,6 +27,7 @@ export default function VinylBuilderPage() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const api = useRef<{ render(): void; setClip(n: string): void; setGray(on: boolean): void; exportGlb(): Promise<Blob>; shot(view: string, time?: number): Promise<Blob>; walkFrames(n: number, view?: string): Promise<Blob[]>; reloadFromGlb(url: string): Promise<void> } | null>(null);
+  const avatar = useRef(pickAvatar());
   const say = (m: string) => setLog(l => [...l.slice(-30), m]);
 
   useEffect(() => {
@@ -37,7 +46,9 @@ export default function VinylBuilderPage() {
     const camera = new THREE.PerspectiveCamera(35, W / H, 0.05, 50); camera.position.set(0, 1.1, 4.2);
     const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 0.95, 0); controls.update();
 
-    let built = buildVinyl(); scene.add(built.root);
+    avatar.current = pickAvatar();
+    let built = avatar.current.build(); scene.add(built.root);
+    (window as unknown as { __built?: unknown }).__built = built; // dev inspection of the built geometry
     let mixer = new THREE.AnimationMixer(built.root);
     let actions: Record<string, THREE.AnimationAction> = {};
     const setupActions = () => { actions = {}; for (const c of built.clips) { const a = mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); actions[c.name] = a; } actions.Idle?.setEffectiveWeight(1); };
@@ -48,7 +59,7 @@ export default function VinylBuilderPage() {
     raf = requestAnimationFrame(loop);
 
     const frame = (view: string) => {
-      const h = VINYL_HEIGHT;
+      const h = avatar.current.height;
       const set = (x: number, y: number, z: number, ty: number, fov = 32) => { camera.position.set(x, y, z); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(0, ty, 0); controls.target.set(0, ty, 0); };
       if (view === 'front') set(0, 1.0, 4.4, 0.92);
       if (view === 'profile') set(4.4, 1.0, 0, 0.92);
@@ -59,8 +70,13 @@ export default function VinylBuilderPage() {
       if (view === 'waist-front') set(0, 1.32, 2.3, 1.3, 28);
       if (view === 'waist-profile') set(2.3, 1.32, 0, 1.3, 28);
       if (view === 'waist-three-quarter') set(1.55, 1.32, 1.7, 1.3, 28);
-      if (view === 'head-front') set(0, 1.6, 1.1, 1.58, 26);
-      if (view === 'head-profile') set(1.1, 1.6, 0, 1.58, 26);
+      if (view === 'head-front') set(0, h * 0.89, 1.1, h * 0.878, 26);
+      if (view === 'head-profile') set(1.1, h * 0.89, 0, h * 0.878, 26);
+      if (view === 'head-three-quarter') set(0.8, h * 0.89, 0.8, h * 0.878, 26);
+      if (view === 'body-front') set(0, h * 0.52, 3.6, h * 0.5, 30);
+      if (view === 'body-profile') set(3.6, h * 0.52, 0, h * 0.5, 30);
+      if (view === 'body-three-quarter') set(2.55, h * 0.52, 2.55, h * 0.5, 30);
+      if (view === 'body-back') set(0, h * 0.52, -3.6, h * 0.5, 30);
     };
     // plain gray clay override (skinning follows the mesh), to judge geometry apart from the texture
     const grayMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.75, metalness: 0 });
@@ -76,7 +92,7 @@ export default function VinylBuilderPage() {
 
     api.current = {
       render() { renderer.render(scene, camera); },
-      setClip(n) { for (const k of Object.keys(actions)) actions[k].setEffectiveWeight(k === n ? 1 : 0); },
+      setClip(n) { for (const k of Object.keys(actions)) actions[k].setEffectiveWeight(k === n ? 1 : 0); }, // n = 'Rest' → every weight 0 = the bind pose
       async exportGlb() {
         const exporter = new GLTFExporter();
         const buf = await exporter.parseAsync(built.root, { binary: true, animations: built.clips, onlyVisible: true }) as ArrayBuffer;
@@ -96,6 +112,7 @@ export default function VinylBuilderPage() {
         saved.clear(); scene.remove(built.root);
         const root = new THREE.Group(); root.add(gltf.scene);
         built = { ...built, root, clips: gltf.animations };
+        (window as unknown as { __built?: unknown }).__built = built;
         scene.add(root); mixer = new THREE.AnimationMixer(root); setupActions();
       },
     };
@@ -109,28 +126,45 @@ export default function VinylBuilderPage() {
 
   const doExport = async () => {
     const blob = await api.current!.exportGlb(); say(`GLB exported: ${(blob.size / 1024).toFixed(0)} KB`);
-    if (await upload('vinyl-head-fix.glb', blob)) { await api.current!.reloadFromGlb('/game/dev-out/vinyl-head-fix.glb'); say('reloaded the exported GLB into the viewer (what the game will load)'); }
+    const glb = avatar.current.glb;
+    if (await upload(glb, blob)) { await api.current!.reloadFromGlb(`/game/dev-out/${glb}`); say('reloaded the exported GLB into the viewer (what the game will load)'); }
   };
   /** Diagnostics on the ACTUAL exported GLB: rest pose, gray then textured, same framing; plus idle + walk frames. */
-  const doDiagnostics = async (glb = '/game/dev-out/vinyl-head-fix.glb') => {
+  const doDiagnostics = async (glb = `/game/dev-out/${avatar.current.glb}`) => {
     await api.current!.reloadFromGlb(glb); say(`loaded ${glb}`);
     api.current!.setClip('Idle');
     for (const gray of [true, false]) {
       api.current!.setGray(gray);
-      for (const v of ['waist-front', 'waist-profile', 'waist-three-quarter', 'head-front', 'head-profile']) await upload(`diag-${gray ? 'gray' : 'tex'}-${v}.png`, await api.current!.shot(v));
+      for (const v of ['waist-front', 'waist-profile', 'waist-three-quarter', 'head-front', 'head-profile']) await upload(`diag-${avatar.current.key}-${gray ? 'gray' : 'tex'}-${v}.png`, await api.current!.shot(v));
     }
     api.current!.setGray(false);
     say('diagnostics done');
   };
+  /** Approval sheet for a new avatar, on the ACTUAL exported GLB: head + body from front / three-quarter / profile in the
+   *  rest (bind) pose and mid-Idle, gray and textured, so rig distortion shows up next to the texture. */
+  const doApproval = async () => {
+    const k = avatar.current.key; const glb = `/game/dev-out/${avatar.current.glb}`;
+    await api.current!.reloadFromGlb(glb); say(`loaded ${glb}`);
+    for (const pose of ['rest', 'idle'] as const) {
+      api.current!.setClip(pose === 'rest' ? 'Rest' : 'Idle');
+      for (const gray of [true, false]) {
+        api.current!.setGray(gray);
+        for (const v of ['head-front', 'head-three-quarter', 'head-profile', 'body-front', 'body-three-quarter', 'body-profile', 'body-back'])
+          await upload(`appr-${k}-${pose}-${gray ? 'gray' : 'tex'}-${v}.png`, await api.current!.shot(v, pose === 'idle' ? 1.4 : 0));
+      }
+    }
+    api.current!.setGray(false); api.current!.setClip('Idle');
+    say('approval sheet done');
+  };
   const doMotion = async () => {
     api.current!.setClip('Idle');
-    for (let i = 0; i < 8; i++) await upload(`idle-${String(i).padStart(2, '0')}.png`, await api.current!.shot('waist-three-quarter', i * 0.5));
+    for (let i = 0; i < 8; i++) await upload(`idle-${avatar.current.key}-${String(i).padStart(2, '0')}.png`, await api.current!.shot('waist-three-quarter', i * 0.5));
     const frames = await api.current!.walkFrames(12, 'waist-three-quarter');
-    for (let i = 0; i < frames.length; i++) await upload(`walkw-${String(i).padStart(2, '0')}.png`, frames[i]);
+    for (let i = 0; i < frames.length; i++) await upload(`walkw-${avatar.current.key}-${String(i).padStart(2, '0')}.png`, frames[i]);
     say('motion frames done');
   };
   const doRenders = async () => {
-    for (const v of ['front', 'profile', 'back', 'closeup']) await upload(`vinyl-${v}.png`, await api.current!.shot(v));
+    for (const v of ['front', 'profile', 'back', 'closeup']) await upload(`${avatar.current.key}-${v}.png`, await api.current!.shot(v));
     const frames = await api.current!.walkFrames(16);
     for (let i = 0; i < frames.length; i++) await upload(`walk-${String(i).padStart(2, '0')}.png`, frames[i]);
     say('renders done');
@@ -139,7 +173,7 @@ export default function VinylBuilderPage() {
   if (process.env.NODE_ENV === 'production') return <p>Not found</p>;
   return (
     <div style={{ padding: 16, color: '#eee', background: '#111', minHeight: '100vh', fontFamily: 'sans-serif' }}>
-      <h1 style={{ fontSize: 18 }}>Vinyl builder (dev)</h1>
+      <h1 style={{ fontSize: 18 }} suppressHydrationWarning>Character builder (dev) — {avatar.current.key}</h1>
       <div ref={hostRef} style={{ width: W, height: H, border: '1px solid #333' }} />
       <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
         <button type="button" onClick={() => api.current?.setClip('Idle')}>Idle</button>
@@ -149,6 +183,8 @@ export default function VinylBuilderPage() {
         <button type="button" onClick={() => void doRenders()} data-testid="renders">Renders + walk frames</button>
         <button type="button" onClick={() => void doDiagnostics()} data-testid="diag">Diagnostics (exported GLB)</button>
         <button type="button" onClick={() => void doMotion()} data-testid="motion">Idle + walk frames (waist)</button>
+        <button type="button" onClick={() => void doApproval()} data-testid="approval">Approval sheet (exported GLB)</button>
+        <button type="button" onClick={() => api.current?.setClip('Rest')}>Rest</button>
         <button type="button" onClick={() => api.current?.setGray(true)}>gray</button>
         <button type="button" onClick={() => api.current?.setGray(false)}>textured</button>
       </div>

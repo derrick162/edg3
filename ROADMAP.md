@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 20)** — **Zone3: Orbit 3D companion pilot + "companion" wording + Vinyl's voice.** First non-Vinyl 3D character (roster a04) built on a new shared rig kit (`avatarKit.ts` + `orbitBuilder.ts`): real head geometry (cheeks, jaw, brows, eyelids, nose, ears) textured from the turnaround, clipped hair cap + clumps, measured body; exported `orbit.glb` loads for a04 with the sprite as fallback, verified idle → walk in the plaza. Dev page approval sheet (rest + idle, clay + textured). Paused for face approval. Player-facing copy now says companion (Derrick). Vinyl's calls and reflections use ElevenLabs voice PIGsltMj3gFMR34aFDI3 (add it to My Voices). Spec §5v.
 - **2026-12-01 (late, 19)** — **Zone3 Home is a 3D living room.** Real-time room (armchair, lamp, rug,
   shelving, record player, Art Deco window over blue-hour hills) with Vinyl seated via a new Sit clip;
   fade from town, controls docked right / bottom sheet on phones; clutter clears when a room goal is

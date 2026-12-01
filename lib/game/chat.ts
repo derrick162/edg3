@@ -27,7 +27,7 @@ export function describeWorldForChat(userId: number): string {
   const calls = gameQueries.recentCalls(userId, 5);
   const callLines = calls.map(c => `- ${c.call_date}: you (on the phone) asked "${c.question_text}" (${c.status})`);
   return [
-    `Avatar: ${av?.name ?? 'the character'} (${av?.tagline ?? ''}). Daily call time: ${player.call_time}${player.active ? '' : ' (paused)'}.`,
+    `Companion: ${av?.name ?? 'the character'} (${av?.tagline ?? ''}). Daily call time: ${player.call_time}${player.active ? '' : ' (paused)'}.`,
     lines.length ? `What's in the town right now:\n${lines.join('\n')}` : 'The town is brand new. Nothing has been added yet.',
     callLines.length ? `Recent calls:\n${callLines.join('\n')}` : 'No calls yet.',
   ].join('\n\n');

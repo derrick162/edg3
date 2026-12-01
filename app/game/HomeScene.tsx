@@ -11,7 +11,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { loadVinylRig, buildSpriteCharacter, type CharacterRig } from './three/vinyl';
+import { loadAvatarRig, type CharacterRig } from './three/vinyl';
 import { loadGlb, cloneGlb, nodeByName, softDotTexture, disposeObject, MODEL_URLS } from './three/assets';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
@@ -239,7 +239,7 @@ export default function HomeScene({ avatarId, roomClean = true, onReady }: HomeS
     // ── Vinyl seated ──
     let rig: CharacterRig | null = null;
     let cancelled = false;
-    (avatarId === 'a01' ? loadVinylRig() : Promise.resolve(buildSpriteCharacter(avatarSpriteUrl(avatarId) ?? '/game/avatars/body/vinyl.png'))).then(r => {
+    loadAvatarRig(avatarId, avatarSpriteUrl(avatarId) ?? '/game/avatars/body/vinyl.png').then(r => {
       if (cancelled) { r.dispose(); return; }
       rig = r;
       r.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });

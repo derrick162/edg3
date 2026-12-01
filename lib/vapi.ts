@@ -78,6 +78,17 @@ export function selectTranscriber(language: string): { provider: string; model: 
 // VOICES_11LABS below (originals preserved verbatim) and re-run a live voice test.
 export const VOICES_11LABS = {
 
+  // Vinyl (the Zone3 companion): ElevenLabs library voice https://elevenlabs.io/voices/PIGsltMj3gFMR34aFDI3
+  // (Derrick, 2026-12-01). The voice must be added to the account's My Voices for the API / Vapi to use it.
+  vinyl: {
+    provider: '11labs' as const,
+    voiceId: 'PIGsltMj3gFMR34aFDI3',
+    model: 'eleven_turbo_v2_5',
+    stability: 0.5,
+    similarityBoost: 0.75,
+    speed: 0.95,
+  },
+
   daniel: {
 
     provider: '11labs' as const,

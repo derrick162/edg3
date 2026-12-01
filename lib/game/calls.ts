@@ -33,7 +33,7 @@ export const GAME_CALL_GRACE_MINUTES = 5;
  * "robotic" on the first game call, 2026-12-01) and a 1.4s start-speaking wait so Edge doesn't cut in.
  */
 export const GAME_CALL_TUNING = {
-  voice: { ...VOICES_11LABS.daniel },
+  voice: { ...VOICES_11LABS.vinyl },   // Vinyl's own voice (was the Edge voice, daniel)
   startSpeakingWaitSeconds: 1.4,
 } as const;
 
@@ -100,9 +100,9 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const user = userQueries.findById(userId) as User | undefined;
   if (!user) throw new GameCallError('User not found', 'no_user');
   const player = gameQueries.getPlayer(userId);
-  if (!player) throw new GameCallError('Set up your avatar and call time first.', 'no_player');
+  if (!player) throw new GameCallError('Set up your companion and call time first.', 'no_player');
   if (!player.active) throw new GameCallError('Game calls are paused — turn them back on in the game.', 'paused');
-  if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so your avatar can call you.', 'no_phone');
+  if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so your companion can call you.', 'no_phone');
   if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already in progress — give it a moment.', 'already_calling');
 
   const timezone = effectiveTimezone(user);
@@ -161,7 +161,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
     gameQueries.setCallStatus(gameCallId, 'failed');
     gameQueries.recordEvent(userId, 'call_failed', { trigger });
     const msg = String(err instanceof Error ? err.message : err);
-    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are — your avatar doesn't call that early.", 'quiet_hours');
+    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are — your companion doesn't call that early.", 'quiet_hours');
     throw new GameCallError('Could not reach the calling service. Please try again in a moment.', 'vapi_error');
   }
 }

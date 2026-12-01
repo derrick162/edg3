@@ -70,7 +70,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
         <img src={`/game/avatars/h${avatarId.slice(1)}.webp`} alt="" width={56} height={56} style={{ width: 56, height: 56, borderRadius: 28, objectFit: 'cover' }} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 16 }}>{avatarName}</div>
-          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{firstName}&apos;s avatar · {doneCount}/{goals?.length ?? 0} goals today</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{firstName}&apos;s companion · {doneCount}/{goals?.length ?? 0} goals today</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>⚡ {energy ?? '…'}</div>
