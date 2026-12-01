@@ -113,6 +113,8 @@ export interface WorldStateItem {
   note: string | null;
   appliedAt: string;
   discovered: boolean;
+  /** Town objects only: tidied off the lawn into storage (see `assignStorage`). */
+  stored: boolean;
   /** Town objects only. */
   x?: number; y?: number; sprite?: string; loop?: string; interact?: string;
   /** Avatar accessories only. */
@@ -130,12 +132,30 @@ export interface WorldState {
   inFlight: boolean;
 }
 
+/** Town items leave the lawn in batches of this size, once every item in the batch has been seen. */
+export const STORAGE_BATCH = 3;
+
+/**
+ * Keeps the lawn from filling up: town items are grouped into batches of STORAGE_BATCH in the order they
+ * were built; a complete batch whose every item the player has already found moves into storage (still
+ * listed in the Storage panel, no longer placed in town). Avatar and ambient items are never stored.
+ */
+export function assignStorage<T extends { kind: string; discovered: boolean }>(items: T[]): Array<T & { stored: boolean }> {
+  const town = items.filter(i => i.kind === 'town');
+  const stored = new Set<T>();
+  for (let b = 0; b + STORAGE_BATCH <= town.length; b += STORAGE_BATCH) {
+    const batch = town.slice(b, b + STORAGE_BATCH);
+    if (batch.every(i => i.discovered)) batch.forEach(i => stored.add(i));
+  }
+  return items.map(i => ({ ...i, stored: stored.has(i) }));
+}
+
 export function buildWorldState(userId: number): WorldState {
   const player: GamePlayer | undefined = gameQueries.getPlayer(userId);
   if (!player) return { player: null, items: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false };
 
-  const items: WorldStateItem[] = gameQueries.listItems(userId).flatMap((row): WorldStateItem[] => {
-    const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at };
+  const items: WorldStateItem[] = assignStorage(gameQueries.listItems(userId).flatMap((row): WorldStateItem[] => {
+    const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
     if (row.kind === 'town') {
       const o = townObjectById(row.item_id); if (!o) return [];
       return [{ ...base, name: o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact }];
@@ -146,7 +166,7 @@ export function buildWorldState(userId: number): WorldState {
     }
     const am = ambientById(row.item_id); if (!am) return [];
     return [{ ...base, name: am.name, desc: am.desc, particles: am.particles, bed: am.bed }];
-  });
+  }));
 
   const calls = gameQueries.recentCalls(userId, 14);
   const lastAnswered = calls.find(c => c.status === 'answered');

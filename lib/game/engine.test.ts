@@ -9,7 +9,7 @@ const ORIGINAL_DB_PATH = process.env.DB_PATH;
 process.env.DB_PATH = ':memory:';
 
 const { getDb, gameQueries, briefingQueries, deleteUserData, USER_SCOPED_DELETE_ORDER } = await import('../db');
-const { applyGameCallOutcome, buildWorldState, chooseDelta } = await import('./engine');
+const { applyGameCallOutcome, buildWorldState, chooseDelta, assignStorage, STORAGE_BATCH } = await import('./engine');
 const { nextQuestionFor, isDueNow, checkAndInitiateGameCalls } = await import('./calls');
 const { OPENING_QUESTION, themeById } = await import('./catalog');
 
@@ -172,5 +172,26 @@ describe('daily sweep', () => {
     makeUser(4); gameQueries.upsertPlayer(4, 'a04', '09:00');
     await checkAndInitiateGameCalls(new Date('2026-12-01T15:00:00Z'));
     expect((getDb().prepare('SELECT COUNT(*) AS n FROM game_calls').get() as { n: number }).n).toBe(1);
+  });
+});
+
+describe('assignStorage — the lawn is tidied in batches of three', () => {
+  const t = (id: number, discovered: boolean, kind = 'town') => ({ id, kind, discovered });
+  it('stores a complete batch only once every item in it was found', () => {
+    expect(STORAGE_BATCH).toBe(3);
+    const two = assignStorage([t(1, true), t(2, true)]);
+    expect(two.map(i => i.stored)).toEqual([false, false]);
+    const thirdUnseen = assignStorage([t(1, true), t(2, true), t(3, false)]);
+    expect(thirdUnseen.map(i => i.stored)).toEqual([false, false, false]);
+    const full = assignStorage([t(1, true), t(2, true), t(3, true), t(4, false)]);
+    expect(full.map(i => i.stored)).toEqual([true, true, true, false]);
+  });
+  it('never stores avatar or ambient items and counts only town items toward a batch', () => {
+    const out = assignStorage([t(1, true), t(2, true, 'avatar'), t(3, true, 'ambient'), t(4, true), t(5, true)]);
+    expect(out.map(i => i.stored)).toEqual([true, false, false, true, true]);
+  });
+  it('a later full batch can be stored while an earlier one still has an unseen item', () => {
+    const out = assignStorage([t(1, true), t(2, false), t(3, true), t(4, true), t(5, true), t(6, true)]);
+    expect(out.map(i => i.stored)).toEqual([false, false, false, true, true, true]);
   });
 });

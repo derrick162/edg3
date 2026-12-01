@@ -124,6 +124,10 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 8)** — **Edg3 Game: storage.** Found town items leave the lawn in batches of
+  three (server rule `assignStorage`; avatar/ambient items never) and live in a new 🗃️ Storage panel
+  with a Look button; new items keep appearing on the lawn. Toast when a batch is tidied. +3 tests.
+  Spec §5l.
 - **2026-12-01 (late, 7)** — **Edg3 Game: grass replacement pack.** Pack turf maps at 1 m per repeat
   with a broad world-space variation (no visible grid), blue-hour lighting supplies the cool cast and
   lamps bring it back to olive; fine vertex-coloured tufts scattered sparsely along paving edges and

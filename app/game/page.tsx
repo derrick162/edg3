@@ -43,7 +43,7 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage'>('none');
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [renderer, setRenderer] = useState<'3d' | '2d' | null>(null);
@@ -93,8 +93,16 @@ export default function GamePage() {
 
   // ── derived world ──
   const townItems: CanvasTownItem[] = useMemo(() => (state?.items ?? [])
-    .filter(i => i.kind === 'town' && typeof i.x === 'number' && typeof i.y === 'number')
+    .filter(i => i.kind === 'town' && !i.stored && typeof i.x === 'number' && typeof i.y === 'number')
     .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered })), [state]);
+  // Found town items leave the lawn in batches of three (server rule, `assignStorage`) and live here instead.
+  const stored: WorldStateItem[] = useMemo(() => (state?.items ?? []).filter(i => i.kind === 'town' && i.stored), [state]);
+  const storedCountRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!state) return; // first real state sets the baseline; only a later increase is news
+    const prev = storedCountRef.current; storedCountRef.current = stored.length;
+    if (prev !== null && stored.length > prev) showToast(`Edge tidied ${stored.length - prev} things into storage. Tap 🗃️ to revisit them.`);
+  }, [state, stored.length, showToast]);
   // Earned accessories. The in-world sprite only changes when a fitted variant exists for the
   // avatar + item; otherwise the item lives in the inventory (top bar) and the reveal card.
   const carried: WorldStateItem[] = useMemo(() => (state?.items ?? []).filter(i => i.kind === 'avatar'), [state]);
@@ -142,7 +150,8 @@ export default function GamePage() {
     setState(s => s ? { ...s, items: s.items.map(i => i.id === item.id ? { ...i, discovered: true } : i), undiscovered: Math.max(0, s.undiscovered - 1) } : s);
     if (soundOn) playUi('discover');
     try { await fetch('/api/game/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, kind: item.kind }) }); } catch { /* best effort */ }
-  }, [soundOn]);
+    if (item.kind === 'town') void load(false); // the server decides when a found batch moves into storage
+  }, [soundOn, load]);
 
   const openCard = useCallback((item: WorldStateItem) => {
     setCard(item); setPanel('none');
@@ -254,6 +263,7 @@ export default function GamePage() {
               ✨ {pending.length} new
             </button>
           )}
+          {stored.length > 0 && <IconBtn label="Storage" onClick={() => { setPanel(p => p === 'storage' ? 'none' : 'storage'); if (soundOn) playUi('blip'); }}>🗃️</IconBtn>}
           {renderer === '3d' && <IconBtn label="Message" onClick={() => { setMsgOpen(o => !o); if (soundOn) playUi('blip'); }}>✉️</IconBtn>}
           <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
           <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
@@ -324,6 +334,23 @@ export default function GamePage() {
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.kind === 'town' ? 'Somewhere in town — follow the ▲' : i.kind === 'avatar' ? `For ${avatarName}` : 'In the air over the town'}</div>
               </div>
               {i.kind !== 'town' && <button type="button" className="btn-primary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => openCard(i)}>See it</button>}
+            </div>
+          ))}
+        </Modal>
+      )}
+
+      {/* storage: found town items, tidied off the lawn three at a time */}
+      {panel === 'storage' && (
+        <Modal onClose={() => setPanel('none')} title="Storage">
+          <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Things Edge built that you have already found. Every three you find, they move in here so the lawn stays clear for what comes next.</p>
+          {stored.map(i => (
+            <div key={i.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: 20, display: 'inline-flex' }}><ItemIcon item={i} size={32} /></span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{i.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.desc}</div>
+              </div>
+              <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => openCard(i)}>Look</button>
             </div>
           ))}
         </Modal>
