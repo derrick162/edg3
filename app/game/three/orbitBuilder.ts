@@ -29,10 +29,10 @@ const HEAD_R = 0.1;
 /** World y of the hairline for a scalp direction: swept fringe in front (lower on her left, world -x), over the ears at the sides, nape at the back. */
 function hairlineY(sx: number, sz: number): number {
   const c = sz / (Math.hypot(sx, sz) || 1);               // +1 front … -1 back
-  const sweep = c > 0 ? -0.022 * smooth(-0.03, 0.06, sx) * c : 0;
+  const sweep = c > 0 ? -0.016 * smooth(-0.03, 0.06, sx) * c : 0;
   const sideburn = -0.03 * Math.max(0, 1 - Math.abs(sz - 0.15) / 0.25) * smooth(0.7, 0.9, Math.abs(sx));
-  // front 1.63 (fringe dips to ~1.61 on her left), sides 1.55 with sideburns to ~1.52 in front of the ears, nape 1.51
-  return c > 0 ? 1.55 + 0.08 * c * c + sweep + sideburn : 1.55 - 0.04 * c * c + sideburn;
+  // front 1.65 above the brows (fringe dips to ~1.634 on her left), sides 1.56 with sideburns to ~1.53 in front of the ears, nape 1.51
+  return c > 0 ? 1.56 + 0.09 * c * c + sweep + sideburn : 1.56 - 0.05 * c * c + sideburn;
 }
 
 export function buildOrbit(): BuiltCharacter {
@@ -64,7 +64,7 @@ export function buildOrbit(): BuiltCharacter {
       x *= 1.02 * jaw * cheek; z *= (z > 0 ? 0.97 * chinZ : 1.1) * jaw;
       if (t < -0.8) {                                                           // chin underside → neck
         const under = (-t - 0.8) / 0.2;
-        y = -0.086 - under * 0.006;
+        y = -0.095 - under * 0.005;
         const rad = Math.hypot(x, z), want = THREE.MathUtils.lerp(rad, 0.05, under * under);
         if (rad > 1e-6) { x *= want / rad; z *= want / rad; }
       }
@@ -72,11 +72,12 @@ export function buildOrbit(): BuiltCharacter {
     }
     headG.computeVertexNormals(); headG.translate(...HEAD_C);
     // underside → the sheet's chin row; side-facing cheeks/jaw → the front view's cheek pixels (not the side view's ear/jaw shadow)
-    parts.push({ geo: headG, weights: one('head'), viewBias: { front: 0.95, back: 0.3 }, sampleAt: (x, y, z, nx, ny, nz) => ny < -0.8 ? [x * 0.55, 1.492, z] : Math.abs(nx) > 0.6 && nz > -0.25 ? [x * 0.7, y, z] : null }); }
+    const cheekX = (x: number) => { const a = Math.abs(x); return Math.sign(x) * (a <= 0.065 ? a : 0.065 + (a - 0.065) * 0.45); };   // the outer cheek keeps sampling cheek pixels, never the ear/hair edge
+    parts.push({ geo: headG, weights: one('head'), viewBias: { front: 0.95, back: 0.3 }, sampleAt: (x, y, z, _nx, ny) => ny < -0.8 ? [x * 0.8, 1.49, z] : [cheekX(x), y, z] }); }
   // brow ridge, eyelids, nose, ears: real bumps so the face reads in three-quarter and profile, each sampling the sheet's own feature
-  { for (const s of [-1, 1]) { const brow = new THREE.SphereGeometry(0.012, 14, 8); brow.scale(2.6, 0.45, 0.55); brow.rotateZ(s * 0.15); brow.translate(s * 0.036, 1.615, 0.086); add(brow, one('head'), { front: 2 }, 0.8); }
-    for (const s of [-1, 1]) { const lid = new THREE.SphereGeometry(0.012, 14, 8); lid.scale(1.9, 0.62, 0.8); lid.translate(s * 0.034, 1.585, 0.083); add(lid, one('head'), { front: 2 }, 0.7); }
-    const nose = new THREE.SphereGeometry(0.015, 14, 10); nose.scale(0.75, 1.2, 0.9); nose.translate(0, 1.556, 0.093); add(nose, one('head'), { front: 3 }, 0.5);
+  { for (const s of [-1, 1]) { const brow = new THREE.SphereGeometry(0.012, 14, 8); brow.scale(2.6, 0.45, 0.55); brow.rotateZ(s * 0.15); brow.translate(s * 0.036, 1.615, 0.086); add(brow, one('head'), { front: 2 }); }
+    for (const s of [-1, 1]) { const lid = new THREE.SphereGeometry(0.012, 14, 8); lid.scale(1.9, 0.62, 0.8); lid.translate(s * 0.034, 1.585, 0.083); add(lid, one('head'), { front: 2 }); }
+    const nose = new THREE.SphereGeometry(0.013, 14, 10); nose.scale(0.75, 1.15, 0.9); nose.translate(0, 1.553, 0.094); add(nose, one('head'), { front: 3 }, 0.85);
     for (const s of [-1, 1]) { const ear = new THREE.SphereGeometry(0.019, 12, 10); ear.scale(0.45, 1.1, 0.8); ear.translate(s * 0.093, 1.575, -0.012); add(ear, one('head'), { side: 0.4 }); } }
   // hair: a cap hugging the skull above the swept hairline (its lower edge dips inside the skull so there is no lip),
   // plus tousled clumps lying along the scalp. Textured by facing from the sheet, samples pulled toward the skull centre.
@@ -86,7 +87,8 @@ export function buildOrbit(): BuiltCharacter {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const r = Math.hypot(x, y, z) || 1;
       const sx = x / r, sy = y / r, sz = z / r;
       // thickness over the skull: ~3 cm at the sides, 4 cm on the crown, 5 cm at the back, 2.5 cm over the forehead; soft waves on top
-      const thick = 0.028 + 0.014 * Math.max(0, sy) + 0.02 * Math.max(0, -sz) - 0.006 * Math.max(0, sz) + 0.006 * Math.sin(sx * 21 + sz * 15 + sy * 9) * Math.max(0, sy + 0.2);
+      const waves = (Math.sin(sx * 9 + sz * 6 + 1.3) * 0.6 + Math.sin(sx * 5 - sz * 11 + sy * 7) * 0.4) * Math.max(0, sy + 0.3);
+      const thick = 0.034 + 0.018 * Math.max(0, sy) + 0.024 * Math.max(0, -sz) - 0.016 * Math.max(0, sz) * (1 - Math.max(0, sy)) + 0.012 * waves;
       const k = (HEAD_R + thick) / HEAD_R;
       let wx = x * k, wy = HEAD_C[1] + y * k, wz = z * k - 0.006;
       const hl = hairlineY(sx, sz);
@@ -96,32 +98,32 @@ export function buildOrbit(): BuiltCharacter {
     cap.computeVertexNormals();
     parts.push({ geo: cap, weights: one('head'), hair: true });
     const rnd = seeded(7); const clumps: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 40; i++) {
       const u = rnd(), v = rnd();
-      const phi = u * Math.PI * 2, theta = Math.acos(1 - v * 0.8);
+      const phi = u * Math.PI * 2, theta = Math.acos(1 - v * 0.75);
       const sx = Math.sin(theta) * Math.cos(phi), sy = Math.cos(theta), sz = Math.sin(theta) * Math.sin(phi);
       const yWorld = HEAD_C[1] + sy * 0.125;
       if (yWorld < hairlineY(sx, sz) + 0.01) continue;
-      const r = 0.02 + rnd() * 0.018;
-      const c = new THREE.SphereGeometry(r, 8, 6); c.scale(2.3 + rnd() * 0.9, 0.45 + rnd() * 0.2, 1.1);
+      const r = 0.03 + rnd() * 0.014;
+      const c = new THREE.SphereGeometry(r, 10, 7); c.scale(1.5 + rnd() * 0.5, 0.5 + rnd() * 0.15, 1.1);   // soft rounded tufts that sit in the cap, not blades
       // lay the clump along the scalp: long axis tangential, roughly following the sweep (front → her left)
       c.rotateZ((rnd() - 0.5) * 0.7); c.rotateY(Math.atan2(sx, sz) + Math.PI / 2 + (rnd() - 0.5) * 0.8);
-      const out = 0.118 + rnd() * 0.01 + Math.max(0, sy - 0.3) * 0.035 + Math.max(0, -sz) * 0.015;
+      const out = 0.12 + rnd() * 0.006 + Math.max(0, sy - 0.3) * 0.03 + Math.max(0, -sz) * 0.018;
       c.translate(sx * out, HEAD_C[1] + sy * out, sz * out - 0.006);
       clumps.push(c);
     }
     const hair = mergeGeometries(clumps, false)!; clumps.forEach(c => c.dispose());
     parts.push({ geo: hair, weights: one('head'), hair: true }); }
   // neck
-  { const n = new THREE.CylinderGeometry(0.05, 0.056, 0.12, 24); n.translate(0, 1.475, 0.004); add(n, (y) => [['chest', 1 - smooth(1.44, 1.5, y)], ['head', smooth(1.44, 1.5, y)]], { front: 0.3 }, undefined, (x, y, z) => [x * 0.7, Math.min(1.488, Math.max(1.472, y)), z * 0.7]); }
+  { const n = new THREE.CylinderGeometry(0.05, 0.056, 0.1, 24); n.translate(0, 1.485, 0.004); add(n, (y) => [['chest', 1 - smooth(1.45, 1.5, y)], ['head', smooth(1.45, 1.5, y)]], { front: 0.3 }, undefined, (x, y, z) => [x * 0.7, Math.min(1.488, Math.max(1.474, y)), z * 0.7]); }
   // helmet collar ring: a brushed ring around the neck base, tilted up at the back like the sheet (1.47 back, 1.40 front)
-  { const ring = new THREE.TorusGeometry(0.135, 0.017, 10, 44); ring.rotateX(Math.PI / 2); ring.rotateX(-0.22); ring.translate(0, 1.44, 0.012);
+  { const ring = new THREE.TorusGeometry(0.135, 0.017, 10, 44); ring.rotateX(Math.PI / 2); ring.rotateX(-0.15); ring.translate(0, 1.462, 0.012);
     add(ring, one('chest'), { side: 0.15 }); }
 
   // ── torso: puffy jumpsuit on measured rings (front half-width rx, side depth rz); hood mass at the upper back
-  { const T: Array<[number, number, number, number]> = [[0.78, 0.165, 0.105, 0], [0.84, 0.18, 0.11, 0], [0.9, 0.188, 0.116, 0], [0.96, 0.185, 0.122, 0], [1.0, 0.178, 0.125, 0], [1.04, 0.185, 0.128, -0.005], [1.1, 0.2, 0.138, -0.01], [1.16, 0.206, 0.146, -0.015], [1.22, 0.206, 0.148, -0.018], [1.27, 0.2, 0.142, -0.02], [1.31, 0.182, 0.128, -0.022], [1.35, 0.135, 0.1, -0.02], [1.39, 0.098, 0.08, -0.012], [1.43, 0.085, 0.072, -0.006], [1.46, 0.08, 0.068, -0.003]];
+  { const T: Array<[number, number, number, number]> = [[0.78, 0.165, 0.105, 0], [0.84, 0.18, 0.11, 0], [0.9, 0.188, 0.116, 0], [0.96, 0.185, 0.122, 0], [1.0, 0.178, 0.125, 0], [1.04, 0.185, 0.128, -0.005], [1.1, 0.2, 0.138, -0.01], [1.16, 0.206, 0.146, -0.015], [1.22, 0.206, 0.148, -0.018], [1.27, 0.2, 0.142, -0.02], [1.31, 0.182, 0.128, -0.022], [1.35, 0.135, 0.1, -0.02], [1.39, 0.098, 0.08, -0.012], [1.43, 0.085, 0.072, -0.006], [1.47, 0.078, 0.066, -0.003]];
     const torso = ringTube(T.map(([y, rx, rz, cz]) => ({ y, cx: 0, rx, rz, cz })), 40, true, false);
-    add(torso, (y) => y > 1.02 ? [['chest', 1]] : [['chest', 1 - smooth(1.02, 0.9, y)], ['hips', smooth(1.02, 0.9, y)]]); }
+    add(torso, (y) => y > 1.02 ? [['chest', 1]] : [['chest', 1 - smooth(1.02, 0.9, y)], ['hips', smooth(1.02, 0.9, y)]], undefined, undefined, (x, y, z) => y > 1.4 ? [x, Math.min(y, 1.4), z] : null); }
   // pelvis
   { const pv = new THREE.SphereGeometry(0.16, 32, 20); pv.scale(1.0, 0.66, 0.66); pv.translate(0, 0.8, 0);
     add(pv, (y) => [['hips', 1 - smooth(0.8, 0.7, y) * 0.5], ['thighL', smooth(0.8, 0.7, y) * 0.25], ['thighR', smooth(0.8, 0.7, y) * 0.25]]); }
@@ -146,7 +148,7 @@ export function buildOrbit(): BuiltCharacter {
 
   const hairC: [number, number, number] = [0, 1.62, -0.03];   // hair samples are pulled well inside the drawn hair mass so no clump reaches the gray background
   const { mesh, skeleton, group } = assembleCharacter({ name: 'Orbit', parts, bones, root, materials, sheet: SHEET,
-    hairUV: (x, y, z) => ['back', hairC[0] + (x - hairC[0]) * 0.55, hairC[1] + (y - hairC[1]) * 0.55, hairC[2] + (z - hairC[2]) * 0.55] });
+    hairUV: (x, y, z) => ['back', hairC[0] + (x - hairC[0]) * 0.42, hairC[1] + (y - hairC[1]) * 0.42, hairC[2] + (z - hairC[2]) * 0.42] });
   const clips = standardClips({ hipsY: 0.82, sitHipsY: 0.5 });
   return { root: group, mesh, skeleton, clips, atlas: null };
 }
