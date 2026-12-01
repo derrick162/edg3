@@ -71,8 +71,9 @@ export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => 
       })
       .catch((e: unknown) => {
         const name = e instanceof Error ? e.name : '';
-        setError(name === 'NotAllowedError' ? 'Camera access was blocked. Allow the camera for this site and try again.'
+        setError(name === 'NotAllowedError' ? 'Camera access was blocked. Tap the lock icon next to the address (or the browser site settings), allow Camera and Microphone for this site, then come back and try again.'
           : name === 'NotFoundError' ? 'No camera was found on this device.'
+          : name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.'
           : 'Could not open the camera.');
       });
     return () => { cancelled = true; stopStream(); };
