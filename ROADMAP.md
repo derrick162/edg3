@@ -119,10 +119,22 @@ other lane and the PM can see live ownership claims.
 | 🔒 Security | `security` | _(✅ **S10 — trade-alert trust surface SHIPPED + PUSHED to origin/security (2495 green).** `POST /api/vapi/trade-alert` gates: constant-time key compare (never logged) → body validation (+ optional `alertId`) → target resolve → per-user kill switch → market-hours (DST-aware) → idempotency dedupe (before cap) → ≤3/day cap → dispatch seam + audit. Shared `guardTradeAlertKey()` gates BOTH endpoints (Core's GET watch-list feed must call it). `tradeAlertPoll` bucket for the poll. New `lib/tradeAlert.ts` + route + `claimTradeAlert` + `trade_alerts_enabled` column/audit (all additive). +32 tests. ⚠️ Handoff: Darren exports `initiateTradeAlertCall` from lib/vapi.ts + calls `guardTradeAlertKey` in his GET route. ⚠️ Go-live: `TRADE_ALERT_KEY` on both Railway services. S9 MERGED (4f895fc)+deployed. S1–S8 done.)_ | `app/api/vapi/trade-alert/**`, `lib/tradeAlert.ts`, `lib/db.ts`, `lib/rateLimit.ts`, `lib/idempotency.ts` | 2026-07-31 |
 | 🔧 PM/CoS | `master` | _(✅ **Cloud branch `edge-call-feedback-v38s51` merged + pushed (28dbdfc). 2435 green. Deployed.** Fixes: declined/short-call gate (streak), memory freshness (`last_confirmed_at`), broader fact capture. ⚠️ **Vijay (Security) — sync down**: `app/api/vapi/webhook/route.ts` + `lib/vapi.ts` touched. Idle.)_ | `app/api/vapi/webhook/route.ts`, `lib/vapi.ts`, `lib/db.ts`, `lib/facts.ts` | 2026-07-01 |
 | 🎨 Design | `design` | _(✅ **Dispatch D20–D30 ALL SHIPPED. Pillar sweep done — no unclaimed Design items remain in any pillar.** QA checklists require live call access (Derrick/PM). Idle — awaiting next dispatch.)_ | — | 2026-06-24 |
+| 🎮 Game | `game` | _(🚧 **Edg3 Game MVP built on branch `game` — not yet merged/deployed.** Daily one-question call → avatar + town + ambient change → walkable `/game` town. Spec: `specs/edg3-game.md`. ⚠️ Additive touches to shared files: `lib/db.ts` (4 tables + `briefings.is_game`), `lib/vapi.ts` (`maxDurationSecondsOverride`), `lib/scheduler.ts` (game sweep in the minute tick), `app/api/vapi/webhook/route.ts` (is_game branch). Needs: merge → deploy → two real calls on a tester's phone.)_ | `lib/game/**`, `app/game/**`, `app/api/game/**`, `public/game/**` | 2026-12-01 |
 
 ---
 
 ## Changelog
+- **2026-12-01** — **Edg3 Game MVP (branch `game`, PM session "Edg3 Game").** A browser town that
+  changes after a daily one-question phone call. Reuses the whole outbound stack (`initiateCall` with
+  `promptOverride`, the scheduler tick, the webhook's transcript fetch + encryption + idempotency);
+  game rows (`briefings.is_game=1`) skip the briefing memory pipeline and go to `lib/game/engine`
+  (Haiku → theme/echo/next question, keyword fallback; idempotent per call; missed = no change).
+  New: `game_players` / `game_calls` / `game_world_items` / `game_events` tables, `lib/game/*`
+  (catalog of 13 themes × accessories/objects/ambients/questions, 32×22 town map, engine, prompt,
+  calls, WebAudio sfx), `/game` page (canvas town, keyboard + touch, reveal UX), `/api/game/*`
+  (state/setup/discover/call/pause/metrics + dev simulate). 20 avatars sliced into
+  `public/game/avatars`. +50 tests (2650 green; `lib/briefing.test.ts` "last I heard" was already
+  red on master before this work). Full spec + go-live checklist: `specs/edg3-game.md`.
 - **2026-11-03** — **Daily calls PAUSED (founder request) + prod incident (PM).** New kill switch
   `AUTO_CALLS_PAUSED=1` (set on the `edg3` Railway service) skips the daily briefing loop + the Whoop
   gratitude auto-call; user-initiated + inbound calls unaffected. Delete the variable to resume.

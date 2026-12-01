@@ -1,0 +1,157 @@
+/**
+ * Edg3 Game — the world-delta engine.
+ *
+ * `applyGameCallOutcome` is the ONLY thing that mutates a player's world. It is idempotent per
+ * game call: the game_calls row is the anchor (status flips from 'calling' exactly once) and
+ * every world item is INSERT OR IGNORE on (user, kind, item). A retried webhook, a double
+ * delivery, or a crash-and-rerun all converge on the same world.
+ *
+ * `buildWorldState` is the read side the game page consumes.
+ */
+import { gameQueries, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
+import {
+  themeById, accessoryById, townObjectById, ambientById, avatarById, FALLBACK_THEME_ID,
+  type Theme, type AvatarAccessory, type TownObject, type AmbientDef,
+} from './catalog';
+import { interpretAnswer, playerSideOfTranscript, type Interpretation, type InterpretContext } from './interpret';
+
+export interface WorldDelta {
+  avatar: AvatarAccessory | null;
+  town: TownObject | null;
+  ambient: AmbientDef | null;
+}
+
+/**
+ * Pure: choose the next unused avatar accessory, town object and ambient for a theme, falling
+ * back to the spark theme when the theme is exhausted. `owned` = item ids already in the world.
+ */
+export function chooseDelta(themeId: string, owned: Set<string>): WorldDelta {
+  const primary = themeById(themeId) ?? (themeById(FALLBACK_THEME_ID) as Theme);
+  const spark = themeById(FALLBACK_THEME_ID) as Theme;
+  const pick = <T extends { id: string }>(a: T[], b: T[]): T | null =>
+    a.find(i => !owned.has(i.id)) ?? b.find(i => !owned.has(i.id)) ?? null;
+  return {
+    avatar: pick(primary.avatar, spark.avatar),
+    town: pick(primary.town, spark.town),
+    // Ambient: one per theme — a repeat theme keeps its ambient (no change) rather than borrowing spark's.
+    ambient: primary.ambient.find(i => !owned.has(i.id)) ?? null,
+  };
+}
+
+export interface ApplyResult {
+  applied: boolean;
+  reason: 'answered' | 'missed' | 'already_processed' | 'no_game_call';
+  themeId?: string;
+  added?: { avatar: string | null; town: string | null; ambient: string | null };
+  nextQuestion?: string;
+}
+
+/**
+ * Called by the Vapi webhook once a game call's transcript is stored.
+ * `completed` is the webhook's verdict (status 'completed' vs 'missed').
+ */
+export async function applyGameCallOutcome(
+  briefingId: number,
+  transcript: string,
+  completed: boolean,
+  haiku?: (prompt: string) => Promise<string>,
+): Promise<ApplyResult> {
+  const call = gameQueries.getCallByBriefing(briefingId);
+  if (!call) return { applied: false, reason: 'no_game_call' };
+  if (call.status !== 'calling') return { applied: false, reason: 'already_processed' };
+
+  const answer = playerSideOfTranscript(transcript);
+  if (!completed || answer.length < 10) {
+    gameQueries.setCallStatus(call.id, 'missed');
+    gameQueries.recordEvent(call.user_id, 'call_missed', { trigger: call.trigger });
+    return { applied: false, reason: 'missed' };
+  }
+
+  const recent = gameQueries.recentCalls(call.user_id, 30);
+  const ctx: InterpretContext = {
+    question: call.question_text,
+    askedQuestions: recent.filter(c => c.id !== call.id).map(c => c.question_text),
+    previousThemes: recent.filter(c => c.id !== call.id && c.status === 'answered' && c.theme_id).map(c => c.theme_id as string),
+  };
+  const interp: Interpretation = await interpretAnswer(answer, ctx, haiku);
+
+  const owned = new Set(gameQueries.listItems(call.user_id).map(i => i.item_id));
+  const delta = chooseDelta(interp.themeId, owned);
+  const note = interp.echo;
+  const added = {
+    avatar: delta.avatar && gameQueries.addItem(call.user_id, call.id, 'avatar', delta.avatar.id, interp.themeId, note) ? delta.avatar.id : null,
+    town: delta.town && gameQueries.addItem(call.user_id, call.id, 'town', delta.town.id, interp.themeId, note) ? delta.town.id : null,
+    ambient: delta.ambient && gameQueries.addItem(call.user_id, call.id, 'ambient', delta.ambient.id, interp.themeId, note) ? delta.ambient.id : null,
+  };
+  gameQueries.setCallStatus(call.id, 'answered', interp.themeId, interp.nextQuestion);
+  gameQueries.recordEvent(call.user_id, 'call_answered', { trigger: call.trigger, source: interp.source });
+  const n = [added.avatar, added.town, added.ambient].filter(Boolean).length;
+  if (n > 0) gameQueries.recordEvent(call.user_id, 'world_update_applied', { items: n });
+  console.log(`[game] call ${call.id} (user ${call.user_id}) → theme=${interp.themeId} via ${interp.source}; +${n} items`);
+  return { applied: true, reason: 'answered', themeId: interp.themeId, added, nextQuestion: interp.nextQuestion };
+}
+
+// ── read side ─────────────────────────────────────────────────────────────────────────────────
+
+export interface WorldStateItem {
+  id: number;
+  kind: GameWorldItem['kind'];
+  itemId: string;
+  themeId: string;
+  name: string;
+  desc: string;
+  note: string | null;
+  appliedAt: string;
+  discovered: boolean;
+  /** Town objects only. */
+  x?: number; y?: number; sprite?: string; loop?: string; interact?: string;
+  /** Avatar accessories only. */
+  draw?: string;
+  /** Ambient only. */
+  particles?: string; bed?: string;
+}
+
+export interface WorldState {
+  player: { avatarId: string; avatarName: string; callTime: string; active: boolean; createdAt: string } | null;
+  items: WorldStateItem[];
+  undiscovered: number;
+  calls: Array<{ id: number; date: string; question: string; status: GameCall['status']; themeId: string | null; trigger: string }>;
+  nextQuestion: string | null;
+  inFlight: boolean;
+}
+
+export function buildWorldState(userId: number): WorldState {
+  const player: GamePlayer | undefined = gameQueries.getPlayer(userId);
+  if (!player) return { player: null, items: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false };
+
+  const items: WorldStateItem[] = gameQueries.listItems(userId).flatMap((row): WorldStateItem[] => {
+    const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at };
+    if (row.kind === 'town') {
+      const o = townObjectById(row.item_id); if (!o) return [];
+      return [{ ...base, name: o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact }];
+    }
+    if (row.kind === 'avatar') {
+      const a = accessoryById(row.item_id); if (!a) return [];
+      return [{ ...base, name: a.name, desc: a.desc, draw: a.draw }];
+    }
+    const am = ambientById(row.item_id); if (!am) return [];
+    return [{ ...base, name: am.name, desc: am.desc, particles: am.particles, bed: am.bed }];
+  });
+
+  const calls = gameQueries.recentCalls(userId, 14);
+  const lastAnswered = calls.find(c => c.status === 'answered');
+  return {
+    player: {
+      avatarId: player.avatar_id,
+      avatarName: avatarById(player.avatar_id)?.name ?? 'You',
+      callTime: player.call_time,
+      active: !!player.active,
+      createdAt: player.created_at,
+    },
+    items,
+    undiscovered: items.filter(i => !i.discovered).length,
+    calls: calls.map(c => ({ id: c.id, date: c.call_date, question: c.question_text, status: c.status, themeId: c.theme_id, trigger: c.trigger })),
+    nextQuestion: lastAnswered?.next_question ?? null,
+    inFlight: !!gameQueries.inFlightCall(userId),
+  };
+}

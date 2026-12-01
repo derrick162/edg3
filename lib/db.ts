@@ -669,6 +669,53 @@ export function initSchema(db: Database.Database) {
       item_3     TEXT,
       created_at INTEGER NOT NULL DEFAULT (unixepoch())
     );
+
+    -- Edg3 Game (2026-12) — a browser town that changes after a daily one-question call.
+    -- game_players: opt-in + avatar + call time. game_calls: one row per game call (briefing_id
+    -- UNIQUE = the idempotency anchor so a retried webhook applies a call's changes once).
+    -- game_world_items: what has been added to the avatar/town/ambient (UNIQUE per user+kind+item
+    -- so an item is never applied twice). game_events: pilot analytics — NEVER call content.
+    CREATE TABLE IF NOT EXISTS game_players (
+      user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      avatar_id    TEXT NOT NULL,
+      call_time    TEXT NOT NULL,
+      active       INTEGER NOT NULL DEFAULT 1,
+      last_seen_at TEXT,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS game_calls (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id       INTEGER NOT NULL REFERENCES users(id),
+      briefing_id   INTEGER UNIQUE REFERENCES briefings(id),
+      call_date     TEXT NOT NULL,
+      question_id   TEXT NOT NULL,
+      question_text TEXT NOT NULL,
+      trigger       TEXT NOT NULL DEFAULT 'scheduled',
+      status        TEXT NOT NULL DEFAULT 'calling' CHECK(status IN ('calling','answered','missed','failed')),
+      theme_id      TEXT,
+      next_question TEXT,
+      processed_at  TEXT,
+      created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS game_world_items (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id       INTEGER NOT NULL REFERENCES users(id),
+      game_call_id  INTEGER REFERENCES game_calls(id),
+      kind          TEXT NOT NULL CHECK(kind IN ('avatar','town','ambient')),
+      item_id       TEXT NOT NULL,
+      theme_id      TEXT NOT NULL,
+      note          TEXT,
+      applied_at    TEXT NOT NULL DEFAULT (datetime('now')),
+      discovered_at TEXT,
+      UNIQUE(user_id, kind, item_id)
+    );
+    CREATE TABLE IF NOT EXISTS game_events (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      event      TEXT NOT NULL,
+      meta       TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Indexes for performance
@@ -706,6 +753,9 @@ export function initSchema(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
     CREATE INDEX IF NOT EXISTS idx_notification_log_user_type ON notification_log(user_id, type, sent_at DESC);
     CREATE INDEX IF NOT EXISTS idx_inbound_call_attempts_phone ON inbound_call_attempts(phone_number, attempted_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_game_calls_user_date ON game_calls(user_id, call_date);
+    CREATE INDEX IF NOT EXISTS idx_game_world_items_user ON game_world_items(user_id, applied_at);
+    CREATE INDEX IF NOT EXISTS idx_game_events_event ON game_events(event, created_at DESC);
   `);
 
   applyMigrations(db);
@@ -789,6 +839,9 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   // the briefing row; audio_url stores the call recording URL (from Vapi's artifact) for playback.
   "ALTER TABLE briefings ADD COLUMN is_journal INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE briefings ADD COLUMN audio_url TEXT",
+  // Edg3 Game — flags a briefing row as a game call (one question, ≤3 min). The webhook routes
+  // these rows to the game engine instead of the briefing memory pipeline.
+  "ALTER TABLE briefings ADD COLUMN is_game INTEGER NOT NULL DEFAULT 0",
   // S10 — per-user kill switch for trade-alert outbound calls. Default ON (Derrick's own feature);
   // the dashboard toggle is Core's. Constant default → safe additive ALTER on legacy DBs.
   "ALTER TABLE users ADD COLUMN trade_alerts_enabled INTEGER NOT NULL DEFAULT 1",
@@ -870,7 +923,8 @@ function rebuildBriefingsIfStale(db: Database.Database): void {
       created_at TEXT DEFAULT (datetime('now')),
       retry_after TEXT,
       learning_status TEXT,
-      is_inbound INTEGER NOT NULL DEFAULT 0
+      is_inbound INTEGER NOT NULL DEFAULT 0,
+      is_game INTEGER NOT NULL DEFAULT 0
     )`;
   // Copy every target column that the legacy table actually has (all simple columns — no
   // nullable→NOT NULL conversions on briefings, so a straight copy is safe). This list MUST stay
@@ -879,7 +933,7 @@ function rebuildBriefingsIfStale(db: Database.Database): void {
   const target = ['id', 'user_id', 'content', 'vapi_call_id', 'status', 'scheduled_for', 'transcript',
     'user_response', 'retry_attempted', 'calendar_actions', 'edge_promises', 'tool_actions',
     'error_code', 'is_open_call', 'is_journal', 'audio_url', 'created_at', 'retry_after',
-    'learning_status', 'is_inbound'];
+    'learning_status', 'is_inbound', 'is_game'];
   const have = tableColumnSet(db, 'briefings');
   const cols = target.filter(c => have.has(c));
   rebuildTable(db, 'briefings', NEW_BRIEFINGS, cols, cols, [
@@ -1329,6 +1383,12 @@ export const briefingQueries = {
   markJournal: (id: number): void => {
     getDb().prepare('UPDATE briefings SET is_journal = 1 WHERE id = ?').run(id);
   },
+  // Edg3 Game — flag a briefing row as a game call so the webhook routes it to the game engine.
+  // is_open_call = 1 as well so findTodaysBlockingBriefing never mistakes a game call for the
+  // morning briefing (same treatment as open/gratitude/journal calls).
+  markGame: (id: number): void => {
+    getDb().prepare('UPDATE briefings SET is_game = 1, is_open_call = 1 WHERE id = ?').run(id);
+  },
   // Journal history for the dashboard Journal tab. Owner-scoped; decrypts transcript per row.
   getJournals: (userId: number, limit = 30): Briefing[] => {
     const rows = getDb().prepare(
@@ -1763,6 +1823,10 @@ export const schedulerLockQueries = {
 // both read this, so adding a user-scoped table without adding it here fails the test.
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
+  'game_events',
+  'game_world_items',  // FK game_call_id → game_calls; delete first
+  'game_calls',        // FK briefing_id → briefings; delete before briefings
+  'game_players',
   'open_loops',
   'calendar_plan_executions',
   'daily_focus',
@@ -2474,6 +2538,8 @@ export interface Briefing {
   is_inbound?: number;
   is_journal?: number;
   audio_url?: string | null;
+  // Edg3 Game — 1 when this row is a game call (routed to lib/game, not the memory pipeline).
+  is_game?: number;
   created_at: string;
 }
 
@@ -3581,4 +3647,140 @@ export const episodeQueries = {
     const cutoff = new Date(Date.now() - keepDays * 86_400_000).toISOString().slice(0, 10);
     getDb().prepare("DELETE FROM episodes WHERE occurred_at < ?").run(cutoff);
   },
+};
+
+// ── Edg3 Game ────────────────────────────────────────────────────────────────────────────────
+// A browser town that changes after a daily one-question phone call. See specs/edg3-game.md.
+
+export interface GamePlayer {
+  user_id: number;
+  avatar_id: string;
+  call_time: string;      // HH:MM in the user's effective timezone
+  active: number;
+  last_seen_at: string | null;
+  created_at: string;
+}
+
+export interface GameCall {
+  id: number;
+  user_id: number;
+  briefing_id: number | null;
+  call_date: string;      // YYYY-MM-DD local
+  question_id: string;
+  question_text: string;
+  trigger: string;        // 'scheduled' | 'manual'
+  status: 'calling' | 'answered' | 'missed' | 'failed';
+  theme_id: string | null;
+  next_question: string | null;   // decrypted on read — tomorrow's question, built from this answer
+  processed_at: string | null;
+  created_at: string;
+}
+
+export interface GameWorldItem {
+  id: number;
+  user_id: number;
+  game_call_id: number | null;
+  kind: 'avatar' | 'town' | 'ambient';
+  item_id: string;
+  theme_id: string;
+  note: string | null;    // decrypted on read — the player-facing "because you said…" caption
+  applied_at: string;
+  discovered_at: string | null;
+}
+
+function decryptGameCall(row: GameCall): GameCall {
+  return { ...row, next_question: safeDecryptNullable(row.next_question, 'game_calls.next_question') };
+}
+
+export const gameQueries = {
+  // ── players ──
+  getPlayer: (userId: number): GamePlayer | undefined =>
+    getDb().prepare('SELECT * FROM game_players WHERE user_id = ?').get(userId) as GamePlayer | undefined,
+  upsertPlayer: (userId: number, avatarId: string, callTime: string): void => {
+    getDb().prepare(
+      `INSERT INTO game_players (user_id, avatar_id, call_time, active) VALUES (?, ?, ?, 1)
+       ON CONFLICT(user_id) DO UPDATE SET avatar_id = excluded.avatar_id, call_time = excluded.call_time, active = 1`,
+    ).run(userId, avatarId, callTime);
+  },
+  setPlayerActive: (userId: number, active: boolean): void => {
+    getDb().prepare('UPDATE game_players SET active = ? WHERE user_id = ?').run(active ? 1 : 0, userId);
+  },
+  touchPlayer: (userId: number): void => {
+    getDb().prepare("UPDATE game_players SET last_seen_at = datetime('now') WHERE user_id = ?").run(userId);
+  },
+  /** Active players joined with the user fields the scheduler needs (phone + timezone). */
+  activePlayersWithUsers: (): Array<GamePlayer & { user: User }> => {
+    const rows = getDb().prepare(
+      `SELECT p.*, u.id AS u_id FROM game_players p JOIN users u ON u.id = p.user_id
+       WHERE p.active = 1 AND u.phone_number IS NOT NULL`,
+    ).all() as Array<GamePlayer & { u_id: number }>;
+    return rows.flatMap(r => {
+      const user = userQueries.findById(r.u_id) as User | undefined;
+      return user ? [{ ...r, user }] : [];
+    });
+  },
+
+  // ── calls ──
+  createCall: (userId: number, callDate: string, questionId: string, questionText: string, trigger: 'scheduled' | 'manual'): number => {
+    const r = getDb().prepare(
+      'INSERT INTO game_calls (user_id, call_date, question_id, question_text, trigger) VALUES (?, ?, ?, ?, ?)',
+    ).run(userId, callDate, questionId, questionText, trigger);
+    return Number(r.lastInsertRowid);
+  },
+  linkCallBriefing: (id: number, briefingId: number): void => {
+    getDb().prepare('UPDATE game_calls SET briefing_id = ? WHERE id = ?').run(briefingId, id);
+  },
+  setCallStatus: (id: number, status: GameCall['status'], themeId: string | null = null, nextQuestion: string | null = null): void => {
+    getDb().prepare(
+      "UPDATE game_calls SET status = ?, theme_id = COALESCE(?, theme_id), next_question = COALESCE(?, next_question), processed_at = CASE WHEN ? IN ('answered','missed','failed') THEN datetime('now') ELSE processed_at END WHERE id = ?",
+    ).run(status, themeId, encryptNullable(nextQuestion), status, id);
+  },
+  getCallByBriefing: (briefingId: number): GameCall | undefined => {
+    const row = getDb().prepare('SELECT * FROM game_calls WHERE briefing_id = ?').get(briefingId) as GameCall | undefined;
+    return row ? decryptGameCall(row) : undefined;
+  },
+  getCallsForDate: (userId: number, callDate: string): GameCall[] =>
+    (getDb().prepare('SELECT * FROM game_calls WHERE user_id = ? AND call_date = ? ORDER BY id DESC').all(userId, callDate) as GameCall[]).map(decryptGameCall),
+  /** Most recent calls first (any status). */
+  recentCalls: (userId: number, limit = 10): GameCall[] =>
+    (getDb().prepare('SELECT * FROM game_calls WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as GameCall[]).map(decryptGameCall),
+  /** The latest call that is still being placed/in progress, if any (for the "calling…" UI). */
+  inFlightCall: (userId: number, withinMinutes = 15): GameCall | undefined => {
+    const row = getDb().prepare(
+      "SELECT * FROM game_calls WHERE user_id = ? AND status = 'calling' AND created_at >= datetime('now', ? || ' minutes') ORDER BY id DESC LIMIT 1",
+    ).get(userId, `-${withinMinutes}`) as GameCall | undefined;
+    return row ? decryptGameCall(row) : undefined;
+  },
+
+  // ── world items ──
+  /** Insert an item once per (user, kind, item). Returns the row id, or null if it already existed. */
+  addItem: (userId: number, gameCallId: number | null, kind: GameWorldItem['kind'], itemId: string, themeId: string, note: string | null): number | null => {
+    const r = getDb().prepare(
+      `INSERT OR IGNORE INTO game_world_items (user_id, game_call_id, kind, item_id, theme_id, note) VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(userId, gameCallId, kind, itemId, themeId, encryptNullable(note));
+    return r.changes ? Number(r.lastInsertRowid) : null;
+  },
+  listItems: (userId: number): GameWorldItem[] =>
+    (getDb().prepare('SELECT * FROM game_world_items WHERE user_id = ? ORDER BY applied_at ASC, id ASC').all(userId) as GameWorldItem[])
+      .map(r => ({ ...r, note: safeDecryptNullable(r.note, 'game_world_items.note') })),
+  itemsForCall: (gameCallId: number): GameWorldItem[] =>
+    getDb().prepare('SELECT * FROM game_world_items WHERE game_call_id = ?').all(gameCallId) as GameWorldItem[],
+  markDiscovered: (userId: number, itemId: number): boolean => {
+    const r = getDb().prepare(
+      "UPDATE game_world_items SET discovered_at = datetime('now') WHERE id = ? AND user_id = ? AND discovered_at IS NULL",
+    ).run(itemId, userId);
+    return r.changes > 0;
+  },
+
+  // ── analytics (never call content) ──
+  recordEvent: (userId: number, event: string, meta: Record<string, string | number | boolean> | null = null): void => {
+    try {
+      getDb().prepare('INSERT INTO game_events (user_id, event, meta) VALUES (?, ?, ?)').run(userId, event, meta ? JSON.stringify(meta) : null);
+    } catch { /* analytics are best-effort */ }
+  },
+  eventCounts: (sinceDays = 30): Array<{ event: string; n: number; players: number }> =>
+    getDb().prepare(
+      `SELECT event, COUNT(*) AS n, COUNT(DISTINCT user_id) AS players FROM game_events
+       WHERE created_at >= datetime('now', ? || ' days') GROUP BY event ORDER BY event`,
+    ).all(`-${sinceDays}`) as Array<{ event: string; n: number; players: number }>,
 };

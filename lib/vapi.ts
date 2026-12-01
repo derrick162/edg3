@@ -667,6 +667,10 @@ export async function initiateCall(
   // and played back. Opt-in per call (off for normal briefings) to keep recording consent explicit.
   recordCall: boolean = false,
 
+  // Edg3 Game — optional hard cap on call length (seconds). Game calls are one question + ≤3 min
+  // of answer, so they pass ~240; every other call keeps the 1800s default below.
+  maxDurationSecondsOverride: number | null = null,
+
 ): Promise<VapiCallResponse> {
 
   if (!VAPI_API_KEY) throw new Error('VAPI_API_KEY not configured');
@@ -1319,7 +1323,7 @@ Always end with warmth. This person is building something — remind them of tha
 
       silenceTimeoutSeconds: 40,
 
-      maxDurationSeconds: 1800,
+      maxDurationSeconds: maxDurationSecondsOverride ?? 1800,
 
       endCallPhrases: effectiveEndCallPhrases,
 
@@ -1462,7 +1466,7 @@ Always end with warmth. This person is building something — remind them of tha
 
       // Without this override the dashboard assistant's 600s default applies and calls hard-drop
       // at 10 min mid-sentence (live incident 2026-07-31: journal + briefing calls cut off).
-      maxDurationSeconds: 1800,
+      maxDurationSeconds: maxDurationSecondsOverride ?? 1800,
 
       artifactPlan,
 

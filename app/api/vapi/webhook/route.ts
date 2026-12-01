@@ -270,6 +270,14 @@ export async function POST(req: NextRequest) {
       ).get(briefing.user_id) as { n: number }).n;
       const underDailyCap = attemptsToday <= 3;
 
+      // Edg3 Game — a missed/declined game call is never re-dialed: the world stays as it was.
+      if (briefing.is_game && treatAsMissed) {
+        briefingQueries.update(briefing.id, { status: 'missed' });
+        const { applyGameCallOutcome } = await import('@/lib/game/engine');
+        await applyGameCallOutcome(briefing.id, '', false);
+        return NextResponse.json({ received: true });
+      }
+
       if (treatAsMissed && !activeHangup && underDailyCap && !briefing.retry_attempted && !isQuotaError && !isVoiceInfraError) {
         briefingQueries.update(briefing.id, { status: 'missed' });
         db.prepare('UPDATE briefings SET retry_attempted = 1 WHERE id = ?').run(briefing.id);
@@ -308,6 +316,18 @@ export async function POST(req: NextRequest) {
         user_response: userResponse || undefined,
         audio_url: audioUrl || undefined,
       });
+
+      // Edg3 Game — route game calls to the world-delta engine and SKIP the briefing memory
+      // pipeline (no facts / tasks / loops / episodes / calendar summary from a game answer).
+      // The engine is idempotent per call (game_calls.status flips once; items INSERT OR IGNORE),
+      // so a retried webhook applies the change exactly once. A throw here is dead-lettered
+      // by the outer catch so a lost world update is visible, not silent.
+      if (briefing.is_game) {
+        const { applyGameCallOutcome } = await import('@/lib/game/engine');
+        const result = await applyGameCallOutcome(briefing.id, transcript, transcript.length > 50);
+        console.log(`[webhook] game call ${briefing.id} → ${JSON.stringify(result)}`);
+        return NextResponse.json({ received: true });
+      }
 
       // Extract and store insight from user response
       if (userResponse) {
@@ -443,6 +463,14 @@ export async function POST(req: NextRequest) {
     } else if (type === 'call-started' || type === 'assistant.started') {
       briefingQueries.update(briefing.id, { status: 'calling' });
     } else if (type === 'call-failed') {
+      if (briefing.is_game) {
+        // Edg3 Game — no retry; mark the game call missed so the world stays as it was.
+        console.log(`[webhook] Game call failed for briefing ${briefing.id} — no retry`);
+        briefingQueries.update(briefing.id, { status: 'missed' });
+        const { applyGameCallOutcome } = await import('@/lib/game/engine');
+        await applyGameCallOutcome(briefing.id, '', false);
+        return NextResponse.json({ received: true });
+      }
       console.log(`[webhook] Call failed for briefing ${briefing.id} — scheduling retry`);
       briefingQueries.update(briefing.id, { status: 'missed' });
       if (!briefing.retry_attempted) {

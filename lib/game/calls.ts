@@ -1,0 +1,142 @@
+/**
+ * Edg3 Game — placing game calls.
+ *
+ * Reuses the whole existing outbound stack: `initiateCall` (Vapi phone number, voice, transcriber,
+ * quiet hours, idle/silence plans) with the game prompt as `promptOverride`, a `briefings` row
+ * flagged is_game=1 so the existing webhook finds the call by vapi_call_id, stores the encrypted
+ * transcript, and hands it to lib/game/engine.
+ *
+ * `checkAndInitiateGameCalls` is the daily sweep, ticked by the scheduler's minute cron. It is
+ * independent of the briefing sweep: its own call time (game_players.call_time), its own
+ * once-per-local-day guard (game_calls.call_date), and NO automatic retry — a missed call leaves
+ * the world as it was. AUTO_CALLS_PAUSED (the briefing kill switch) does not gate it; players
+ * opt in explicitly and can pause from the game.
+ */
+import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
+import { initiateCall } from '../vapi';
+import { ttsSafeDate, todayInTz } from '../time';
+import { OPENING_QUESTION } from './catalog';
+import { pickCuratedQuestion } from './interpret';
+import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
+
+export class GameCallError extends Error {
+  constructor(message: string, public code: string) { super(message); this.name = 'GameCallError'; }
+}
+
+/** How long after call_time the sweep will still fire if the exact minute was missed. */
+export const GAME_CALL_GRACE_MINUTES = 5;
+
+/** Pure: the question for a player's next call, given their call history. */
+export function nextQuestionFor(calls: Array<{ status: string; question_text: string; next_question: string | null; theme_id: string | null }>): { id: string; text: string } {
+  const answered = calls.filter(c => c.status === 'answered');
+  if (answered.length === 0) return OPENING_QUESTION;
+  const last = answered[0];
+  const asked = calls.map(c => c.question_text);
+  const text = last.next_question && !asked.map(norm).includes(norm(last.next_question))
+    ? last.next_question
+    : pickCuratedQuestion(last.theme_id ?? 'spark', asked);
+  return { id: `q${answered.length}`, text };
+}
+
+function norm(s: string): string { return s.trim().toLowerCase().replace(/\s+/g, ' '); }
+
+/** The last answered call's echo (the note on its items), for the opener's one-line callback. */
+function previousEchoFor(userId: number): string | null {
+  const calls = gameQueries.recentCalls(userId, 5);
+  const last = calls.find(c => c.status === 'answered');
+  if (!last) return null;
+  // listItems decrypts notes; pick the one written by the last answered call.
+  return gameQueries.listItems(userId).find(i => i.game_call_id === last.id && i.note)?.note ?? null;
+}
+
+/**
+ * Place a game call for a player right now. `trigger` is 'scheduled' (daily sweep) or 'manual'
+ * (the "call me now" button used for testing / the demo). Returns the game_calls row id.
+ */
+export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'manual'): Promise<number> {
+  const user = userQueries.findById(userId) as User | undefined;
+  if (!user) throw new GameCallError('User not found', 'no_user');
+  const player = gameQueries.getPlayer(userId);
+  if (!player) throw new GameCallError('Set up your avatar and call time first.', 'no_player');
+  if (!player.active) throw new GameCallError('Game calls are paused — turn them back on in the game.', 'paused');
+  if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so Edge can call you.', 'no_phone');
+  if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already in progress — give it a moment.', 'already_calling');
+
+  const timezone = effectiveTimezone(user);
+  const callDate = todayInTz(timezone);
+  const history = gameQueries.recentCalls(userId, 60);
+  const q = nextQuestionFor(history);
+  const firstName = user.name.split(' ')[0] || user.name;
+  const dateStr = ttsSafeDate(new Date(new Date().toLocaleString('en-US', { timeZone: timezone })));
+  const isFirstGameCall = !history.some(c => c.status === 'answered');
+  const previousEcho = isFirstGameCall ? null : previousEchoFor(userId);
+  const promptOpts = { firstName, dateStr, question: q.text, isFirstGameCall, previousEcho };
+  const opener = buildGameOpener(promptOpts);
+  const systemPrompt = buildGameSystemPrompt(promptOpts);
+
+  const gameCallId = gameQueries.createCall(userId, callDate, q.id, q.text, trigger);
+  const scheduledFor = new Date().toISOString();
+  const b = briefingQueries.create(userId, `[Game] ${q.text}`, scheduledFor) as { lastInsertRowid: number | bigint };
+  const briefingId = Number(b.lastInsertRowid);
+  briefingQueries.markGame(briefingId);
+  gameQueries.linkCallBriefing(gameCallId, briefingId);
+  gameQueries.recordEvent(userId, 'call_placed', { trigger });
+
+  if (!process.env.VAPI_API_KEY) {
+    // Local/dev without Vapi: leave the row 'calling'; a test or the dev simulator completes it.
+    console.log(`[game] VAPI_API_KEY not set — game call ${gameCallId} created for user ${userId} but not dialed`);
+    return gameCallId;
+  }
+
+  briefingQueries.update(briefingId, { status: 'calling' });
+  try {
+    const call = await initiateCall(
+      user.phone_number, opener, user.name, false, timezone, true,
+      '', '', '', player.call_time, '',
+      user.voice_preference === 'aria' ? 'aria' : 'daniel',
+      (user.voice_speed === 'slow' || user.voice_speed === 'fast' ? user.voice_speed : 'default'),
+      null, user.language || 'en', '',
+      systemPrompt,            // promptOverride — the game prompt wins precedence
+      false,                   // recordCall — no audio needed for the game
+      GAME_CALL_MAX_SECONDS,   // ≤3 min answer + margin
+    );
+    if (call.id) briefingQueries.update(briefingId, { vapi_call_id: call.id });
+    console.log(`[game] Vapi game call initiated for user ${userId}: ${call.id} (${trigger})`);
+    return gameCallId;
+  } catch (err) {
+    console.error(`[game] Vapi game call failed for user ${userId}:`, err);
+    briefingQueries.update(briefingId, { status: 'failed', error_code: 'vapi_error' });
+    gameQueries.setCallStatus(gameCallId, 'failed');
+    gameQueries.recordEvent(userId, 'call_failed', { trigger });
+    const msg = String(err instanceof Error ? err.message : err);
+    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are — Edge doesn't call that early.", 'quiet_hours');
+    throw new GameCallError('Could not reach the calling service. Please try again in a moment.', 'vapi_error');
+  }
+}
+
+/** Pure: is `nowHHMM` inside [callTime, callTime + grace)? */
+export function isDueNow(callTime: string, nowHHMM: string, graceMinutes = GAME_CALL_GRACE_MINUTES): boolean {
+  const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+  const due = toMin(callTime); const now = toMin(nowHHMM);
+  return now >= due && now < due + graceMinutes;
+}
+
+/** Daily sweep — called from the scheduler's minute tick. One scheduled attempt per local day. */
+export async function checkAndInitiateGameCalls(now: Date = new Date()): Promise<void> {
+  let players: ReturnType<typeof gameQueries.activePlayersWithUsers>;
+  try { players = gameQueries.activePlayersWithUsers(); } catch (err) { console.error('[game] sweep: failed to list players', err); return; }
+  for (const p of players) {
+    try {
+      const tz = effectiveTimezone(p.user);
+      const local = new Date(now.toLocaleString('en-US', { timeZone: tz }));
+      const hhmm = `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`;
+      if (!isDueNow(p.call_time, hhmm)) continue;
+      const today = todayInTz(tz, now);
+      if (gameQueries.getCallsForDate(p.user_id, today).some(c => c.trigger === 'scheduled')) continue;
+      console.log(`[game] placing scheduled game call for user ${p.user_id} (${p.call_time} ${tz})`);
+      await scheduleGameCall(p.user_id, 'scheduled');
+    } catch (err) {
+      console.error(`[game] sweep: failed for user ${p.user_id}:`, err);
+    }
+  }
+}

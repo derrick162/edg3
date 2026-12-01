@@ -521,6 +521,11 @@ export function startScheduler() {
     }
     try {
       await checkAndInitiateCalls(new Date());
+      // Edg3 Game — daily one-question game calls (own call time + once-a-day guard; see lib/game/calls.ts).
+      try {
+        const { checkAndInitiateGameCalls } = await import('./game/calls');
+        await checkAndInitiateGameCalls(new Date());
+      } catch (err) { console.error('[scheduler] game-call sweep failed:', err); }
     } finally {
       schedulerLockQueries.release(DISPATCH_LOCK, INSTANCE_ID);
     }

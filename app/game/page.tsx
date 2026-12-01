@@ -1,0 +1,359 @@
+'use client';
+
+/**
+ * Edg3 Game — /game. One screen: set up once (avatar + call time), then your town.
+ * The daily phone call is placed by the server; this page only shows what changed.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import { AVATARS } from '@/lib/game/catalog';
+import type { WorldState, WorldStateItem } from '@/lib/game/engine';
+import type { CanvasTownItem } from './GameCanvas';
+import { ensureAudio, setMuted, startBed, playLoop, playUi, type BedHandle } from '@/lib/game/sfx';
+import type { AmbientBed, AccessoryDraw, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
+
+const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
+
+type State = WorldState & { hasPhone: boolean; firstName: string; timezone: string };
+
+function fmtTime(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+export default function GamePage() {
+  const router = useRouter();
+  const [state, setState] = useState<State | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [soundOn, setSoundOn] = useState(false);
+  const [card, setCard] = useState<WorldStateItem | null>(null);
+  const [near, setNear] = useState<CanvasTownItem | null>(null);
+  const [panel, setPanel] = useState<'none' | 'new' | 'calls' | 'settings'>('none');
+  const [toast, setToast] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const bedRef = useRef<BedHandle | null>(null);
+  const loopStopRef = useRef<(() => void) | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string, ms = 4500) => {
+    setToast(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), ms);
+  }, []);
+
+  const load = useCallback(async (visit: boolean) => {
+    try {
+      const res = await fetch(`/api/game/state${visit ? '?visit=1' : ''}`, { cache: 'no-store' });
+      if (res.status === 401) { router.push('/login'); return; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as State;
+      setState(data);
+    } catch (e) {
+      setError('Could not load your town. Check your connection and try again.');
+      console.error(e);
+    }
+  }, [router]);
+
+  // Initial fetch — an external-system sync (network), state lands asynchronously.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void load(true); }, [load]);
+
+  // Poll every 30s while the tab is visible so a change that lands after a call shows up.
+  useEffect(() => {
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void load(false); }, 30_000);
+    return () => window.clearInterval(id);
+  }, [load]);
+
+  // ── derived world ──
+  const townItems: CanvasTownItem[] = useMemo(() => (state?.items ?? [])
+    .filter(i => i.kind === 'town' && typeof i.x === 'number' && typeof i.y === 'number')
+    .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered })), [state]);
+  const accessories: AccessoryDraw[] = useMemo(() => (state?.items ?? []).filter(i => i.kind === 'avatar' && i.draw).map(i => i.draw as AccessoryDraw), [state]);
+  const ambient = useMemo(() => { const a = (state?.items ?? []).filter(i => i.kind === 'ambient'); return a.length ? a[a.length - 1] : null; }, [state]);
+  const pending = useMemo(() => (state?.items ?? []).filter(i => !i.discovered), [state]);
+  const night = ambient?.bed === 'crickets';
+
+  // ── ambient sound bed ──
+  useEffect(() => {
+    bedRef.current?.stop(); bedRef.current = null;
+    if (!soundOn || !state?.player) return;
+    bedRef.current = startBed((ambient?.bed as AmbientBed | undefined) ?? 'birds');
+    return () => { bedRef.current?.stop(); bedRef.current = null; };
+  }, [soundOn, ambient?.bed, state?.player]);
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    ensureAudio(); setMuted(!next); setSoundOn(next);
+    if (next) playUi('blip');
+  };
+
+  // ── interactions ──
+  const discover = useCallback(async (item: WorldStateItem) => {
+    if (item.discovered) return;
+    setState(s => s ? { ...s, items: s.items.map(i => i.id === item.id ? { ...i, discovered: true } : i), undiscovered: Math.max(0, s.undiscovered - 1) } : s);
+    if (soundOn) playUi('discover');
+    try { await fetch('/api/game/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, kind: item.kind }) }); } catch { /* best effort */ }
+  }, [soundOn]);
+
+  const openCard = useCallback((item: WorldStateItem) => {
+    setCard(item); setPanel('none');
+    if (soundOn) { playUi('open'); loopStopRef.current?.(); if (item.loop) loopStopRef.current = playLoop(item.loop as Parameters<typeof playLoop>[0]); }
+    void discover(item);
+  }, [soundOn, discover]);
+
+  const closeCard = () => { setCard(null); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
+
+  const onInteract = useCallback((it: CanvasTownItem) => {
+    const item = state?.items.find(i => i.id === it.id);
+    if (item) openCard(item);
+  }, [state, openCard]);
+
+  const callNow = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/game/call', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { showToast(data.error || 'Could not start the call.'); return; }
+      if (soundOn) playUi('ring');
+      showToast('Edge is calling you now. You can close this page.');
+      void load(false);
+    } finally { setBusy(false); }
+  };
+
+  const setActive = async (active: boolean) => {
+    const res = await fetch('/api/game/pause', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active }) });
+    if (res.ok) { showToast(active ? 'Daily calls are back on.' : 'Daily calls paused. Your town stays as it is.'); void load(false); }
+  };
+
+  // ── render ──
+  if (error) return <Shell><p style={{ color: 'var(--danger)' }}>{error}</p></Shell>;
+  if (!state) return <Shell><p style={{ color: 'var(--muted)' }}>Loading your town…</p></Shell>;
+  if (!state.player) return <Setup hasPhone={state.hasPhone} firstName={state.firstName} onDone={() => { showToast('Your town is ready. Walk around, then wait for the call.'); void load(true); }} />;
+
+  const avatarName = state.player.avatarName;
+  const lastCall = state.calls[0];
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden' }}>
+      <style>{`@media (hover: hover) and (pointer: fine) { .game-touch { display: none !important; } }`}</style>
+      <GameCanvas avatarId={state.player.avatarId} accessories={accessories} townItems={townItems}
+        particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
+        paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear} />
+
+      {/* top bar */}
+      <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', pointerEvents: 'none' }}>
+        <Chip>
+          <img src={`/game/avatars/h${state.player.avatarId.slice(1)}.webp`} alt="" width={26} height={26} style={{ borderRadius: 13, objectFit: 'cover' }} />
+          <span style={{ fontWeight: 600 }}>{avatarName}</span>
+          <span style={{ color: 'var(--muted)' }}>· {state.firstName}&apos;s town</span>
+        </Chip>
+        <Chip>
+          {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● Edge is calling you now…</span>
+            : state.player.active ? <span>📞 Edge calls at <b>{fmtTime(state.player.callTime)}</b></span>
+            : <span style={{ color: 'var(--warning)' }}>⏸ Daily calls paused</span>}
+        </Chip>
+        <div style={{ flex: 1 }} />
+        <div style={{ display: 'flex', gap: 6, pointerEvents: 'auto' }}>
+          {pending.length > 0 && (
+            <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13 }} onClick={() => { setPanel(p => p === 'new' ? 'none' : 'new'); if (soundOn) playUi('blip'); }}>
+              ✨ {pending.length} new
+            </button>
+          )}
+          <IconBtn label="Calls" onClick={() => setPanel(p => p === 'calls' ? 'none' : 'calls')}>📋</IconBtn>
+          <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
+          <IconBtn label="Settings" onClick={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}>⚙️</IconBtn>
+        </div>
+      </div>
+
+      {/* reveal banner */}
+      {pending.length > 0 && panel === 'none' && !card && (
+        <div style={{ position: 'absolute', top: 58, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none', width: 'min(92vw, 520px)', display: 'flex', justifyContent: 'center' }}>
+          <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13, color: 'var(--edg-fg-soft)', border: '1px solid rgba(251,191,36,0.4)', textAlign: 'center' }}>
+            Something changed since your call. Follow the <span style={{ color: '#fbbf24' }}>▲</span> and look for the <span style={{ color: '#fbbf24' }}>!</span>
+          </div>
+        </div>
+      )}
+
+      {/* near prompt */}
+      {near && !card && panel === 'none' && (
+        <div style={{ position: 'absolute', bottom: 96, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
+          <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13 }}>
+            <b>{near.name}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦</span>
+          </div>
+        </div>
+      )}
+
+      {/* hint for desktop */}
+      <div style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', color: 'var(--muted)', fontSize: 12, pointerEvents: 'none' }}>
+        Move: arrows / WASD · Look: E
+      </div>
+
+      {/* item card */}
+      {card && (
+        <Modal onClose={closeCard}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+            <div style={{ fontSize: 34, lineHeight: 1 }}>{card.kind === 'avatar' ? '🧢' : card.kind === 'ambient' ? '🌤️' : '📍'}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New on ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : 'New in town'}</div>
+              <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
+              {card.note && <p style={{ margin: '0 0 8px', color: '#fbbf24', fontStyle: 'italic' }}>Because you said: “{card.note}”</p>}
+              <p style={{ margin: 0, color: 'var(--edg-fg-soft)' }}>{card.interact ?? card.desc}</p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+            <button type="button" className="btn-primary" onClick={closeCard}>Nice</button>
+          </div>
+        </Modal>
+      )}
+
+      {/* what's new panel */}
+      {panel === 'new' && (
+        <Modal onClose={() => setPanel('none')} title="What changed">
+          <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Edge built these from your last call. Tap an item on you or in the air to see it; walk to anything in town.</p>
+          {pending.map(i => (
+            <div key={i.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: 20 }}>{i.kind === 'avatar' ? '🧢' : i.kind === 'ambient' ? '🌤️' : '📍'}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600 }}>{i.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.kind === 'town' ? 'Somewhere in town — follow the ▲' : i.kind === 'avatar' ? `On ${avatarName}` : 'In the air over the town'}</div>
+              </div>
+              {i.kind !== 'town' && <button type="button" className="btn-primary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => openCard(i)}>See it</button>}
+            </div>
+          ))}
+        </Modal>
+      )}
+
+      {/* calls panel */}
+      {panel === 'calls' && (
+        <Modal onClose={() => setPanel('none')} title="Your calls">
+          {state.nextQuestion && (
+            <div className="glass-card" style={{ padding: 10, marginBottom: 10, border: '1px solid rgba(99,102,241,0.35)' }}>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Next question</div>
+              <div>{state.nextQuestion}</div>
+            </div>
+          )}
+          {state.calls.length === 0 && <p style={{ color: 'var(--muted)' }}>No calls yet. Edge will ask the first question at {fmtTime(state.player.callTime)}.</p>}
+          {state.calls.map(c => (
+            <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--card-border)' }}>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>{c.date} · {c.status === 'answered' ? '✅ answered' : c.status === 'calling' ? '📞 calling' : c.status === 'missed' ? '— missed (town unchanged)' : '⚠ failed'}{c.themeId && c.status === 'answered' ? ` · ${c.themeId}` : ''}</div>
+              <div>{c.question}</div>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn-primary" disabled={busy || state.inFlight} onClick={callNow}>{state.inFlight ? 'Calling…' : '📞 Call me now'}</button>
+          </div>
+        </Modal>
+      )}
+
+      {/* settings */}
+      {panel === 'settings' && (
+        <Modal onClose={() => setPanel('none')} title="Settings">
+          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>Edge calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, up to three minutes. Your town changes after each answer. Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            {state.player.active
+              ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}>⏸ Pause daily calls</button>
+              : <button type="button" className="btn-primary" onClick={() => setActive(true)}>▶ Resume daily calls</button>}
+            <button type="button" className="btn-secondary" onClick={() => { setState(s => s ? { ...s, player: null } : s); }}>Change avatar or time</button>
+            <a href="/dashboard" className="btn-secondary" style={{ textDecoration: 'none' }}>Back to Edg3</a>
+          </div>
+        </Modal>
+      )}
+
+      {toast && (
+        <div style={{ position: 'absolute', bottom: 100, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
+          <div className="glass-card" style={{ padding: '10px 16px', fontSize: 14, border: '1px solid rgba(99,102,241,0.4)', whiteSpace: 'nowrap' }}>{toast}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── small UI pieces ───────────────────────────────────────────────────────────────────────────
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0a0a0f', color: 'var(--foreground)', padding: 24 }}>{children}</div>;
+}
+
+function Chip({ children }: { children: React.ReactNode }) {
+  return <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', fontSize: 13, color: 'var(--foreground)', pointerEvents: 'auto' }}>{children}</div>;
+}
+
+function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" aria-label={label} title={label} onClick={onClick} className="glass-card" style={{ width: 38, height: 38, display: 'grid', placeItems: 'center', cursor: 'pointer', fontSize: 16, color: 'var(--foreground)' }}>{children}</button>;
+}
+
+function Modal({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title?: string }) {
+  return (
+    <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'grid', placeItems: 'center', padding: 16, zIndex: 10 }}>
+      <div onClick={e => e.stopPropagation()} className="glass-card" style={{ width: 'min(520px, 100%)', maxHeight: '85vh', overflowY: 'auto', padding: 18, color: 'var(--foreground)', background: '#111118' }}>
+        {title && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}><h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2><button type="button" aria-label="Close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer' }}>×</button></div>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ── setup ─────────────────────────────────────────────────────────────────────────────────────
+
+function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: string; onDone: () => void }) {
+  const [avatarId, setAvatarId] = useState<string>(AVATARS[0].id);
+  const [callTime, setCallTime] = useState('09:00');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const chosen = AVATARS.find(a => a.id === avatarId) ?? AVATARS[0];
+
+  const submit = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch('/api/game/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ avatarId, callTime, phoneNumber: phone || undefined }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setErr(data.error || 'Could not save.'); return; }
+      ensureAudio(); onDone();
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0a0a0f', color: 'var(--foreground)', padding: '24px 16px 48px' }}>
+      <div style={{ maxWidth: 820, margin: '0 auto' }}>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--accent)' }}>Edg3 Game</div>
+        <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>Pick who you are in town, {firstName}.</h1>
+        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>Edge will call you once a day with one question. Answer for up to three minutes. The next time you open this page, something will have changed.</p>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
+          {AVATARS.map(a => (
+            <button key={a.id} type="button" onClick={() => setAvatarId(a.id)} aria-pressed={a.id === avatarId}
+              style={{ padding: 0, border: a.id === avatarId ? '2px solid var(--accent)' : '2px solid transparent', borderRadius: 14, background: 'var(--card)', cursor: 'pointer', overflow: 'hidden', boxShadow: a.id === avatarId ? '0 0 0 4px rgba(99,102,241,0.25)' : 'none' }}>
+              <img src={`/game/avatars/${a.id}.webp`} alt={a.name} width={256} height={256} style={{ width: '100%', height: 'auto', display: 'block' }} loading="lazy" />
+              <div style={{ padding: '6px 4px', fontSize: 12, fontWeight: 600, color: 'var(--foreground)' }}>{a.name}</div>
+            </button>
+          ))}
+        </div>
+
+        <div className="glass-card" style={{ marginTop: 18, padding: 16, display: 'grid', gap: 14 }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <img src={`/game/avatars/h${chosen.id.slice(1)}.webp`} alt="" width={48} height={48} style={{ borderRadius: 24, objectFit: 'cover' }} />
+            <div><div style={{ fontWeight: 600 }}>{chosen.name}</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{chosen.tagline}</div></div>
+          </div>
+          <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>
+            <span>When should Edge call you each day?</span>
+            <input type="time" value={callTime} onChange={e => setCallTime(e.target.value)} className="input" style={{ maxWidth: 200 }} />
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Not before 7 AM. Your time zone is whatever Edg3 already has for you.</span>
+          </label>
+          {!hasPhone && (
+            <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>
+              <span>Phone number for the call</span>
+              <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+1 416 555 0100" className="input" style={{ maxWidth: 260 }} />
+            </label>
+          )}
+          {err && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{err}</div>}
+          <div>
+            <button type="button" className="btn-primary" disabled={busy} onClick={submit}>{busy ? 'Saving…' : 'Enter town'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

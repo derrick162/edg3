@@ -1,0 +1,70 @@
+# Edg3 Game — MVP spec (built 2026-12-01, branch `game`)
+
+A browser town that changes after a daily one-question phone call. Edge calls, asks one
+question, listens for up to three minutes. The answer becomes a small avatar change, a small
+town change and an ambient change, waiting in the game whenever the player next opens it.
+Play at **`/game`** (requires an Edg3 login).
+
+## 1. Existing voice flow → what the game reuses
+
+| Step | Existing piece | Reused as-is? |
+|---|---|---|
+| Phone number + outbound dial | `lib/vapi.ts` `initiateCall` (Vapi phone-number id, voice, Deepgram transcriber, quiet hours ≥7 AM, idle/silence plans) | **Yes.** Game passes its prompt as `promptOverride` (same path as journaling) plus a new optional `maxDurationSecondsOverride` (240 s). |
+| Scheduling | `lib/scheduler.ts` minute cron + dispatch lock | **Yes.** The tick now also runs `checkAndInitiateGameCalls` (own call time, own once-a-day guard, 5-min grace, no auto retry). |
+| Call record | `briefings` row keyed by `vapi_call_id` | **Yes.** Game rows are flagged `is_game=1` (+ `is_open_call=1` so they never count as the morning briefing). |
+| Transcription + encrypted storage | Vapi webhook `end-of-call-report` → full-transcript fetch (3 retries) → `encryptField` → `briefings.transcript` | **Yes.** |
+| Webhook idempotency | `claimWebhookEvent(callId, type)` + `status !== 'completed'` gate | **Yes**, plus the engine's own anchor (`game_calls.status` flips once; items are `INSERT OR IGNORE`). |
+| Missed-call handling | `MISSED_CALL_REASONS` / `<20 s` gate | **Yes**, but game rows take a new branch: mark missed, **no re-dial**, world unchanged. |
+| Post-call processing | facts / tasks / open loops / episodes / calendar summary | **Not used.** Game rows return early into `lib/game/engine` — a game answer never feeds the briefing memory. |
+| Auth, rate limits, admin auth | `getSession`, `checkRateLimit`, `checkAdminAuth` | **Yes.** |
+
+### Gaps found (and filled here)
+1. No way to cap a call at 3 minutes → `maxDurationSecondsOverride` on `initiateCall` (additive).
+2. A completed non-briefing call blocks the morning briefing unless `is_open_call=1` → `markGame` sets both flags.
+3. The webhook's missed path re-dials via `scheduleBriefingCall` → game rows short-circuit before it.
+4. Nothing stored "what to ask tomorrow" → `game_calls.next_question` (encrypted), built from the answer.
+5. No analytics table without call content → `game_events` (event + counts only).
+
+Still open (needs a deploy + a real phone): the live-call behaviour of the game prompt (Edge
+asking exactly one question, closing at ~3 min) — unit tests cover the prompt text, not Vapi.
+
+## 2. Data model (all additive, `lib/db.ts`)
+- `briefings.is_game` (migration) — routes the row to the game engine.
+- `game_players` — `user_id` PK, `avatar_id`, `call_time` HH:MM (user's effective timezone), `active`, `last_seen_at`.
+- `game_calls` — one per call: `briefing_id` UNIQUE (idempotency anchor), `call_date` (local), `question_id/text`, `trigger` scheduled|manual, `status` calling|answered|missed|failed, `theme_id`, `next_question` (encrypted).
+- `game_world_items` — `kind` avatar|town|ambient, `item_id`, `theme_id`, `note` (encrypted echo of the answer, ≤12 words), `applied_at`, `discovered_at`; UNIQUE(user, kind, item).
+- `game_events` — pilot analytics. Events: `player_setup`, `call_placed`, `call_answered`, `call_missed`, `call_failed`, `world_update_applied` (+item count), `player_returned` (+pending count), `change_discovered` (+kind), `calls_paused/resumed`. **Never call content.**
+- All four tables are in `USER_SCOPED_DELETE_ORDER` (account deletion cascades; drift test passes).
+
+## 3. Content (`lib/game/catalog.ts`)
+- 20 avatars from the supplied sheet → `public/game/avatars/a01…a20.webp` (portrait) + `h01…h20.webp` (head crop used as the in-game sprite's head).
+- 13 themes: music, cooking, nature, art, writing, movement, reading, people, travel, making, water, play, stars, plus `spark` (fallback). Each theme: 2 avatar accessories, 2 town objects (fixed tiles on the map in `lib/game/town.ts`), 1 ambient (particles + sound bed), 3 follow-up questions. Tier 1 unlocks on the first answer on a theme, tier 2 on the next; an exhausted theme borrows from `spark`.
+- Opening question is the one from the brief; the music day-2 follow-up is the brief's "What's a song you wish you could play with someone again?".
+
+## 4. Post-call pipeline (`lib/game/engine.ts`, `lib/game/interpret.ts`)
+1. Webhook stores the transcript → `applyGameCallOutcome(briefingId, transcript, completed)`.
+2. Player side of the transcript (`User:` lines) → one Haiku call returns `{theme, echo, nextQuestion}` as strict JSON. Any failure (no key, bad JSON, unknown theme, repeated question) falls back to the keyword classifier + curated questions, so a call is never left unprocessed.
+3. `chooseDelta(theme, owned)` picks the next unused avatar / town / ambient item; rows are inserted `INSERT OR IGNORE`; the call flips to `answered` with theme + next question. Retried events return `already_processed`.
+4. Missed / declined / <10-char answers → `missed`, nothing inserted.
+
+## 5. The game (`app/game`)
+- Setup once: choose avatar, call time, phone (if the account has none). `POST /api/game/setup`.
+- Town: one 32×22-tile 2D map on `<canvas>` (procedural, pre-rendered base layer at 2×; capped DPR 2 for older phones). Chibi avatar with the portrait head and vector accessories; WASD/arrows + E, or on-screen d-pad + ✦ (touch). Camera follows; painter's-order sprites; ambient particles; night tint for evening ambients.
+- Reveal: banner "Something changed since your call", an edge-of-screen ▲ pointing at the nearest undiscovered object, a bobbing `!` over it, "✨ N new" panel listing everything. Interacting opens a card: name, *Because you said: "…"*, flavour text, and a short synthesized loop (WebAudio, no files). `POST /api/game/discover` marks it found.
+- Sound: all synthesized (`lib/game/sfx.ts`): footsteps, ambient beds (birds/wind/crickets/rain/waves), 28 object loops, UI blips. Off until the player taps 🔊.
+- Panels: calls history + next question + **Call me now** (`POST /api/game/call`, manual trigger for the demo); settings: pause/resume daily calls, change avatar/time.
+- Polls state every 30 s while visible, so a reveal lands if the tab is left open.
+- Dev only: `POST /api/game/dev/simulate {answer}` fakes a completed call through the real engine (404 in production).
+
+## 6. Analytics
+`GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
+
+## 7. Go-live checklist
+1. Merge `game` → `master`, deploy (Railway). No new Vapi dashboard tools — the game call uses `promptOverride` only.
+2. Tester logs in, opens `/game`, picks an avatar + time (phone must be on the account).
+3. Demo path: Settings → Calls → **Call me now** (manual) → answer → reopen `/game` → find the change. Repeat next day (or Call me now again) for the second change.
+4. `AUTO_CALLS_PAUSED=1` (the briefing kill switch) does **not** gate game calls; players opt in per-player and can pause in the game. Quiet hours (no calls before 7 AM local) still apply.
+5. Test the reveal on an older Android phone early: `/game` at the deployed URL; sound needs one tap on 🔊.
+
+## 8. Not in the MVP
+Multiplayer / friends, tap-to-move pathfinding, sprite art, sharing, Vapi tools being hidden on game calls (the calendar tools are still attached; the prompt forbids using them).
