@@ -1,0 +1,76 @@
+/**
+ * Zone3 Home — goal catalog, today's list from the plan, completion + energy (idempotent per day),
+ * call goals completing through the engine, and a goal call asking its own question.
+ */
+import { describe, it, expect, beforeEach, afterAll } from 'vitest';
+
+const ORIGINAL_DB_PATH = process.env.DB_PATH;
+process.env.DB_PATH = ':memory:';
+
+const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
+const { GOAL_CATALOG, goalById, buildStarterPlan, cleanAnswers } = await import('./onboarding');
+const { todaysGoals, completeGoal, planGoalsFor, ENERGY_BY_KIND, HOME_GOAL_MAX } = await import('./goals');
+const { applyGameCallOutcome } = await import('./engine');
+const { scheduleGameCall } = await import('./calls');
+
+afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; });
+beforeEach(() => {
+  const db = getDb();
+  for (const t of ['game_goal_log', 'game_messages', 'game_events', 'game_world_items', 'game_calls', 'game_players', 'briefings']) db.prepare(`DELETE FROM ${t}`).run();
+  db.prepare("INSERT OR IGNORE INTO users (id, email, password_hash, name, phone_number, timezone) VALUES (1, 'h@example.com', 'x', 'Derrick F', '+15550001111', 'America/Toronto')").run();
+  gameQueries.upsertPlayer(1, 'a01', '09:00');
+});
+
+const musicModel = async () => '{"theme":"music","echo":"spinning records","nextQuestion":"Which song next?","summary":"Music night."}';
+
+describe('catalog', () => {
+  it('every goal has a kind with the right energy; call goals with a question exist', () => {
+    for (const g of GOAL_CATALOG) expect(g.energy, g.id).toBe(ENERGY_BY_KIND[g.kind]);
+    expect(goalById('grateful')).toMatchObject({ kind: 'call', question: expect.stringMatching(/grateful/) });
+    expect(goalById('call')?.question).toBeUndefined();
+    expect(new Set(GOAL_CATALOG.map(g => g.id)).size).toBe(GOAL_CATALOG.length);
+  });
+});
+
+describe("today's goals", () => {
+  it('uses the default plan before onboarding and the stored plan after, capped at 7', () => {
+    const before = todaysGoals(1);
+    expect(before.goals.map(g => g.id)).toEqual(buildStarterPlan({}).map(g => g.id));
+    expect(before.energy).toBe(0);
+    const a = cleanAnswers({ used: 'first', age: '35', sleep: 'lt5', active: 'low', bed: 'hard', routine: 'bad', overwhelm: 'often', support: 'me', areas: ['focus', 'gratitude', 'nourish', 'create'], stressors: ['screens'] });
+    gameQueries.setOnboarding(1, a, buildStarterPlan(a));
+    const after = planGoalsFor(1);
+    expect(after.length).toBeLessThanOrEqual(HOME_GOAL_MAX); expect(after[0].id).toBe('call');
+    expect(after.every(g => goalById(g.id))).toBe(true);
+  });
+  it('check goals complete once per day and award energy once; photo and call goals refuse a plain tap', () => {
+    const a = cleanAnswers({ used: 'first', age: '35', sleep: 'lt5', active: 'low', bed: 'hard', routine: 'bad', overwhelm: 'often', support: 'me', areas: ['focus'], stressors: ['load'] });
+    gameQueries.setOnboarding(1, a, buildStarterPlan(a));
+    const r1 = completeGoal(1, 'breaths', 'check'); if (!r1.ok) throw new Error(r1.error);
+    expect(r1.created).toBe(true); expect(r1.gained).toBe(1); expect(r1.energy).toBe(1);
+    const r2 = completeGoal(1, 'breaths', 'check'); if (!r2.ok) throw new Error(r2.error);
+    expect(r2.created).toBe(false); expect(r2.gained).toBe(0); expect(r2.energy).toBe(1);
+    expect(completeGoal(1, 'walk', 'check')).toMatchObject({ ok: false, error: expect.stringMatching(/photo/) });
+    expect(completeGoal(1, 'call', 'check')).toMatchObject({ ok: false, error: expect.stringMatching(/call/) });
+    expect(completeGoal(1, 'nope', 'check')).toMatchObject({ ok: false });
+    const t = todaysGoals(1);
+    expect(t.goals.find(g => g.id === 'breaths')).toMatchObject({ done: true, source: 'check' });
+    expect(t.goals.find(g => g.id === 'walk')?.done).toBe(false);
+  });
+});
+
+describe('calls and goals', () => {
+  it('an answered call completes the call goal; a goal call asks its own question and completes that goal too', async () => {
+    const id = await scheduleGameCall(1, 'manual', { goalId: 'grateful' }); // no VAPI key in tests: row stays 'calling'
+    const call = getDb().prepare('SELECT * FROM game_calls WHERE id = ?').get(id) as { goal_id: string; question_text: string; briefing_id: number };
+    expect(call.goal_id).toBe('grateful'); expect(call.question_text).toMatch(/grateful/);
+    const transcript = 'AI: What are three things you are grateful for today?\nUser: My sister, good coffee, and the music I made last night with friends\nAI: Lovely.';
+    briefingQueries.update(call.briefing_id, { status: 'completed', transcript });
+    const r = await applyGameCallOutcome(call.briefing_id, transcript, true, musicModel);
+    expect(r.applied).toBe(true);
+    const t = todaysGoals(1);
+    expect(t.goals.find(g => g.id === 'call')?.done).toBe(true);
+    expect(t.energy).toBe(ENERGY_BY_KIND.call * (t.goals.some(g => g.id === 'grateful') ? 2 : 1));
+    expect(USER_SCOPED_DELETE_ORDER).toContain('game_goal_log');
+  });
+});

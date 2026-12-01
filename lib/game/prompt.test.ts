@@ -21,15 +21,15 @@ describe('game prompt', () => {
   it('closes mysteriously, naming the avatar and never the object', () => {
     const p = buildGameSystemPrompt(base);
     expect(p).toContain('I learned a bit more about you today.');
-    expect(p).toContain('Vinyl might be getting a few more keys');
+    expect(p).toContain('I might be getting a few more keys');
     expect(p).toMatch(/Never name an object/);
     expect(p).toMatch(/never say "I'll build\/add\/work on"/);
     expect(p).not.toMatch(/I'll go build that into your town/);
   });
   it('opener explains the game on the first call and references yesterday afterwards', () => {
-    expect(buildGameOpener({ ...base, isFirstGameCall: true, previousEcho: null })).toMatch(/getting Vinyl's town ready/);
+    expect(buildGameOpener({ ...base, isFirstGameCall: true, previousEcho: null })).toMatch(/it's Vinyl, from your town/);
     expect(buildGameOpener(base)).toContain("what you said about making music with your old band");
-    expect(buildGameOpener({ ...base, previousEcho: null })).toBe(`Hey Derrick, it's Edge. Here's today's question: ${base.question}`);
+    expect(buildGameOpener({ ...base, previousEcho: null })).toBe(`Hey Derrick, it's ${base.avatarName}. Here's today's question: ${base.question}`);
   });
   it('caps the call at three minutes plus margin', () => {
     expect(GAME_CALL_MAX_SECONDS).toBeGreaterThanOrEqual(180);
@@ -66,7 +66,7 @@ describe('same topic two calls running → offer a change, and "something else" 
     expect(p).toMatch(/Never go back to an earlier question/);
     // without a streak the opener is the normal one, but the switch rule still applies
     const p2 = buildGameSystemPrompt({ ...opts, offerNewTopic: false });
-    expect(buildGameOpener({ ...opts, offerNewTopic: false })).toBe(`Hey Derrick, it's Edge. Here's today's question: What song next?`);
+    expect(buildGameOpener({ ...opts, offerNewTopic: false })).toBe(`Hey Derrick, it's Vinyl. Here's today's question: What song next?`);
     expect(p2).toMatch(/CHANGING THE SUBJECT/);
   });
 });

@@ -57,7 +57,7 @@ describe('starter plan', () => {
   it('fills a sparse set of answers up to the minimum with gentle defaults', () => {
     const plan = buildStarterPlan(cleanAnswers({ used: 'first', age: '25', sleep: '7to9', active: 'high', bed: 'easy', routine: 'great', overwhelm: 'rarely', support: '3plus', areas: ['create'], stressors: ['money'] }));
     expect(plan.length).toBe(STARTER_PLAN_MIN);
-    expect(plan.map(g => g.id)).toEqual(['call', 'walk', 'create', 'photo', 'water']);
+    expect(plan.map(g => g.id)).toEqual(['call', 'walk', 'create', 'grateful', 'photo']);
   });
   it('limited movement gets gentle movement, never the stretch break', () => {
     const ids = buildStarterPlan(cleanAnswers({ ...full(), active: 'limited', areas: ['move'] })).map(g => g.id);

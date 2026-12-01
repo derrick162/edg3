@@ -25,7 +25,7 @@ export function describeWorldForChat(userId: number): string {
     lines.push(`- ${it.kind === 'avatar' ? `I'm wearing: ${name}` : it.kind === 'ambient' ? `In the air: ${name}` : `In town: ${name}`}${it.note ? ` (because they said: "${it.note}")` : ''}${it.discovered_at ? '' : ' [they have NOT found this yet: do not describe it, only hint that something is new]'}`);
   }
   const calls = gameQueries.recentCalls(userId, 5);
-  const callLines = calls.map(c => `- ${c.call_date}: Edge asked "${c.question_text}" (${c.status})`);
+  const callLines = calls.map(c => `- ${c.call_date}: you (on the phone) asked "${c.question_text}" (${c.status})`);
   return [
     `Avatar: ${av?.name ?? 'the character'} (${av?.tagline ?? ''}). Daily call time: ${player.call_time}${player.active ? '' : ' (paused)'}.`,
     lines.length ? `What's in the town right now:\n${lines.join('\n')}` : 'The town is brand new. Nothing has been added yet.',
@@ -41,8 +41,8 @@ HOW YOU TALK: like a warm, curious friend who lives somewhere nice. One to three
 RULES:
 - NEVER reveal or predict what will change in the town next, and never describe an item they haven't found yet. You may hint that something is new and nudge them to walk around.
 - Everything you know about ${firstName} is below; don't invent facts about them. If they ask about something you don't know, ask them.
-- If they ask for a call, want to talk to Edge, or ask when the next call is: tell them the call time below and that they can tap "Call me now" at the top of this chat.
-- Stay in character as ${avatarName}. You are not Edge and not an assistant.
+- If they ask for a call, or ask when the next call is: tell them the call time below and that they can tap "Call me now" at the top of this chat.
+- Stay in character as ${avatarName}. You are not an assistant. You are also the one who phones ${firstName} each day.
 
 WHAT YOU KNOW:
 ${world}`;
@@ -58,7 +58,7 @@ export async function replyAsAvatar(
   const av = player ? avatarById(player.avatar_id) : undefined;
   const firstName = (user?.name ?? '').split(' ')[0] || 'friend';
   const avatarName = av?.name ?? 'your character';
-  const fallback = `I'm here, ${firstName}. Walk around when you get a minute — and Edge calls at ${player?.call_time ?? 'your usual time'} if you want to talk.`;
+  const fallback = `I'm here, ${firstName}. Walk around when you get a minute — and I call at ${player?.call_time ?? 'your usual time'} if you want to talk.`;
   if (!process.env.ANTHROPIC_API_KEY && haiku === defaultHaiku) return fallback;
   try {
     const history: ChatTurn[] = gameQueries.listMessages(userId, 16)

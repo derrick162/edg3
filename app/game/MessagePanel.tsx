@@ -27,8 +27,8 @@ export interface MessagePanelProps {
 
 /** Non-private copy for the update: kinds and names only, never the echo of the call. */
 export function updateCopy(avatarName: string, pending: WorldStateItem[], callTime: string, inFlight: boolean): { title: string; body: string; action: { label: string; kind: 'town' | 'avatar' | 'ambient' | 'call' } | null; target: WorldStateItem | null } {
-  if (inFlight) return { title: 'Edge is calling', body: `Pick up: one question, up to three minutes. ${avatarName} will have something for you after.`, action: null, target: null };
-  if (!pending.length) return { title: 'All quiet', body: `Nothing new since the last call. Edge calls at ${callTime}, or call now and see what changes.`, action: { label: '📞 Call me now', kind: 'call' }, target: null };
+  if (inFlight) return { title: `${avatarName} is calling`, body: `Pick up: one question, up to three minutes. ${avatarName} will have something for you after.`, action: null, target: null };
+  if (!pending.length) return { title: 'All quiet', body: `Nothing new since the last call. ${avatarName} calls at ${callTime}, or call now and see what changes.`, action: { label: '📞 Call me now', kind: 'call' }, target: null };
   const town = pending.find(i => i.kind === 'town');
   const avatar = pending.find(i => i.kind === 'avatar');
   const ambient = pending.find(i => i.kind === 'ambient');
@@ -66,6 +66,8 @@ export interface RevealPanelProps {
   body: string;
   icon: React.ReactNode;
   onClose: () => void;
+  /** Rendered under the body (the avatar's voice controls). */
+  extra?: React.ReactNode;
 }
 
 /** The post-call reveal card as one translucent panel beside Vinyl (desktop) or a bottom sheet (phone). */
@@ -84,6 +86,7 @@ export function RevealPanel(p: RevealPanelProps) {
           <h2 style={{ margin: '2px 0 6px', fontSize: 18 }}>{p.title}</h2>
           {p.note && <p style={{ margin: '0 0 8px', color: '#ffd978', fontStyle: 'italic', fontSize: 13 }}>Because you said: “{p.note}”</p>}
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: '#e3e9ff' }}>{p.body}</p>
+          {p.extra}
         </div>
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
@@ -122,7 +125,7 @@ export default function MessagePanel(p: MessagePanelProps) {
           {c.action.label}
         </button>
       )}
-      {!docked && <div style={{ textAlign: 'center', fontSize: 11, color: 'rgba(227,233,255,0.6)', marginTop: 8 }}>Edge calls at {p.callTime}</div>}
+      {!docked && <div style={{ textAlign: 'center', fontSize: 11, color: 'rgba(227,233,255,0.6)', marginTop: 8 }}>{p.avatarName} calls at {p.callTime}</div>}
     </div>
   );
 }

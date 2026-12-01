@@ -123,25 +123,33 @@ export function missingAnswers(a: Answers): string[] {
   return ALL_QUESTIONS.filter(q => !q.skip && !(q.id in a)).map(q => q.id);
 }
 
-export interface Goal { id: string; emoji: string; text: string }
+/** How a goal gets done: a call from the avatar asking `question` (or today's question when none), a photo, or a tap. */
+export type GoalKind = 'call' | 'photo' | 'check';
+/** `text` may contain {avatar}, replaced with the avatar's name in the UI. */
+export interface Goal { id: string; emoji: string; text: string; kind: GoalKind; energy: number; question?: string }
 
 const G = {
-  call: { id: 'call', emoji: '📞', text: "Answer Edge's call" },
-  walk: { id: 'walk', emoji: '🏘️', text: 'Take a walk through your town' },
-  lightsOut: { id: 'lights_out', emoji: '🌙', text: 'Lights out 15 minutes earlier' },
-  getUp: { id: 'get_up', emoji: '🌅', text: 'Get out of bed and open a window' },
-  stretch: { id: 'stretch', emoji: '🦒', text: 'Take a stretch break' },
-  gentle: { id: 'gentle_move', emoji: '🌻', text: 'Two minutes of gentle movement' },
-  breaths: { id: 'breaths', emoji: '🍃', text: 'Take 3 deep breaths' },
-  happy: { id: 'happy', emoji: '😊', text: 'Do one small thing that makes me happy' },
-  message: { id: 'message', emoji: '💬', text: 'Message one person you like' },
-  focus: { id: 'focus', emoji: '🎯', text: 'One 25-minute focus block' },
-  grateful: { id: 'grateful', emoji: '🙏', text: "Name one thing you're grateful for" },
-  create: { id: 'create', emoji: '🎨', text: '10 minutes of making something' },
-  water: { id: 'water', emoji: '💧', text: 'Drink a glass of water' },
-  photo: { id: 'photo', emoji: '📷', text: 'Take one photo of your day' },
-  outside: { id: 'outside', emoji: '🌤️', text: 'Step outside for five minutes' },
+  call: { id: 'call', emoji: '📞', text: "Take {avatar}'s call", kind: 'call', energy: 3 },
+  grateful: { id: 'grateful', emoji: '🙏', text: "Name three things you're grateful for", kind: 'call', energy: 3, question: 'What are three things you are grateful for today, big or small?' },
+  upbringing: { id: 'upbringing', emoji: '🌱', text: 'Share one thing about how you grew up', kind: 'call', energy: 3, question: 'Tell me one thing about how you grew up that still shapes you today.' },
+  walk: { id: 'walk', emoji: '🚶', text: 'Take a walk (snap something you see)', kind: 'photo', energy: 2 },
+  meal: { id: 'meal', emoji: '🥗', text: 'Eat a healthy meal (photo it)', kind: 'photo', energy: 2 },
+  happy: { id: 'happy', emoji: '😊', text: 'Do one thing that makes me happy (photo it)', kind: 'photo', energy: 2 },
+  create: { id: 'create', emoji: '🎨', text: '10 minutes of making something (photo it)', kind: 'photo', energy: 2 },
+  outside: { id: 'outside', emoji: '🌤️', text: 'Step outside for five minutes (photo the sky)', kind: 'photo', energy: 2 },
+  photo: { id: 'photo', emoji: '📷', text: 'Take one photo of your day', kind: 'photo', energy: 2 },
+  lightsOut: { id: 'lights_out', emoji: '🌙', text: 'Lights out 15 minutes earlier', kind: 'check', energy: 1 },
+  getUp: { id: 'get_up', emoji: '🌅', text: 'Get out of bed and open a window', kind: 'check', energy: 1 },
+  stretch: { id: 'stretch', emoji: '🦒', text: 'Take a stretch break', kind: 'check', energy: 1 },
+  gentle: { id: 'gentle_move', emoji: '🌻', text: 'Two minutes of gentle movement', kind: 'check', energy: 1 },
+  breaths: { id: 'breaths', emoji: '🍃', text: 'Take 3 deep breaths', kind: 'check', energy: 1 },
+  message: { id: 'message', emoji: '💬', text: 'Message one person you like', kind: 'check', energy: 1 },
+  focus: { id: 'focus', emoji: '🎯', text: 'One 25-minute focus block', kind: 'check', energy: 1 },
+  water: { id: 'water', emoji: '💧', text: 'Drink a glass of water', kind: 'check', energy: 1 },
 } as const satisfies Record<string, Goal>;
+
+export const GOAL_CATALOG: Goal[] = Object.values(G);
+export const goalById = (id: string): Goal | undefined => GOAL_CATALOG.find(g => g.id === id);
 
 export const STARTER_PLAN_MIN = 5;
 export const STARTER_PLAN_MAX = 7;
@@ -159,10 +167,10 @@ export function buildStarterPlan(a: Answers): Goal[] {
   if (has('areas', 'gratitude')) add(G.grateful);
   if (has('support', 'me') || has('support', '1') || has('areas', 'connect')) add(G.message);
   if (has('areas', 'create')) add(G.create);
-  if (has('areas', 'nourish')) add(G.water);
+  if (has('areas', 'nourish')) add(G.meal);
   if (has('routine', 'bad') || has('challenges', 'depression')) add(G.happy);
   if (has('stressors', 'screens')) add(G.outside);
-  for (const g of [G.photo, G.water, G.breaths, G.happy, G.outside]) { if (picks.length >= STARTER_PLAN_MIN) break; add(g); }
+  for (const g of [G.grateful, G.photo, G.water, G.breaths, G.happy, G.outside]) { if (picks.length >= STARTER_PLAN_MIN) break; add(g); }
   return picks.slice(0, STARTER_PLAN_MAX);
 }
 

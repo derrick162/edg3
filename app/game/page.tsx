@@ -19,6 +19,7 @@ const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
 import MessagePanel, { RevealPanel } from './MessagePanel';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
 import Onboarding from './Onboarding';
+import HomePanel from './HomePanel';
 import { photoItemId } from './three/objects';
 
 /** 3D unless the URL asks for 2D or the device has no WebGL. */
@@ -46,7 +47,13 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home'>('none');
+  const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
+  const [homeKey, setHomeKey] = useState(0);
+  // the avatar's spoken reflection for the open card
+  const [reflection, setReflection] = useState<{ id: number; text: string; voiceUrl: string | null } | null>(null);
+  const [reflectionLoading, setReflectionLoading] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [renderer, setRenderer] = useState<'3d' | '2d' | null>(null);
@@ -114,7 +121,7 @@ export default function GamePage() {
   useEffect(() => {
     if (!state) return; // first real state sets the baseline; only a later increase is news
     const prev = storedCountRef.current; storedCountRef.current = stored.length;
-    if (prev !== null && stored.length > prev) showToast(`Edge tidied ${stored.length - prev} things into storage. Tap 🗃️ to revisit them.`);
+    if (prev !== null && stored.length > prev) showToast(`${stored.length - prev} things were tidied into storage. Tap 🗃️ to revisit them.`);
   }, [state, stored.length, showToast]);
   // Earned accessories. The in-world sprite only changes when a fitted variant exists for the
   // avatar + item; otherwise the item lives in the inventory (top bar) and the reveal card.
@@ -166,27 +173,40 @@ export default function GamePage() {
     if (item.kind === 'town') void load(false); // the server decides when a found batch moves into storage
   }, [soundOn, load]);
 
+  const stopVoice = useCallback(() => { audioRef.current?.pause(); audioRef.current = null; try { window.speechSynthesis?.cancel(); } catch { /* no speech */ } }, []);
+  const speak = useCallback((text: string, voiceUrl: string | null) => {
+    stopVoice();
+    if (voiceUrl) { const a = new Audio(voiceUrl); audioRef.current = a; a.play().catch(() => { /* blocked: the replay button works after a tap */ }); return; }
+    try { const u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.pitch = 0.95; window.speechSynthesis?.speak(u); } catch { /* unsupported */ }
+  }, [stopVoice]);
   const openCard = useCallback((item: WorldStateItem) => {
     setCard(item); setPanel('none');
+    setReflection(null);
+    if (item.kind !== 'avatar' && item.id < 1_000_000) {
+      setReflectionLoading(true);
+      fetch(`/api/game/items/${item.id}/reflection`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((j: { text: string; voiceUrl: string | null } | null) => {
+        if (!j) return; setReflection({ id: item.id, text: j.text, voiceUrl: j.voiceUrl }); speak(j.text, j.voiceUrl);
+      }).catch(() => null).finally(() => setReflectionLoading(false));
+    }
     if (soundOn) { playUi('open'); loopStopRef.current?.(); if (item.loop) loopStopRef.current = playLoop(item.loop as Parameters<typeof playLoop>[0]); }
     void discover(item);
   }, [soundOn, discover]);
 
-  const closeCard = () => { setCard(null); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
+  const closeCard = () => { setCard(null); stopVoice(); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
 
   const onInteract = useCallback((it: CanvasTownItem) => {
     const item = state?.items.find(i => i.id === it.id);
     if (item) openCard(item);
   }, [state, openCard]);
 
-  const callNow = async () => {
+  const callNow = async (goalId?: string) => {
     setBusy(true);
     try {
-      const res = await fetch('/api/game/call', { method: 'POST' });
+      const res = await fetch('/api/game/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goalId ? { goalId } : {}) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { showToast(data.error || 'Could not start the call.'); return; }
       if (soundOn) playUi('ring');
-      showToast('Edge is calling you now. You can close this page.');
+      showToast(`${state?.player?.avatarName ?? 'Your avatar'} is calling you now. You can close this page.`);
       void load(false);
     } finally { setBusy(false); }
   };
@@ -238,7 +258,7 @@ export default function GamePage() {
           navTarget={navTarget} onNavDone={() => setNavTarget(null)}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
-          onLandmark={() => showToast('The gratitude tree. Tell Edge on a call about something you are thankful for, and a leaf will light up here.', 6000)}
+          onLandmark={() => showToast(`The gratitude tree. Tell ${avatarName} on a call about something you are thankful for, and a leaf will light up here.`, 6000)}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
 
@@ -258,35 +278,26 @@ export default function GamePage() {
           <img src={`/game/avatars/h${state.player.avatarId.slice(1)}.webp`} alt="" width={26} height={26} style={{ borderRadius: 13, objectFit: 'cover' }} />
           <span style={{ fontWeight: 600 }}>{avatarName}</span>
           <span style={{ color: 'var(--muted)' }}>· {state.firstName}&apos;s town</span>
-          {carried.filter(i => i.discovered).length > 0 && (
-            <span style={{ display: 'inline-flex', gap: 4, marginLeft: 2 }} aria-label={`${avatarName}'s things`}>
-              {carried.filter(i => i.discovered).map(i => (
-                <button key={i.id} type="button" title={i.name} aria-label={i.name} onClick={() => openCard(i)}
-                  style={{ width: 24, height: 24, padding: 0, border: '1px solid rgba(255,255,255,0.14)', borderRadius: 7, background: 'rgba(255,255,255,0.06)', cursor: 'pointer', display: 'grid', placeItems: 'center', fontSize: 13, color: 'var(--foreground)' }}>
-                  <ItemIcon item={i} size={18} />
-                </button>
-              ))}
-            </span>
-          )}
         </Chip>
+        <Chip><span title="Energy">⚡ <b>{state.player.energy}</b></span></Chip>
         <Chip>
-          {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● Edge is calling you now…</span>
-            : state.player.active ? <span>📞 Edge calls at <b>{fmtTime(state.player.callTime)}</b></span>
+          {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● {avatarName} is calling you now…</span>
+            : state.player.active ? <span>📞 {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b></span>
             : <span style={{ color: 'var(--warning)' }}>⏸ Daily calls paused</span>}
         </Chip>
         <div style={{ flex: 1 }} />
         <div style={{ display: 'flex', gap: 6, pointerEvents: 'auto' }}>
+          <IconBtn label="Home" onClick={() => { setPanel(p => p === 'home' ? 'none' : 'home'); if (soundOn) playUi('blip'); }}>🏠</IconBtn>
           {pending.length > 0 && (
             <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13 }} onClick={() => { setPanel(p => p === 'new' ? 'none' : 'new'); if (soundOn) playUi('blip'); }}>
               ✨ {pending.length} new
             </button>
           )}
-          <IconBtn label="Camera" onClick={() => { setPanel(p => p === 'capture' ? 'none' : 'capture'); if (soundOn) playUi('blip'); }}>📷</IconBtn>
           {stored.length > 0 && <IconBtn label="Storage" onClick={() => { setPanel(p => p === 'storage' ? 'none' : 'storage'); if (soundOn) playUi('blip'); }}>🗃️</IconBtn>}
-          {renderer === '3d' && <IconBtn label="Message" onClick={() => { setMsgOpen(o => !o); if (soundOn) playUi('blip'); }}>✉️</IconBtn>}
+          <IconBtn label={state.inFlight ? 'Calling…' : `Call me now (${avatarName})`} onClick={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }}>📞</IconBtn>
+          <span className="game-desktop-only"><IconBtn label={chatHidden ? 'Show chat' : 'Hide chat'} onClick={toggleChat}>{chatHidden ? '💬' : '◨'}</IconBtn></span>
           <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
           <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
-          <span className="game-desktop-only"><IconBtn label={chatHidden ? 'Show chat' : 'Hide chat'} onClick={toggleChat}>{chatHidden ? '💬' : '◨'}</IconBtn></span>
           <IconBtn label="Settings" onClick={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}>⚙️</IconBtn>
         </div>
       </div>
@@ -319,8 +330,9 @@ export default function GamePage() {
         <RevealPanel open docked={wide} anchor={anchor} onClose={closeCard}
           kicker={card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : 'New in town'}
           title={card.name} note={card.note}
-          body={(card.interact ?? card.desc) + (card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) ? ` ${avatarName} keeps it close.` : '')}
-          icon={<ItemIcon item={card} size={44} />} />
+          body={reflection?.id === card.id ? reflection.text : reflectionLoading ? `${avatarName} is thinking about this…` : (card.interact ?? card.desc) + (card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) ? ` ${avatarName} keeps it close.` : '')}
+          icon={<ItemIcon item={card} size={44} />}
+          extra={reflection?.id === card.id ? <button type="button" onClick={() => speak(reflection.text, reflection.voiceUrl)} style={{ marginTop: 8, background: 'none', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, color: '#e3e9ff', padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>🔊 Hear {avatarName} again</button> : null} />
       )}
       {card && renderer !== '3d' && (
         <Modal onClose={closeCard} align="center">
@@ -330,7 +342,8 @@ export default function GamePage() {
               <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : 'New in town'}</div>
               <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
               {card.note && <p style={{ margin: '0 0 8px', color: '#fbbf24', fontStyle: 'italic' }}>Because you said: “{card.note}”</p>}
-              <p style={{ margin: 0, color: 'var(--edg-fg-soft)' }}>{card.interact ?? card.desc}</p>
+              <p style={{ margin: 0, color: 'var(--edg-fg-soft)' }}>{reflection?.id === card.id ? reflection.text : reflectionLoading ? `${avatarName} is thinking about this…` : (card.interact ?? card.desc)}</p>
+              {reflection?.id === card.id && <button type="button" className="btn-secondary" style={{ marginTop: 8, padding: '4px 10px', fontSize: 12 }} onClick={() => speak(reflection.text, reflection.voiceUrl)}>🔊 Hear {avatarName} again</button>}
               {card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) && (
                 <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--muted)' }}>{avatarName} keeps it close. Tap it next to {avatarName}&apos;s name any time.</p>
               )}
@@ -345,7 +358,7 @@ export default function GamePage() {
       {/* what's new panel */}
       {panel === 'new' && (
         <Modal onClose={() => setPanel('none')} title="What changed">
-          <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Edge built these from your last call. Tap an item on you or in the air to see it; walk to anything in town.</p>
+          <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>{avatarName} built these from your last call. Tap an item in the air to see it; walk to anything in town.</p>
           {pending.map(i => (
             <div key={i.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{ fontSize: 20, display: 'inline-flex' }}><ItemIcon item={i} size={32} /></span>
@@ -361,17 +374,31 @@ export default function GamePage() {
 
       {/* camera: take a photo or a short video (quest proof later) */}
       {panel === 'capture' && (
-        <CaptureModal onClose={() => setPanel('none')} onShowList={() => setPanel('captures')}
-          onSaved={(kind, questStarted) => { showToast(questStarted ? 'Creating your town item… you can keep playing.' : kind === 'photo' ? 'Photo saved to your captures.' : 'Video saved to your captures.', 6000); if (soundOn) playUi('discover'); setPanel('captures'); }} />
+        <CaptureModal onClose={() => { setPanel(captureGoal ? 'home' : 'none'); setCaptureGoal(null); }} onShowList={() => setPanel('captures')} goal={captureGoal}
+          onSaved={(kind, questStarted, goalDone) => {
+            if (goalDone) { showToast(`Goal done: +${goalDone.gained} ⚡ (${goalDone.energy} total)${questStarted ? '. Creating your town item…' : ''}`, 6000); setHomeKey(k => k + 1); void load(false); setCaptureGoal(null); setPanel('home'); }
+            else { showToast(questStarted ? 'Creating your town item… you can keep playing.' : kind === 'photo' ? 'Photo saved to your captures.' : 'Video saved to your captures.', 6000); setPanel('captures'); }
+            if (soundOn) playUi('discover');
+          }} />
       )}
       {panel === 'captures' && <CapturesPanel onClose={() => setPanel('none')} onCapture={() => setPanel('capture')}
         onVisit={(townId) => { setPanel('none'); setNavTarget({ id: townId }); if (soundOn) playUi('blip'); }}
         onChanged={() => { void load(false); }} />}
 
+      {/* home: today's goals + energy (the camera lives here) */}
+      {panel === 'home' && (
+        <HomePanel key={homeKey} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
+          onClose={() => setPanel('none')}
+          onCall={(goalId) => { void callNow(goalId); }}
+          onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}
+          onCaptures={() => setPanel('captures')}
+          onEnergy={() => { void load(false); }} />
+      )}
+
       {/* storage: found town items, tidied off the lawn three at a time */}
       {panel === 'storage' && (
         <Modal onClose={() => setPanel('none')} title="Storage">
-          <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Things Edge built that you have already found. Every three you find, they move in here so the lawn stays clear for what comes next.</p>
+          <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Things {avatarName} built that you have already found. Every three you find, they move in here so the lawn stays clear for what comes next.</p>
           {stored.map(i => (
             <div key={i.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{ fontSize: 20, display: 'inline-flex' }}><ItemIcon item={i} size={32} /></span>
@@ -395,7 +422,7 @@ export default function GamePage() {
       {/* settings */}
       {panel === 'settings' && (
         <Modal onClose={() => setPanel('none')} title="Settings">
-          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>Edge calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, up to three minutes. Your town changes after each answer. Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
+          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, up to three minutes. Your town changes after each answer. Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             {state.player.active
               ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}>⏸ Pause daily calls</button>
@@ -478,7 +505,7 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--accent)' }}>Edg3 Game</div>
         <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>Pick who you are in town, {firstName}.</h1>
-        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>Edge will call you once a day with one question. Answer for up to three minutes. The next time you open this page, something will have changed.</p>
+        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>Your avatar will call you once a day with one question. Answer for up to three minutes. The next time you open this page, something will have changed.</p>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
           {AVATARS.map(a => (
@@ -496,7 +523,7 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
             <div><div style={{ fontWeight: 600 }}>{chosen.name}</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{chosen.tagline}</div></div>
           </div>
           <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>
-            <span>When should Edge call you each day?</span>
+            <span>When should your avatar call you each day?</span>
             <input type="time" value={callTime} onChange={e => setCallTime(e.target.value)} className="input" style={{ maxWidth: 200 }} />
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>Not before 7 AM. Your time zone is whatever Edg3 already has for you.</span>
           </label>

@@ -16,6 +16,7 @@ import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User
 import { initiateCall, VOICES_11LABS } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
 import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, themeById } from './catalog';
+import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
 
@@ -95,19 +96,23 @@ function previousEchoFor(userId: number): string | null {
  * Place a game call for a player right now. `trigger` is 'scheduled' (daily sweep) or 'manual'
  * (the "call me now" button used for testing / the demo). Returns the game_calls row id.
  */
-export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'manual'): Promise<number> {
+export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'manual', opts: { goalId?: string | null } = {}): Promise<number> {
   const user = userQueries.findById(userId) as User | undefined;
   if (!user) throw new GameCallError('User not found', 'no_user');
   const player = gameQueries.getPlayer(userId);
   if (!player) throw new GameCallError('Set up your avatar and call time first.', 'no_player');
   if (!player.active) throw new GameCallError('Game calls are paused — turn them back on in the game.', 'paused');
-  if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so Edge can call you.', 'no_phone');
+  if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so your avatar can call you.', 'no_phone');
   if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already in progress — give it a moment.', 'already_calling');
 
   const timezone = effectiveTimezone(user);
   const callDate = todayInTz(timezone);
   const history = gameQueries.recentCalls(userId, 60);
-  const q = nextQuestionFor(history);
+  const goal = opts.goalId ? goalById(opts.goalId) : undefined;
+  const goalId = goal?.kind === 'call' ? goal.id : null;
+  const daily = nextQuestionFor(history);
+  // a Home goal call asks that goal's own question; the plain "take the call" goal is today's question
+  const q = goal?.question ? { ...daily, id: `goal:${goal.id}`, text: goal.question, sameTopicStreak: 0 } : daily;
   const firstName = user.name.split(' ')[0] || user.name;
   const dateStr = ttsSafeDate(new Date(new Date().toLocaleString('en-US', { timeZone: timezone })));
   const isFirstGameCall = !history.some(c => c.status === 'answered');
@@ -119,14 +124,14 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 
-  const gameCallId = gameQueries.createCall(userId, callDate, q.id, q.text, trigger);
+  const gameCallId = gameQueries.createCall(userId, callDate, q.id, q.text, trigger, goalId);
   const scheduledFor = new Date().toISOString();
   const b = briefingQueries.create(userId, `[Game] ${q.text}`, scheduledFor) as { lastInsertRowid: number | bigint };
   const briefingId = Number(b.lastInsertRowid);
   briefingQueries.markGame(briefingId);
   gameQueries.linkCallBriefing(gameCallId, briefingId);
   gameQueries.recordEvent(userId, 'call_placed', { trigger });
-  gameQueries.addMessage(userId, 'system', 'call_event', `📞 Edge is calling with today's question: “${q.text}”`, gameCallId);
+  gameQueries.addMessage(userId, 'system', 'call_event', `📞 ${avatarName} is calling with today's question: “${q.text}”`, gameCallId);
 
   if (!process.env.VAPI_API_KEY) {
     // Local/dev without Vapi: leave the row 'calling'; a test or the dev simulator completes it.
@@ -156,7 +161,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
     gameQueries.setCallStatus(gameCallId, 'failed');
     gameQueries.recordEvent(userId, 'call_failed', { trigger });
     const msg = String(err instanceof Error ? err.message : err);
-    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are — Edge doesn't call that early.", 'quiet_hours');
+    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are — your avatar doesn't call that early.", 'quiet_hours');
     throw new GameCallError('Could not reach the calling service. Please try again in a moment.', 'vapi_error');
   }
 }

@@ -744,6 +744,17 @@ export function initSchema(db: Database.Database) {
       created_at  TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_game_captures_user ON game_captures(user_id, id);
+    -- Zone3 Home: one row per goal completed per day (idempotent; energy is awarded on insert)
+    CREATE TABLE IF NOT EXISTS game_goal_log (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      date       TEXT NOT NULL,
+      goal_id    TEXT NOT NULL,
+      source     TEXT NOT NULL CHECK(source IN ('call','photo','check')),
+      ref_id     INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, date, goal_id)
+    );
     -- Edg3 Game photo → town item: one row per (player, capture); the generated cutout lives here
     -- encrypted; tile_x/tile_y is where the quest's stand shows it. status: pending → ready | failed.
     CREATE TABLE IF NOT EXISTS game_photo_items (
@@ -868,6 +879,12 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   // Zone3 onboarding: the questionnaire answers + starter plan (encrypted JSON) and when it was completed
   "ALTER TABLE game_players ADD COLUMN onboarding TEXT",
   "ALTER TABLE game_players ADD COLUMN onboarded_at TEXT",
+  // Zone3 Home: energy earned from daily goals; a call can be placed for one specific goal
+  "ALTER TABLE game_players ADD COLUMN energy INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE game_calls ADD COLUMN goal_id TEXT",
+  // the avatar's spoken reflection on an item (encrypted text) and its cached mp3
+  "ALTER TABLE game_world_items ADD COLUMN reflection TEXT",
+  "ALTER TABLE game_world_items ADD COLUMN voice BLOB",
   // Learning pipeline reliability: per-call extraction status (success/partial/failed)
   "ALTER TABLE briefings ADD COLUMN learning_status TEXT",
   // T4-1 — track consecutive Google auth failures; flag when refresh fails 3+ times
@@ -1884,6 +1901,7 @@ export const schedulerLockQueries = {
 // both read this, so adding a user-scoped table without adding it here fails the test.
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
+  'game_goal_log',
   'game_photo_items',  // FK capture_id → game_captures; delete first
   'game_captures',
   'game_events',
@@ -3725,6 +3743,7 @@ export interface GamePlayer {
   created_at: string;
   onboarding: string | null;    // encrypted JSON { answers, plan } (see lib/game/onboarding.ts)
   onboarded_at: string | null;
+  energy: number;               // ⚡ earned from daily goals (Zone3 Home)
 }
 
 export interface GameCall {
@@ -3740,6 +3759,7 @@ export interface GameCall {
   next_question: string | null;   // decrypted on read — tomorrow's question, built from this answer
   processed_at: string | null;
   created_at: string;
+  goal_id: string | null;         // set when the call was placed for one Home goal
 }
 
 export interface GameWorldItem {
@@ -3752,6 +3772,7 @@ export interface GameWorldItem {
   note: string | null;    // decrypted on read — the player-facing "because you said…" caption
   applied_at: string;
   discovered_at: string | null;
+  reflection: string | null;   // decrypted on read — what the avatar says about it (lib/game/reflection.ts)
 }
 
 function decryptGameCall(row: GameCall): GameCall {
@@ -3796,12 +3817,20 @@ export const gameQueries = {
   },
 
   // ── calls ──
-  createCall: (userId: number, callDate: string, questionId: string, questionText: string, trigger: 'scheduled' | 'manual'): number => {
+  createCall: (userId: number, callDate: string, questionId: string, questionText: string, trigger: 'scheduled' | 'manual', goalId: string | null = null): number => {
     const r = getDb().prepare(
-      'INSERT INTO game_calls (user_id, call_date, question_id, question_text, trigger) VALUES (?, ?, ?, ?, ?)',
-    ).run(userId, callDate, questionId, questionText, trigger);
+      'INSERT INTO game_calls (user_id, call_date, question_id, question_text, trigger, goal_id) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(userId, callDate, questionId, questionText, trigger, goalId);
     return Number(r.lastInsertRowid);
   },
+  // ── Home goals + energy ──
+  goalLogFor: (userId: number, date: string): Array<{ goal_id: string; source: string; ref_id: number | null; created_at: string }> =>
+    getDb().prepare('SELECT goal_id, source, ref_id, created_at FROM game_goal_log WHERE user_id = ? AND date = ?').all(userId, date) as Array<{ goal_id: string; source: string; ref_id: number | null; created_at: string }>,
+  /** True when this is the first completion of the goal today. */
+  logGoal: (userId: number, date: string, goalId: string, source: string, refId: number | null): boolean =>
+    getDb().prepare('INSERT OR IGNORE INTO game_goal_log (user_id, date, goal_id, source, ref_id) VALUES (?, ?, ?, ?, ?)').run(userId, date, goalId, source, refId).changes > 0,
+  getEnergy: (userId: number): number => ((getDb().prepare('SELECT energy FROM game_players WHERE user_id = ?').get(userId) as { energy: number } | undefined)?.energy ?? 0),
+  addEnergy: (userId: number, n: number): number => { getDb().prepare('UPDATE game_players SET energy = energy + ? WHERE user_id = ?').run(n, userId); return gameQueries.getEnergy(userId); },
   linkCallBriefing: (id: number, briefingId: number): void => {
     getDb().prepare('UPDATE game_calls SET briefing_id = ? WHERE id = ?').run(briefingId, id);
   },
@@ -3835,6 +3864,20 @@ export const gameQueries = {
       `INSERT OR IGNORE INTO game_world_items (user_id, game_call_id, kind, item_id, theme_id, note) VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(userId, gameCallId, kind, itemId, themeId, encryptNullable(note));
     return r.changes ? Number(r.lastInsertRowid) : null;
+  },
+  getItemRow: (userId: number, id: number): GameWorldItem | undefined => {
+    const r = getDb().prepare('SELECT id, user_id, game_call_id, kind, item_id, theme_id, note, applied_at, discovered_at, reflection FROM game_world_items WHERE id = ? AND user_id = ?').get(id, userId) as GameWorldItem | undefined;
+    return r ? { ...r, note: safeDecryptNullable(r.note, 'game_world_items.note'), reflection: safeDecryptNullable(r.reflection, 'game_world_items.reflection') } : undefined;
+  },
+  setItemReflection: (userId: number, id: number, text: string): void => {
+    getDb().prepare('UPDATE game_world_items SET reflection = ? WHERE id = ? AND user_id = ?').run(encryptField(text), id, userId);
+  },
+  getItemVoice: (userId: number, id: number): Buffer | undefined => {
+    const r = getDb().prepare('SELECT voice FROM game_world_items WHERE id = ? AND user_id = ?').get(id, userId) as { voice: Buffer | null } | undefined;
+    return r?.voice ? Buffer.from(r.voice) : undefined;
+  },
+  setItemVoice: (userId: number, id: number, bytes: Buffer): void => {
+    getDb().prepare('UPDATE game_world_items SET voice = ? WHERE id = ? AND user_id = ?').run(bytes, id, userId);
   },
   listItems: (userId: number): GameWorldItem[] =>
     (getDb().prepare('SELECT * FROM game_world_items WHERE user_id = ? ORDER BY applied_at ASC, id ASC').all(userId) as GameWorldItem[])

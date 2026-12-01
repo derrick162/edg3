@@ -2,7 +2,7 @@
 
 /**
  * Edg3 Game — the chat with your avatar. Desktop: a right-hand panel beside the town. Phone: a
- * full-screen view opened from the 💬 button. Edge's call events and the avatar's after-call notes
+ * full-screen view opened from the 💬 button. the call events and the avatar's after-call notes
  * land in the same thread, and "Call me now" lives in the header, so the whole daily loop is
  * readable in one place.
  */
@@ -87,7 +87,7 @@ export default function ChatPanel(props: ChatPanelProps) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>{avatarName} <span style={{ width: 7, height: 7, borderRadius: 4, background: 'var(--edg-green)', display: 'inline-block' }} /></div>
           <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {inFlight ? 'Edge is calling you now…' : active ? `Edge calls at ${callTime}` : 'Daily calls paused'}
+            {inFlight ? `${avatarName} is calling you now…` : active ? `${avatarName} calls at ${callTime}` : 'Daily calls paused'}
           </div>
         </div>
         <button type="button" className="btn-primary" style={{ padding: '7px 10px', fontSize: 12, whiteSpace: 'nowrap' }} disabled={busy || inFlight} onClick={onCallNow}>{inFlight ? 'Calling…' : '📞 Call me now'}</button>
@@ -97,7 +97,7 @@ export default function ChatPanel(props: ChatPanelProps) {
       <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '12px 12px 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {messages.length === 0 && (
           <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', margin: 'auto 0', padding: 16 }}>
-            This is where you and {avatarName} talk. Say hi, or ask what&apos;s new in town. Edge&apos;s calls show up here too.
+            This is where you and {avatarName} talk. Say hi, or ask what&apos;s new in town. The calls show up here too.
           </div>
         )}
         {messages.map(m => {

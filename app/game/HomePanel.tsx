@@ -1,0 +1,94 @@
+'use client';
+
+/**
+ * Zone3 Home: the avatar's energy (⚡) and today's goals from the starter plan (up to 7). Each goal has
+ * one action: 📞 a call from the avatar that asks that goal's question, 📷 a photo, or a simple Done.
+ * Completing a goal earns energy once per day; the list resets at midnight in the player's timezone.
+ */
+import { useCallback, useEffect, useState } from 'react';
+
+interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null }
+
+function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode }) {
+  return (
+    <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', padding: 12, zIndex: 12 }}>
+      <div onClick={e => e.stopPropagation()} className="glass-card" style={{ width: 'min(560px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
+          <button type="button" aria-label="Close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer' }}>×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onEnergy }: {
+  avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
+  onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onEnergy: () => void;
+}) {
+  const [goals, setGoals] = useState<TodayGoal[] | null>(null);
+  const [energy, setEnergy] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const withAvatar = (t: string) => t.replace(/\{avatar\}/g, avatarName);
+
+  const load = useCallback(async () => {
+    try { const res = await fetch('/api/game/goals', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); const j = (await res.json()) as { energy: number; goals: TodayGoal[] }; setGoals(j.goals); setEnergy(j.energy); }
+    catch { setError('Could not load your goals.'); }
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void load(); }, [load]);
+  // a call in flight may complete a goal: refresh while it is
+  useEffect(() => { if (!inFlight) return; const id = window.setInterval(() => { void load(); }, 5000); return () => window.clearInterval(id); }, [inFlight, load]);
+
+  const check = async (g: TodayGoal) => {
+    setChecking(g.id);
+    try {
+      const res = await fetch('/api/game/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goalId: g.id, source: 'check' }) });
+      const j = (await res.json().catch(() => ({}))) as { error?: string; gained?: number; energy?: number };
+      if (!res.ok) { setError(j.error ?? 'Could not complete that.'); return; }
+      setFlash(`+${j.gained ?? 0} ⚡`); window.setTimeout(() => setFlash(null), 1800);
+      await load(); onEnergy();
+    } finally { setChecking(null); }
+  };
+
+  const doneCount = goals?.filter(g => g.done).length ?? 0;
+  return (
+    <Sheet onClose={onClose} title={<span>🏠 Home</span>}>
+      <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12 }}>
+        <img src={`/game/avatars/h${avatarId.slice(1)}.webp`} alt="" width={56} height={56} style={{ width: 56, height: 56, borderRadius: 28, objectFit: 'cover' }} />
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>{avatarName}</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{firstName}&apos;s avatar · {doneCount}/{goals?.length ?? 0} goals today</div>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>⚡ {energy ?? '…'}</div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>energy{flash ? ` · ${flash}` : ''}</div>
+        </div>
+      </div>
+
+      <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Today&apos;s goals</div>
+      {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
+      {goals?.map(g => (
+        <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8, opacity: g.done ? 0.6 : 1 }}>
+          <span style={{ fontSize: 24, width: 32, textAlign: 'center' }}>{g.emoji}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 15, textDecoration: g.done ? 'line-through' : 'none' }}>{withAvatar(g.text)}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.done ? `Done · +${g.energy} ⚡` : `+${g.energy} ⚡ · ${g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}`}</div>
+          </div>
+          {g.done ? <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>
+            : g.kind === 'call' ? <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} onClick={() => onCall(g.id)}>{inFlight ? 'Calling…' : '📞 Call me'}</button>
+            : g.kind === 'photo' ? <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => onPhoto({ id: g.id, text: withAvatar(g.text) })}>📷 Photo</button>
+            : <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={checking === g.id} onClick={() => void check(g)}>{checking === g.id ? '…' : 'Done'}</button>}
+        </div>
+      ))}
+      {goals && goals.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>No goals yet.</p>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+        <p style={{ color: 'var(--muted)', fontSize: 12, margin: 0 }}>Goals reset every day. Energy stays with {avatarName}.</p>
+        <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={onCaptures}>📷 My captures</button>
+      </div>
+    </Sheet>
+  );
+}

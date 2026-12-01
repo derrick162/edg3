@@ -20,7 +20,7 @@ const { isEncryptedBytes } = await import('../crypto');
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; if (ORIGINAL_KEY) process.env.DATA_ENCRYPTION_KEY = ORIGINAL_KEY; else delete process.env.DATA_ENCRYPTION_KEY; });
 
 const makeUser = (id: number) => getDb().prepare("INSERT OR IGNORE INTO users (id, email, password_hash, name) VALUES (?, ?, 'x', 'T')").run(id, `p${id}@example.com`);
-beforeEach(() => { for (const t of ['game_photo_items', 'game_captures', 'game_players']) getDb().prepare(`DELETE FROM ${t}`).run(); makeUser(1); makeUser(2); gameQueries.upsertPlayer(1, 'a01', '09:00'); });
+beforeEach(() => { for (const t of ['game_goal_log', 'game_photo_items', 'game_captures', 'game_players']) getDb().prepare(`DELETE FROM ${t}`).run(); makeUser(1); makeUser(2); gameQueries.upsertPlayer(1, 'a01', '09:00'); });
 
 /** A fake JPEG: SOI, APP0, APP1 (EXIF), COM, DQT, SOS + data. */
 function fakeJpeg(): Buffer {

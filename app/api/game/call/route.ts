@@ -1,11 +1,11 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { scheduleGameCall, GameCallError } from '@/lib/game/calls';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
-// POST /api/game/call — "Call me now": Edge phones the player with today's game question.
+// POST /api/game/call { goalId? } — "Call me now": the avatar phones the player with today's question, or with one Home goal's question.
 // Used for the demo + testing; the daily call is placed by the scheduler at the chosen time.
-export async function POST() {
+export async function POST(req: NextRequest) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -14,7 +14,9 @@ export async function POST() {
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
 
   try {
-    const gameCallId = await scheduleGameCall(user.id, 'manual');
+    let goalId: string | null = null;
+    try { const body = (await req.json()) as { goalId?: unknown }; if (typeof body.goalId === 'string') goalId = body.goalId; } catch { /* no body */ }
+    const gameCallId = await scheduleGameCall(user.id, 'manual', { goalId });
     return NextResponse.json({ success: true, gameCallId });
   } catch (err) {
     if (err instanceof GameCallError) {

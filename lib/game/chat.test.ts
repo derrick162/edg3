@@ -18,7 +18,7 @@ afterAll(() => {
 
 beforeEach(() => {
   const db = getDb();
-  for (const t of ['game_messages', 'game_events', 'game_world_items', 'game_calls', 'game_players', 'briefings', 'users']) db.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ['game_goal_log', 'game_messages', 'game_events', 'game_world_items', 'game_calls', 'game_players', 'briefings', 'users']) db.prepare(`DELETE FROM ${t}`).run();
   db.prepare("INSERT INTO users (id, email, name, password_hash, onboarding_complete, phone_number, timezone) VALUES (1, 'u1@e.com', 'Derrick Fung', 'x', 1, '+14165550100', 'America/Toronto')").run();
   gameQueries.upsertPlayer(1, 'a01', '09:00');
 });
@@ -79,7 +79,7 @@ describe('game chat', () => {
 
   it('survives a failing model with a friendly fallback', async () => {
     const reply = await replyAsAvatar(1, 'hello?', async () => { throw new Error('boom'); });
-    expect(reply).toMatch(/Edge calls at 09:00/);
+    expect(reply).toMatch(/I call at 09:00/);
   });
 
   it('prompt + world description are plain and mention the call time and found/unfound state', () => {

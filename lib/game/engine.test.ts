@@ -38,7 +38,7 @@ const noModel = async () => { throw new Error('no network'); };
 
 beforeEach(() => {
   const db = getDb();
-  for (const t of ['game_messages', 'game_events', 'game_world_items', 'game_calls', 'game_players', 'briefings', 'users']) db.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ['game_goal_log', 'game_messages', 'game_events', 'game_world_items', 'game_calls', 'game_players', 'briefings', 'users']) db.prepare(`DELETE FROM ${t}`).run();
   makeUser(1);
   gameQueries.upsertPlayer(1, 'a01', '09:00');
 });
@@ -75,7 +75,7 @@ describe('applyGameCallOutcome', () => {
     expect(call.status).toBe('answered');
     expect(call.next_question).toBe('What song would you play first if you picked the guitar back up?');
     const events = getDb().prepare('SELECT event FROM game_events ORDER BY id').all() as Array<{ event: string }>;
-    expect(events.map(e => e.event)).toEqual(['call_answered', 'world_update_applied']);
+    expect(events.map(e => e.event)).toEqual(['call_answered', 'world_update_applied', 'goal_completed']); // + the Home call goal
   });
 
   it('is idempotent — a retried call event applies its changes once', async () => {

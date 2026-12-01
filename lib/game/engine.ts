@@ -16,6 +16,7 @@ import {
 import { interpretAnswer, playerSideOfTranscript, type Interpretation, type InterpretContext } from './interpret';
 import { ensureItemArt } from './itemArt';
 import { PHOTO_ITEM_ID_BASE, questById } from './quests';
+import { completeGoalsForCall } from './goals';
 
 export interface WorldDelta {
   avatar: AvatarAccessory | null;
@@ -72,7 +73,7 @@ export async function applyGameCallOutcome(
   if (!completed || answer.length < 10) {
     gameQueries.setCallStatus(call.id, 'missed');
     gameQueries.recordEvent(call.user_id, 'call_missed', { trigger: call.trigger });
-    gameQueries.addMessage(call.user_id, 'system', 'call_event', 'Edge called, but you two missed each other. The town is just as you left it.', call.id);
+    gameQueries.addMessage(call.user_id, 'system', 'call_event', `${avatarName ?? 'Your avatar'} called, but you two missed each other. The town is just as you left it.`, call.id);
     return { applied: false, reason: 'missed' };
   }
 
@@ -101,6 +102,7 @@ export async function applyGameCallOutcome(
   gameQueries.recordEvent(call.user_id, 'call_answered', { trigger: call.trigger, source: interp.source });
   const n = [added.avatar, added.town, added.ambient].filter(Boolean).length;
   if (n > 0) gameQueries.recordEvent(call.user_id, 'world_update_applied', { items: n });
+  completeGoalsForCall(call); // Home: the call goal (+ the goal this call was placed for) earns energy
   console.log(`[game] call ${call.id} (user ${call.user_id}) → theme=${interp.themeId} via ${interp.source}; +${n} items`);
   return { applied: true, reason: 'answered', themeId: interp.themeId, added, nextQuestion: interp.nextQuestion };
 }
@@ -143,7 +145,7 @@ export interface PhotoWorldItem {
 }
 
 export interface WorldState {
-  player: { avatarId: string; avatarName: string; callTime: string; active: boolean; createdAt: string; onboarded: boolean } | null;
+  player: { avatarId: string; avatarName: string; callTime: string; active: boolean; createdAt: string; onboarded: boolean; energy: number } | null;
   items: WorldStateItem[];
   photoItems: PhotoWorldItem[];
   undiscovered: number;
@@ -174,7 +176,7 @@ export function buildWorldState(userId: number): WorldState {
   const player: GamePlayer | undefined = gameQueries.getPlayer(userId);
   if (!player) return { player: null, items: [], photoItems: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false };
 
-  const items: WorldStateItem[] = assignStorage(gameQueries.listItems(userId).flatMap((row): WorldStateItem[] => {
+  const items: WorldStateItem[] = assignStorage(gameQueries.listItems(userId).filter(r => AVATAR_ITEMS_ENABLED || r.kind !== 'avatar').flatMap((row): WorldStateItem[] => {
     const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
     if (row.kind === 'town') {
       const o = townObjectById(row.item_id); if (!o) return [];
@@ -207,6 +209,7 @@ export function buildWorldState(userId: number): WorldState {
       active: !!player.active,
       createdAt: player.created_at,
       onboarded: !!player.onboarded_at,
+      energy: player.energy ?? 0,
     },
     items,
     photoItems,

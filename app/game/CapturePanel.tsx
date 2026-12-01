@@ -27,7 +27,10 @@ function Sheet({ children, onClose, title }: { children: React.ReactNode; onClos
   );
 }
 
-export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => void; onSaved: (kind: CaptureKind, questStarted: boolean) => void; onShowList: () => void }) {
+/** Video capture is built but hidden for now (Derrick, 2026-12-01: keep the product simple). Flip to show the 🎥 tab. */
+const VIDEO_ENABLED = false;
+
+export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: () => void; onSaved: (kind: CaptureKind, questStarted: boolean, goalDone?: { id: string; gained: number; energy: number }) => void; onShowList: () => void; goal?: { id: string; text: string } | null }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -123,12 +126,18 @@ export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => 
       const j = (await res.json().catch(() => ({}))) as { error?: string; id?: number };
       if (!res.ok) { setError(j.error ?? `Could not save (HTTP ${res.status})`); return; }
       let questStarted = false;
+      let goalDone: { id: string; gained: number; energy: number } | undefined;
+      if (goal && mode === 'photo' && typeof j.id === 'number') {
+        const r = await fetch('/api/game/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goalId: goal.id, source: 'photo', captureId: j.id }) }).catch(() => null);
+        const gj = r && r.ok ? ((await r.json()) as { gained: number; energy: number }) : null;
+        if (gj) goalDone = { id: goal.id, gained: gj.gained, energy: gj.energy };
+      }
       if (mode === 'photo' && quest && typeof j.id === 'number') {
         // idempotent on the capture id: a double-tap or a reconnect never makes a second item
         const sub = await fetch('/api/game/quests/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ captureId: j.id, questId: quest }) }).catch(() => null);
         questStarted = !!sub?.ok;
       }
-      onSaved(mode, questStarted);
+      onSaved(mode, questStarted, goalDone);
     } catch { setError('Could not save. Check your connection and try again.'); }
     finally { setSaving(false); }
   };
@@ -137,10 +146,11 @@ export function CaptureModal({ onClose, onSaved, onShowList }: { onClose: () => 
   const sizeMb = result ? (result.blob.size / 1048576).toFixed(1) : null;
 
   return (
-    <Sheet onClose={onClose} title={result ? (mode === 'photo' ? 'Your photo' : 'Your video') : 'Camera'}>
+    <Sheet onClose={onClose} title={goal ? goal.text : result ? (mode === 'photo' ? 'Your photo' : 'Your video') : 'Camera'}>
+      {goal && !result && <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Snap it and press Use photo: that completes the goal and earns energy.</p>}
       {!result && (
         <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-          {(['photo', 'video'] as const).map(m => (
+          {(VIDEO_ENABLED ? (['photo', 'video'] as const) : (['photo'] as const)).map(m => (
             <button key={m} type="button" className={mode === m ? 'btn-primary' : 'btn-secondary'} style={{ padding: '6px 12px', fontSize: 13 }} disabled={recording} onClick={() => setMode(m)}>
               {m === 'photo' ? '📷 Photo' : '🎥 Video'}
             </button>

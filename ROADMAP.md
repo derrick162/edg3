@@ -124,6 +124,12 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 18)** — **Zone3 Home + energy + avatar voice.** 🏠 Home lists up to 7 daily goals
+  from the starter plan (call / photo / check) with ⚡ energy per completion (`game_goal_log`,
+  `game_players.energy`); goal calls ask their own question (`game_calls.goal_id`). Calls are now with the
+  avatar ("it's Vinyl"), not Edge. Top bar trimmed (no envelope, no worn items, camera only in Home, video
+  hidden). Item cards now carry a spoken first-person reflection from the avatar (Haiku text cached
+  encrypted; ElevenLabs voice when `ELEVENLABS_API_KEY` is set, else device speech). Spec §5t.
 - **2026-12-01 (late, 17)** — **Camera permission fix (⚠️ Security sync).** `next.config.ts`
   `Permissions-Policy` was `camera=(), microphone=()`, which blocked the Zone3 camera on every browser
   before it could ask. Now `camera=(self), microphone=(self)` (own origin only; geolocation still off).
