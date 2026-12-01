@@ -124,6 +124,11 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 3)** — **Edg3 Game: workshop realism pack.** `workshop-detail.glb` (mapped
+  masonry) at the existing workshop anchor; pack trees/shrubs/grass replace the placeholder foliage
+  along the fountain→workshop route (flattened, instanced, cutout leaves); graphite paving maps on
+  the plaza; CSP allows `blob:` so embedded GLB textures load; reveal near eye level with a warm
+  window spill on the stone. Map, collision, controls and call flow unchanged. Spec §5g.
 - **2026-12-01 (late, 2)** — **Edg3 Game: rigged Vinyl + reveal polish.** `vinyl.glb` (humanoid
   rig, Idle/Walk clips) replaces the procedural character in gameplay; feet at the existing ground
   point, collision untouched; pack headphones fitted to its chest bone, verified front/side/back.

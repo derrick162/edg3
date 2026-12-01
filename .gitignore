@@ -54,3 +54,6 @@ docs/
 
 # Local agent session state
 .claude/
+
+# game dev builder output (GLB exports, renders)
+public/game/dev-out/

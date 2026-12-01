@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TERRAIN_FILES } from '@/lib/game/art';
-import { MAP_W, MAP_H } from '@/lib/game/town';
+import { MAP_W, MAP_H, BASE_MAP, isWalkableTile } from '@/lib/game/town';
 import { buildings3d, props3d, trees3d, tilesOf, FOUNTAIN, type Building3D } from '@/lib/game/layout3d';
-import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS, softDotTexture } from './assets';
+import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS, PAVING_MAPS, softDotTexture, flattenByMaterial, instanceOf, hash01 } from './assets';
 
 export interface TownHandles {
   group: THREE.Group;
@@ -86,7 +86,13 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W + 8, MAP_H + 8), track(MAT.grass(grassTex)));
   grass.rotation.x = -Math.PI / 2; grass.position.set(MAP_W / 2, -0.01, MAP_H / 2); group.add(grass);
   const path = tileLayer(tilesOf('='), 0.02, track(MAT.graphite(pathTex))); if (path) group.add(path);
-  const plaza = tileLayer([...tilesOf('P'), ...tilesOf('F')], 0.03, track(MAT.plaza(plazaTex))); if (plaza) group.add(plaza);
+  // plaza: the realism pack's graphite paving (base sRGB, normal + roughness linear), one texture per tile = consistent world scale
+  const pavingBase = track(loadTexture(PAVING_MAPS.base, 1));
+  const pavingNormal = track(loadTexture(PAVING_MAPS.normal, 1)); pavingNormal.colorSpace = THREE.NoColorSpace;
+  const pavingRough = track(loadTexture(PAVING_MAPS.roughness, 1)); pavingRough.colorSpace = THREE.NoColorSpace;
+  const pavingMat = track(new THREE.MeshStandardMaterial({ map: pavingBase, normalMap: pavingNormal, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: pavingRough, roughness: 1, metalness: 0.08, color: 0xd8dde6 }));
+  void plazaTex;
+  const plaza = tileLayer([...tilesOf('P'), ...tilesOf('F')], 0.03, pavingMat); if (plaza) group.add(plaza);
   // kerb along the plaza edge
   const plazaTiles = tilesOf('P');
   const minX = Math.min(...plazaTiles.map(t => t.x)), maxX = Math.max(...plazaTiles.map(t => t.x)) + 1;
@@ -155,6 +161,8 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   const workshopWindowMat = track(MAT.windowDark());
   let workshopLight: THREE.PointLight | null = null;
   let workshopDoorLight: THREE.PointLight | null = null;
+  let spillDecal: THREE.Mesh | null = null;
+  let spillSpot: THREE.SpotLight | null = null;
   const doors = new Map<Building3D, THREE.Vector3>();
   /** Pack window materials (one per instance) that ramp to amber on the unlock. */
   const workshopWindowMats: THREE.MeshStandardMaterial[] = [];
@@ -197,12 +205,19 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       g.add(box(2.2, 0.3, 0.04, workshopWindowMat, 0, 2.05, doorZ));
       g.add = gAdd;
       workshopLight = new THREE.PointLight(0xffa94d, 0, 9, 2); workshopLight.position.set(0, 1.4, doorZ + 0.3 * dir); g.add(workshopLight);
+      // window light on the stone: a soft amber pool at the threshold + a spot from the facade, both ramp with the unlock
+      spillDecal = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), track(new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, map: softDotTexture() })));
+      spillDecal.rotation.x = -Math.PI / 2; spillDecal.position.set(0, 0.045, doorZ + 1.9 * dir); g.add(spillDecal);
+      spillSpot = new THREE.SpotLight(0xffb86b, 0, 9, 0.95, 0.7, 1.6); spillSpot.position.set(0, 2.3, doorZ + 0.2 * dir);
+      spillSpot.target.position.set(0, 0, doorZ + 2.6 * dir); g.add(spillSpot, spillSpot.target);
       workshopDoorLight = new THREE.PointLight(0xffb86b, 0, 6, 2); workshopDoorLight.position.set(0, 0.6, doorZ + 1.2 * dir); g.add(workshopDoorLight);
       // pack workshop: front faces +Z in the file = this group's door side; scaled to sit on the 3x3 footprint
-      void loadGlb(MODEL_URLS.workshop).then(src => {
+      void loadGlb(MODEL_URLS.workshopDetail).then(s => s ?? loadGlb(MODEL_URLS.workshop)).then(src => {
         if (!src || disposed) return;
         const m = cloneGlb(src); glbs.push(m);
         m.scale.setScalar(0.72);
+        // the detail file's "Standing roof seams" strip extrudes ~4 m past the facade; keep the roof, drop the stray strip
+        const stray = m.getObjectByName('Standing roof seams'); if (stray) { const bb = new THREE.Box3().setFromObject(stray); if (bb.max.z > 2.5) stray.parent?.remove(stray); }
         for (const w of meshesWithMaterial(m, 'WorkshopWindow')) workshopWindowMats.push(w.material as THREE.MeshStandardMaterial);
         for (const st of meshesWithMaterial(m, 'GraphiteStone')) (st.material as THREE.MeshStandardMaterial).color.multiplyScalar(2.0);
         g.remove(shell); disposeObject(shell);
@@ -273,14 +288,63 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       default: break;
     }
   }
-  // map trees: teal hedge on the border, gold inside
+  // map trees: teal hedge on the border, gold inside — procedural until the pack trees load
+  const placeholderTrees = new THREE.Group(); group.add(placeholderTrees);
+  const goldSpots: Array<{ x: number; z: number; s: number }> = [];
+  for (const p of props3d()) if (p.sprite === 'treeGold') goldSpots.push({ x: p.x, z: p.z, s: 1.15 });
   for (const t of trees3d()) {
-    if (t.kind === 'gold') { group.add(goldTree(t.x, t.z)); continue; }
+    if (t.kind === 'gold') { placeholderTrees.add(goldTree(t.x, t.z)); goldSpots.push({ x: t.x, z: t.z, s: 1 }); continue; }
     const g = new THREE.Group(); g.position.set(t.x, 0, t.z);
     g.add(cyl(0.08, 0.12, 0.9, trunk, 0, 0.45, 0, 8));
     g.add(mesh(new THREE.ConeGeometry(0.9, 1.6, 8), leafTeal, 0, 1.5, 0), mesh(new THREE.ConeGeometry(0.7, 1.3, 8), leafTealDark, 0, 2.2, 0), mesh(new THREE.ConeGeometry(0.45, 1.0, 8), leafTeal, 0, 2.8, 0));
-    group.add(g);
+    placeholderTrees.add(g);
   }
+  // the decor gold trees were added above by the props loop; move them into the placeholder group too
+  for (const child of [...group.children]) if (child !== placeholderTrees && (child as THREE.Group).children?.some(c => (c as THREE.Mesh).material === leafGold)) { group.remove(child); placeholderTrees.add(child); }
+  const foliage: THREE.Object3D[] = [];
+  void Promise.all([loadGlb(MODEL_URLS.treeGreen), loadGlb(MODEL_URLS.treeGold)]).then(([green, gold]) => {
+    if (disposed || (!green && !gold)) return;
+    const greenT = green ? flattenByMaterial(green) : null, goldT = gold ? flattenByMaterial(gold) : null;
+    if (greenT) foliage.push(greenT); if (goldT) foliage.push(goldT);
+    const packTrees = new THREE.Group();
+    // border hedge: every other hedge spot, bigger, so the skyline stays closed with half the draw calls
+    const hedge = trees3d().filter(t => t.kind === 'teal');
+    hedge.forEach((t, i) => {
+      if (i % 2 === 1 || !greenT) return;
+      const s = 0.55 + hash01(t.x, t.z, 1) * 0.2;
+      packTrees.add(instanceOf(greenT, t.x + (hash01(t.x, t.z, 2) - 0.5) * 0.6, t.z + (hash01(t.x, t.z, 3) - 0.5) * 0.6, s, hash01(t.x, t.z, 4) * Math.PI * 2));
+    });
+    for (const sp of goldSpots) {
+      const tpl = goldT ?? greenT!; const s = (0.42 + hash01(sp.x, sp.z, 5) * 0.12) * sp.s;
+      packTrees.add(instanceOf(tpl, sp.x, sp.z, s, hash01(sp.x, sp.z, 6) * Math.PI * 2));
+    }
+    group.remove(placeholderTrees); disposeObject(placeholderTrees);
+    group.add(packTrees); foliage.push(packTrees);
+  });
+  // shrubs + ornamental grass: clusters on grass tiles that touch the route (path edges, plaza edge, beside the workshop); decorative, never on a walkable tile the player needs
+  void Promise.all([loadGlb(MODEL_URLS.shrub), loadGlb(MODEL_URLS.grassTuft)]).then(([shrub, tuft]) => {
+    if (disposed || (!shrub && !tuft)) return;
+    const shrubT = shrub ? flattenByMaterial(shrub) : null, tuftT = tuft ? flattenByMaterial(tuft) : null;
+    if (shrubT) foliage.push(shrubT); if (tuftT) foliage.push(tuftT);
+    const clusters = new THREE.Group();
+    const taken = new Set<string>([...props3d().map(p => `${Math.floor(p.x)},${Math.floor(p.z)}`), '24,5', '23,5', '24,6', '15,12']);
+    const isPath = (x: number, y: number) => BASE_MAP[y]?.[x] === '=' || BASE_MAP[y]?.[x] === 'P';
+    for (let y = 1; y < MAP_H - 1; y++) for (let x = 1; x < MAP_W - 1; x++) {
+      if (BASE_MAP[y][x] !== '.' || taken.has(`${x},${y}`)) continue;
+      const nearPath = isPath(x - 1, y) || isPath(x + 1, y) || isPath(x, y - 1) || isPath(x, y + 1);
+      const nearWorkshop = y === 5 && (x === 21 || x === 25 || x === 20);
+      if (!nearPath && !nearWorkshop) continue;
+      const r = hash01(x, y, 7);
+      if (!nearWorkshop && r > 0.42) continue; // sparse, not a hedge
+      const tpl = (nearWorkshop || r < 0.16) ? shrubT : tuftT; if (!tpl) continue;
+      // hug the tile edge that faces the route, keep the walkable tiles clear
+      const ox = isPath(x - 1, y) ? -0.3 : isPath(x + 1, y) ? 0.3 : (hash01(x, y, 8) - 0.5) * 0.4;
+      const oz = isPath(x, y - 1) ? -0.3 : isPath(x, y + 1) ? 0.3 : (hash01(x, y, 9) - 0.5) * 0.4;
+      clusters.add(instanceOf(tpl, x + 0.5 + ox, y + 0.5 + oz, 0.75 + hash01(x, y, 10) * 0.5, hash01(x, y, 11) * Math.PI * 2));
+      if (isWalkableTile(x, y) && tpl === tuftT && hash01(x, y, 12) > 0.5) clusters.add(instanceOf(tpl, x + 0.5 - ox * 0.5, y + 0.5 - oz * 0.5, 0.6, hash01(x, y, 13) * Math.PI * 2));
+    }
+    group.add(clusters); foliage.push(clusters);
+  });
 
   scene.add(group);
 
@@ -312,6 +376,8 @@ export function buildTown(scene: THREE.Scene): TownHandles {
           wm.emissiveIntensity = 2.0 * workshopOn;
         }
         if (workshopLight) workshopLight.intensity = 22 * workshopOn;
+        if (spillSpot) spillSpot.intensity = 60 * workshopOn;
+        if (spillDecal) (spillDecal.material as THREE.MeshBasicMaterial).opacity = 0.42 * workshopOn;
         if (workshopDoorLight) workshopDoorLight.intensity = 12 * workshopOn;
       }
     },
@@ -319,7 +385,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     dispose() {
       disposed = true;
       scene.remove(group);
-      glbs.forEach(disposeObject);
+      glbs.forEach(disposeObject); foliage.forEach(disposeObject);
       group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
       disposables.forEach(d => d.dispose());
     },

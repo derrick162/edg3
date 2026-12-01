@@ -296,7 +296,8 @@ export default function Town3D(props: Town3DProps) {
       tmp.set(player.x - lm.x, 0, player.z - lm.z); if (tmp.lengthSq() < 0.01) tmp.set(0, 0, 1); tmp.normalize();
       const H = rig?.height ?? 1.76, hs = H / 1.76;
       // waist-up: camera a little below the eyes, looking at the sternum, so the workshop fills the frame behind him
-      revealPos.set(player.x + tmp.x * (portrait ? 1.9 : 1.35) * hs, H * 0.7, player.z + tmp.z * (portrait ? 1.9 : 1.35) * hs); revealLook.set(player.x, H * 0.69, player.z);
+      // near eye level, looking slightly down at the sternum, so the lit workshop fills the frame behind him
+      revealPos.set(player.x + tmp.x * (portrait ? 2.0 : 1.5) * hs, H * 0.84, player.z + tmp.z * (portrait ? 2.0 : 1.5) * hs); revealLook.set(player.x, H * 0.7, player.z);
       reveal += ((revealing ? 1 : 0) - reveal) * Math.min(1, fdt * 3.2);
       const e = reveal * reveal * (3 - 2 * reveal);
       const wantPos = followPos.clone().lerp(revealPos, e), wantLook = followLook.clone().lerp(revealLook, e);

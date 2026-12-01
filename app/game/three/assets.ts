@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const MODEL_URLS = {
   workshop: '/game/models/workshop.glb',
@@ -13,6 +14,18 @@ export const MODEL_URLS = {
   recordPlayer: '/game/models/record-player.glb',
   headphones: '/game/models/headphones.glb',
   vinyl: '/game/models/vinyl.glb',
+  // workshop realism pack
+  workshopDetail: '/game/models/workshop-detail.glb',
+  treeGreen: '/game/models/tree-green.glb',
+  treeGold: '/game/models/tree-gold.glb',
+  shrub: '/game/models/shrub.glb',
+  grassTuft: '/game/models/ornamental-grass.glb',
+} as const;
+
+export const PAVING_MAPS = {
+  base: '/game/art/materials/graphite-paving-basecolor.png',
+  normal: '/game/art/materials/graphite-paving-normal.png',
+  roughness: '/game/art/materials/graphite-paving-roughness.png',
 } as const;
 
 const cache = new Map<string, Promise<THREE.Group | null>>();
@@ -52,6 +65,48 @@ export function nodeByName(root: THREE.Object3D, name: string): THREE.Object3D |
   let found: THREE.Object3D | undefined;
   root.traverse(o => { if (!found && o.name === name) found = o; });
   return found;
+}
+
+/**
+ * Collapse a multi-mesh model into one mesh per material (world transforms baked in), so a tree
+ * costs two draw calls instead of forty. Foliage materials become double-sided cutouts
+ * (alphaTest) so leaf cards never sort badly against the sky. Shared materials, so instances are
+ * cheap clones.
+ */
+export function flattenByMaterial(src: THREE.Object3D): THREE.Group {
+  src.updateMatrixWorld(true);
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  src.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld);
+    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((g.attributes.position.count) * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const list = byMat.get(m.material) ?? []; list.push(g); byMat.set(m.material, list);
+  });
+  const out = new THREE.Group();
+  for (const [mat, geos] of byMat) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    geos.forEach(g => { if (g !== merged) g.dispose(); });
+    if (!merged) continue;
+    const std = mat as THREE.MeshStandardMaterial;
+    if (std.transparent || std.alphaTest > 0) { std.transparent = false; std.alphaTest = 0.5; std.depthWrite = true; std.side = THREE.DoubleSide; }
+    const mesh = new THREE.Mesh(merged, mat); mesh.castShadow = false; mesh.receiveShadow = false;
+    out.add(mesh);
+  }
+  return out;
+}
+
+/** Instance a flattened model: shares geometry + material, so dispose only the template. */
+export function instanceOf(template: THREE.Group, x: number, z: number, scale: number, yaw: number): THREE.Group {
+  const g = template.clone(true); g.position.set(x, 0, z); g.scale.setScalar(scale); g.rotation.y = yaw; return g;
+}
+
+/** Deterministic 0..1 noise from a position (stable placement across reloads). */
+export function hash01(x: number, z: number, salt = 0): number {
+  const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453;
+  return n - Math.floor(n);
 }
 
 let softDot: THREE.CanvasTexture | null = null;

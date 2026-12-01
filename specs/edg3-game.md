@@ -94,6 +94,14 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - Reveal: camera lowered to a waist-up shot (height-relative: eye line ≈ 0.7·H, look at the sternum, 1.35 units out, workshop or fountain behind him). During the reveal the desktop chat rail collapses (`.game-chat-desktop.collapsed`, width → 0), ambient particles drop to 22% and use soft round sprites (the fountain spray too), and the card is one translucent slate-blue `RevealPanel` docked beside him (flips to the left when there is no room; bottom sheet on phones).
 - Dev: `?fixeddt=0.1` steps the simulation a fixed amount per frame so clips can be captured frame by frame in a throttled tab; `window.__town.debug()` exposes the unlock ramp.
 
+## 5g. Workshop realism pack (2026-12-01, fountain → workshop route)
+- **Workshop:** `workshop-detail.glb` (mapped graphite masonry, roof seams, sill + doorway detail) replaces `workshop.glb` at the same position/scale (0.72) with the same door anchor, collisions and `WorkshopWindow` unlock ramp; `workshop.glb` is the fallback if the detail file fails. The file's "Standing roof seams" strip extrudes ~4 m past the facade, so that one node is dropped when its bounds exceed the footprint.
+- **Foliage:** `tree-green.glb` / `tree-gold.glb` replace the cone/sphere trees (border hedge: every other hedge spot at 0.55–0.75 scale with jitter; gold trees on the interior tree tiles and the decor spots). `shrub.glb` / `ornamental-grass.glb` cluster on grass tiles that touch the route (path edges, plaza edge, both sides of the workshop door), hugging the tile edge that faces the path; placement is deterministic (`hash01`), decorative only, never on a walkable tile the route needs. Each model is flattened to one mesh per material (`flattenByMaterial`), leaves are double-sided alpha-test cutouts, instances share geometry/material. Procedural trees stay until the files load.
+- **Paving:** the plaza uses `graphite-paving-{basecolor,normal,roughness}.png` (sRGB base; linear data maps; normalScale 0.45; one texture per tile).
+- **CSP:** `connect-src` now allows `blob:` (GLTFLoader hands embedded textures to the browser as blob URLs; without it every textured GLB loads untextured).
+- **Reveal:** camera near eye level (0.84·H) looking at the sternum, 1.5 units out, workshop behind him. On the unlock, besides the window emissive ramp, a spot from the facade and a soft amber ground decal at the threshold ramp in so the window light reads on the stone.
+- Textures `grass/path/water.png` in this pack are identical to the ones already used. `fountain`, `record-player`, `headphones` unchanged from the starter pack.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 
