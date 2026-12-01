@@ -46,7 +46,7 @@ export default function GamePage() {
   const load = useCallback(async (visit: boolean) => {
     try {
       const res = await fetch(`/api/game/state${visit ? '?visit=1' : ''}`, { cache: 'no-store' });
-      if (res.status === 401) { router.push('/login'); return; }
+      if (res.status === 401) { router.push('/login?next=/game'); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as State;
       setState(data);

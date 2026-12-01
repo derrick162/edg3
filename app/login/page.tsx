@@ -30,7 +30,11 @@ export default function LoginPage() {
       return;
     }
 
-    router.push(data.onboarding_complete ? '/dashboard' : '/onboarding');
+    // Optional ?next=<same-origin path> (e.g. /game sends people here). Only a plain path is
+    // honoured: must start with a single "/" (never "//" or "/\" which resolve off-origin).
+    const next = new URLSearchParams(window.location.search).get('next') || '';
+    const safeNext = /^\/(?![/\\])/.test(next) ? next : null;
+    router.push(safeNext ?? (data.onboarding_complete ? '/dashboard' : '/onboarding'));
   }
 
   return (
