@@ -102,6 +102,10 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - **Reveal:** camera near eye level (0.84·H) looking at the sternum, 1.5 units out, workshop behind him. On the unlock, besides the window emissive ramp, a spot from the facade and a soft amber ground decal at the threshold ramp in so the window light reads on the stone.
 - Textures `grass/path/water.png` in this pack are identical to the ones already used. `fountain`, `record-player`, `headphones` unchanged from the starter pack.
 
+## 5h. Vinyl character builder (dev tool, 2026-12-01)
+- `app/game/three/vinylBuilder.ts` builds Vinyl in code from the turnaround: a hand-painted 2048² atlas (face with eyes/brows/smile/goatee, curly hair, teal satin bomber with gold dragon embroidery on sleeves and back, rib-knit collar/cuffs/hem with gold stripe, gold zipper, black tee with the record patch, charcoal cargo pants with orange zipper pulls, black-and-gold high-tops on a cream sole), parametric body parts merged into one `SkinnedMesh` with blended bone weights at every joint, a 17-bone humanoid rig, and in-place **Idle** (2.8 s) and **Walk** (1 s) clips. Three materials: skin/hair, teal satin, charcoal twill.
+- `/game/dev/vinyl` (dev only) previews it, exports `vinyl-v2.glb` with GLTFExporter to `public/game/dev-out/` through `POST /api/game/dev/asset` (dev only, flat safe filenames, gitignored folder), reloads the exported file into the viewer, and renders front/profile/back, a waist-up close-up and 16 walk frames (stitched with ffmpeg). The game loads it through the existing `loadVinylRig` path once it is copied to `public/game/models/vinyl.glb`.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

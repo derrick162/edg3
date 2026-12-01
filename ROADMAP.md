@@ -124,6 +124,10 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 4)** — **Edg3 Game: Vinyl character builder (dev tool).** In-browser builder
+  that sculpts, textures (painted 2048² atlas), skins (17 bones) and animates (Idle/Walk) Vinyl from
+  the turnaround and exports a GLB via GLTFExporter + a dev-only asset route; renders + walk clip
+  produced from the exported file. Integration into the game awaits Derrick's go-ahead. Spec §5h.
 - **2026-12-01 (late, 3)** — **Edg3 Game: workshop realism pack.** `workshop-detail.glb` (mapped
   masonry) at the existing workshop anchor; pack trees/shrubs/grass replace the placeholder foliage
   along the fountain→workshop route (flattened, instanced, cutout leaves); graphite paving maps on
