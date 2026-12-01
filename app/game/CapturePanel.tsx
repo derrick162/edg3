@@ -29,6 +29,8 @@ function Sheet({ children, onClose, title }: { children: React.ReactNode; onClos
 
 /** Video capture is built but hidden for now (Derrick, 2026-12-01: keep the product simple). Flip to show the 🎥 tab. */
 const VIDEO_ENABLED = false;
+/** The photo → town item picker is built but hidden (Derrick, 2026-12-01: "I don't even know what that means"). Photos go to the album. */
+const QUEST_PICKER_ENABLED = false;
 
 export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: () => void; onSaved: (kind: CaptureKind, questStarted: boolean, goalDone?: { id: string; gained: number; energy: number }) => void; onShowList: () => void; goal?: { id: string; text: string } | null }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -47,7 +49,7 @@ export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: 
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   // photos can become a town item for a quest (default: the generic snapshot quest); '' = just keep the photo
-  const [quest, setQuest] = useState<string>(PHOTO_QUESTS[0]?.id ?? '');
+  const [quest, setQuest] = useState<string>(QUEST_PICKER_ENABLED ? (PHOTO_QUESTS[0]?.id ?? '') : '');
 
   const stopStream = useCallback(() => {
     recorderRef.current?.state === 'recording' && recorderRef.current.stop();
@@ -147,7 +149,7 @@ export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: 
 
   return (
     <Sheet onClose={onClose} title={goal ? goal.text : result ? (mode === 'photo' ? 'Your photo' : 'Your video') : 'Camera'}>
-      {goal && !result && <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Snap it and press Use photo: that completes the goal and earns energy.</p>}
+      {goal && !result && <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Snap it and press Save photo: that completes the goal and earns energy. It goes in your album.</p>}
       {!result && (
         <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
           {(VIDEO_ENABLED ? (['photo', 'video'] as const) : (['photo'] as const)).map(m => (
@@ -179,12 +181,12 @@ export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: 
               : <button type="button" className="btn-primary" disabled={!ready} onClick={startVideo}>Start recording</button>}
           <span style={{ color: 'var(--muted)', fontSize: 12 }}>{mode === 'video' ? `Up to ${CAPTURE_LIMITS.videoMaxSeconds} seconds, with sound.` : 'Nothing is saved until you press Save.'}</span>
           <div style={{ flex: 1 }} />
-          <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={onShowList}>My captures</button>
+          <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={onShowList}>Photo album</button>
         </div>
       ) : (
         <div style={{ marginTop: 12 }}>
           <input value={note} onChange={e => setNote(e.target.value.slice(0, CAPTURE_LIMITS.noteMaxChars))} placeholder="What is this? (optional)" className="input" style={{ width: '100%', marginBottom: 10 }} />
-          {mode === 'photo' && (
+          {mode === 'photo' && QUEST_PICKER_ENABLED && (
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 10 }}>
               <span style={{ color: 'var(--muted)' }}>Put it in my town as</span>
               <select value={quest} onChange={e => setQuest(e.target.value)} className="input" style={{ flex: 1 }}>
@@ -194,7 +196,7 @@ export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: 
             </label>
           )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : mode === 'photo' && quest ? 'Use photo' : 'Save to my captures'}</button>
+            <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : goal ? 'Save photo' : 'Save to album'}</button>
             <button type="button" className="btn-secondary" disabled={saving} onClick={retake}>Retake</button>
             <span style={{ color: 'var(--muted)', fontSize: 12 }}>{sizeMb} MB{result.durationMs != null ? ` · ${formatDuration(result.durationMs / 1000)}` : ''}</span>
           </div>
@@ -239,8 +241,8 @@ export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onCl
   };
   const when = (iso: string) => { const d = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z')); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
   return (
-    <Sheet onClose={onClose} title="My captures">
-      <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Photos and videos you took in the game. Only you can see them. Quest review is coming: for now each one is simply kept.</p>
+    <Sheet onClose={onClose} title="📸 Photo album">
+      <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Every photo you take for a goal lands here. Only you can see them.</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}><button type="button" className="btn-primary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={onCapture}>📷 New capture</button></div>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       {items.length > 0 && (
@@ -275,7 +277,7 @@ export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onCl
             <div style={{ fontSize: 12, marginTop: 6 }}>{r.kind === 'photo' ? '📷' : '🎥'} {when(r.createdAt)}{r.durationMs != null ? ` · ${formatDuration(r.durationMs / 1000)}` : ''}</div>
             {r.note && <div style={{ fontSize: 12, color: 'var(--edg-fg-soft)', marginTop: 2 }}>{r.note}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-              <span style={{ fontSize: 11, color: 'var(--muted)' }}>{r.status === 'saved' ? 'Saved · not reviewed yet' : r.status === 'reviewed' ? 'Reviewed' : 'Quest complete'}</span>
+              <span style={{ fontSize: 11, color: 'var(--muted)' }}>{r.note ?? ''}</span>
               <button type="button" onClick={() => void remove(r.id)} style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: 12 }}>Delete</button>
             </div>
           </div>

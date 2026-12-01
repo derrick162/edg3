@@ -67,7 +67,7 @@ export function voiceAvailable(): boolean { return !!process.env.ELEVENLABS_API_
 export async function synthesizeVoice(text: string): Promise<Buffer | null> {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return null;
-  const voiceId = process.env.GAME_VOICE_ID || '3WqHLnw80rOZqJzW9YRB';
+  const voiceId = process.env.GAME_VOICE_ID || '3WqHLnw80rOZqJzW9YRB'; // the same ElevenLabs voice the game calls use (VOICES_11LABS.daniel)
   const res = await fetch(`${ELEVEN_URL}/${voiceId}?output_format=mp3_44100_64`, {
     method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
     body: JSON.stringify({ text, model_id: 'eleven_turbo_v2_5', voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.3 } }),

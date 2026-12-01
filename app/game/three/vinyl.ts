@@ -197,7 +197,7 @@ function wrapRig(root: THREE.Group, height: number, clips: { idle: THREE.Animati
   const idle = mixer.clipAction(clips.idle); idle.play();
   const walk = mixer.clipAction(clips.walk); walk.play(); walk.setEffectiveWeight(0);
   const sit = clips.sit ? mixer.clipAction(clips.sit) : null;
-  if (sit) { sit.setLoop(THREE.LoopOnce, 1); sit.clampWhenFinished = true; sit.play(); sit.setEffectiveWeight(0); }
+  if (sit) { sit.setLoop(THREE.LoopPingPong, Infinity); sit.play(); sit.setEffectiveWeight(0); } // a breathing seated loop
   let mode: RigMode = 'idle';
   const weights = { idle: 1, walk: 0, sit: 0 };
   return {

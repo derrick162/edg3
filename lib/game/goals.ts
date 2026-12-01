@@ -13,6 +13,8 @@ export const ENERGY_BY_KIND: Record<GoalKind, number> = { call: 3, photo: 2, che
 export const HOME_GOAL_MAX = 7;
 
 export interface TodayGoal extends Goal { done: boolean; doneAt: string | null; source: string | null }
+/** Goals whose completion tidies the living room today. */
+export const ROOM_CLEAN_GOALS = ['declutter', 'fold', 'bed', 'laundry', 'put_away'];
 
 /** The player's goal list: the starter plan from onboarding (ids re-resolved against the catalog), else the default plan. */
 export function planGoalsFor(userId: number): Goal[] {
@@ -28,11 +30,14 @@ export function todayFor(userId: number): string {
   return todayInTz(u ? effectiveTimezone(u) : 'UTC');
 }
 
-export function todaysGoals(userId: number): { date: string; energy: number; goals: TodayGoal[] } {
+export function todaysGoals(userId: number): { date: string; energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null } {
   const date = todayFor(userId);
   const log = new Map(gameQueries.goalLogFor(userId, date).map(r => [r.goal_id, r]));
   const goals = planGoalsFor(userId).map(g => { const r = log.get(g.id); return { ...g, done: !!r, doneAt: r?.created_at ?? null, source: r?.source ?? null }; });
-  return { date, energy: gameQueries.getEnergy(userId), goals };
+  const inFlight = gameQueries.inFlightCall(userId);
+  // which goal the in-flight call belongs to (the plain daily call counts as the 'call' goal) so only that row says Calling…
+  const callingGoalId = inFlight ? (inFlight.goal_id ?? 'call') : null;
+  return { date, energy: gameQueries.getEnergy(userId), goals, roomClean: ROOM_CLEAN_GOALS.some(id => log.has(id)), callingGoalId };
 }
 
 export type CompleteResult = { ok: true; created: boolean; energy: number; gained: number; goal: Goal } | { ok: false; error: string };

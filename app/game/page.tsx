@@ -20,6 +20,7 @@ import MessagePanel, { RevealPanel } from './MessagePanel';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
 import Onboarding from './Onboarding';
 import HomePanel from './HomePanel';
+const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 import { photoItemId } from './three/objects';
 
 /** 3D unless the URL asks for 2D or the device has no WebGL. */
@@ -50,6 +51,8 @@ export default function GamePage() {
   const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home'>('none');
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
+  const [roomClean, setRoomClean] = useState(true);
+  const onRoom = useCallback((clean: boolean) => setRoomClean(clean), []);
   // the avatar's spoken reflection for the open card
   const [reflection, setReflection] = useState<{ id: number; text: string; voiceUrl: string | null } | null>(null);
   const [reflectionLoading, setReflectionLoading] = useState(false);
@@ -176,8 +179,9 @@ export default function GamePage() {
   const stopVoice = useCallback(() => { audioRef.current?.pause(); audioRef.current = null; try { window.speechSynthesis?.cancel(); } catch { /* no speech */ } }, []);
   const speak = useCallback((text: string, voiceUrl: string | null) => {
     stopVoice();
-    if (voiceUrl) { const a = new Audio(voiceUrl); audioRef.current = a; a.play().catch(() => { /* blocked: the replay button works after a tap */ }); return; }
-    try { const u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.pitch = 0.95; window.speechSynthesis?.speak(u); } catch { /* unsupported */ }
+    // only the avatar's own voice (ElevenLabs, same as the calls); no device-voice stand-in, it reads as a different person
+    void text;
+    if (voiceUrl) { const a = new Audio(voiceUrl); audioRef.current = a; a.play().catch(() => { /* blocked: the replay button works after a tap */ }); }
   }, [stopVoice]);
   const openCard = useCallback((item: WorldStateItem) => {
     setCard(item); setPanel('none');
@@ -236,6 +240,9 @@ export default function GamePage() {
     <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden', display: 'flex' }}>
       <style>{`@media (hover: hover) and (pointer: fine) { .game-touch { display: none !important; } }
         .game-banner { top: 58px; } .game-near { bottom: 96px; }
+        @keyframes zo-home-in { from { opacity: 0; } to { opacity: 1; } }
+        .zo-home-scene { position: absolute; inset: 0; z-index: 11; animation: zo-home-in 520ms ease; background: #120d0a; }
+        @media (max-width: 899px) { .zo-home-sheet { top: auto !important; bottom: 0 !important; right: 0 !important; left: 0 !important; width: 100% !important; max-height: 50vh; border-radius: 18px 18px 0 0; } }
         .game-chat-desktop { width: 340px; flex: none; overflow: hidden; transition: width 420ms ease, opacity 300ms ease; }
         .game-chat-desktop.collapsed { width: 0; opacity: 0; }
         @media (max-width: 899px) { .game-chat-desktop { display: none; } }
@@ -332,7 +339,7 @@ export default function GamePage() {
           title={card.name} note={card.note}
           body={reflection?.id === card.id ? reflection.text : reflectionLoading ? `${avatarName} is thinking about this…` : (card.interact ?? card.desc) + (card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) ? ` ${avatarName} keeps it close.` : '')}
           icon={<ItemIcon item={card} size={44} />}
-          extra={reflection?.id === card.id ? <button type="button" onClick={() => speak(reflection.text, reflection.voiceUrl)} style={{ marginTop: 8, background: 'none', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, color: '#e3e9ff', padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>🔊 Hear {avatarName} again</button> : null} />
+          extra={reflection?.id === card.id && reflection.voiceUrl ? <button type="button" onClick={() => speak(reflection.text, reflection.voiceUrl)} style={{ marginTop: 8, background: 'none', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, color: '#e3e9ff', padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>🔊 Hear {avatarName} again</button> : null} />
       )}
       {card && renderer !== '3d' && (
         <Modal onClose={closeCard} align="center">
@@ -343,7 +350,7 @@ export default function GamePage() {
               <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
               {card.note && <p style={{ margin: '0 0 8px', color: '#fbbf24', fontStyle: 'italic' }}>Because you said: “{card.note}”</p>}
               <p style={{ margin: 0, color: 'var(--edg-fg-soft)' }}>{reflection?.id === card.id ? reflection.text : reflectionLoading ? `${avatarName} is thinking about this…` : (card.interact ?? card.desc)}</p>
-              {reflection?.id === card.id && <button type="button" className="btn-secondary" style={{ marginTop: 8, padding: '4px 10px', fontSize: 12 }} onClick={() => speak(reflection.text, reflection.voiceUrl)}>🔊 Hear {avatarName} again</button>}
+              {reflection?.id === card.id && reflection.voiceUrl && <button type="button" className="btn-secondary" style={{ marginTop: 8, padding: '4px 10px', fontSize: 12 }} onClick={() => speak(reflection.text, reflection.voiceUrl)}>🔊 Hear {avatarName} again</button>}
               {card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) && (
                 <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--muted)' }}>{avatarName} keeps it close. Tap it next to {avatarName}&apos;s name any time.</p>
               )}
@@ -377,7 +384,7 @@ export default function GamePage() {
         <CaptureModal onClose={() => { setPanel(captureGoal ? 'home' : 'none'); setCaptureGoal(null); }} onShowList={() => setPanel('captures')} goal={captureGoal}
           onSaved={(kind, questStarted, goalDone) => {
             if (goalDone) { showToast(`Goal done: +${goalDone.gained} ⚡ (${goalDone.energy} total)${questStarted ? '. Creating your town item…' : ''}`, 6000); setHomeKey(k => k + 1); void load(false); setCaptureGoal(null); setPanel('home'); }
-            else { showToast(questStarted ? 'Creating your town item… you can keep playing.' : kind === 'photo' ? 'Photo saved to your captures.' : 'Video saved to your captures.', 6000); setPanel('captures'); }
+            else { showToast(questStarted ? 'Creating your town item… you can keep playing.' : kind === 'photo' ? 'Photo saved to your album.' : 'Video saved to your album.', 6000); setPanel('captures'); }
             if (soundOn) playUi('discover');
           }} />
       )}
@@ -386,8 +393,11 @@ export default function GamePage() {
         onChanged={() => { void load(false); }} />}
 
       {/* home: today's goals + energy (the camera lives here) */}
+      {panel === 'home' && renderer === '3d' && (
+        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} /></div>
+      )}
       {panel === 'home' && (
-        <HomePanel key={homeKey} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
+        <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
           onClose={() => setPanel('none')}
           onCall={(goalId) => { void callNow(goalId); }}
           onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}

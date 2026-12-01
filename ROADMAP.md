@@ -124,6 +124,11 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 19)** — **Zone3 Home is a 3D living room.** Real-time room (armchair, lamp, rug,
+  shelving, record player, Art Deco window over blue-hour hills) with Vinyl seated via a new Sit clip;
+  fade from town, controls docked right / bottom sheet on phones; clutter clears when a room goal is
+  done. Photo album in Home replaces the quest picker; "Check in on an old friend" call goal; Calling…
+  only on the goal being called; reflections only in the avatar's voice. Spec §5u.
 - **2026-12-01 (late, 18)** — **Zone3 Home + energy + avatar voice.** 🏠 Home lists up to 7 daily goals
   from the starter plan (call / photo / check) with ⚡ energy per completion (`game_goal_log`,
   `game_players.energy`); goal calls ask their own question (`game_calls.goal_id`). Calls are now with the

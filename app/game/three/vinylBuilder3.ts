@@ -279,5 +279,20 @@ export function buildVinyl(): BuiltVinyl {
     rot('head', T, [[-0.18, -0.06, 0], [-0.18, 0, 0], [-0.18, 0.06, 0], [-0.18, 0, 0], [-0.18, -0.06, 0]]),
   ]);
 
-  return { root: group, mesh, skeleton, clips: [idle, walk], atlas: null };
+  // Sit: relaxed in an armchair. Hips at seat height (0.44 m), thighs forward, shins down, a slight recline,
+  // arms brought in from the A-pose and bent so the hands rest on the armrests; slow breathing on a ping-pong loop.
+  const S = [0, 1.6, 3.2];
+  const sit = new THREE.AnimationClip('Sit', 3.2, [
+    posT('hips', S, [[0, 0.49, 0.02], [0, 0.5, 0.02], [0, 0.49, 0.02]]),
+    rot('thighL', S, [[-1.25, 0, 0.08], [-1.25, 0, 0.08], [-1.25, 0, 0.08]]), rot('thighR', S, [[-1.25, 0, -0.08], [-1.25, 0, -0.08], [-1.25, 0, -0.08]]),
+    rot('shinL', S, [[1.15, 0, 0], [1.15, 0, 0], [1.15, 0, 0]]), rot('shinR', S, [[1.15, 0, 0], [1.15, 0, 0], [1.15, 0, 0]]),
+    rot('footL', S, [[0.05, 0, 0], [0.05, 0, 0], [0.05, 0, 0]]), rot('footR', S, [[0.05, 0, 0], [0.05, 0, 0], [0.05, 0, 0]]),
+    rot('chest', S, [[-0.12, 0, 0], [-0.09, 0.01, 0], [-0.12, 0, 0]]),
+    rot('head', S, [[0.02, 0.05, 0.01], [0.0, -0.04, -0.01], [0.02, 0.05, 0.01]]),
+    rot('upperArmL', S, [[-0.2, 0, -0.4], [-0.22, 0, -0.4], [-0.2, 0, -0.4]]), rot('upperArmR', S, [[-0.2, 0, 0.4], [-0.22, 0, 0.4], [-0.2, 0, 0.4]]), // negative x = forward (as in the walk swing); forearms rest along the armrests
+    rot('forearmL', S, [[-0.6, 0, 0], [-0.6, 0, 0], [-0.6, 0, 0]]), rot('forearmR', S, [[-0.6, 0, 0], [-0.6, 0, 0], [-0.6, 0, 0]]),
+    rot('handL', S, [[0.25, 0, 0], [0.25, 0, 0], [0.25, 0, 0]]), rot('handR', S, [[0.25, 0, 0], [0.25, 0, 0], [0.25, 0, 0]]),
+  ]);
+
+  return { root: group, mesh, skeleton, clips: [idle, walk, sit], atlas: null };
 }

@@ -143,9 +143,25 @@ const G = {
   stretch: { id: 'stretch', emoji: '🦒', text: 'Take a stretch break', kind: 'check', energy: 1 },
   gentle: { id: 'gentle_move', emoji: '🌻', text: 'Two minutes of gentle movement', kind: 'check', energy: 1 },
   breaths: { id: 'breaths', emoji: '🍃', text: 'Take 3 deep breaths', kind: 'check', energy: 1 },
-  message: { id: 'message', emoji: '💬', text: 'Message one person you like', kind: 'check', energy: 1 },
+  message: { id: 'message', emoji: '💬', text: 'Check in on an old friend', kind: 'call', energy: 3, question: 'Who is someone you have been meaning to check in on? Tell me who they are and why they matter to you.' },
   focus: { id: 'focus', emoji: '🎯', text: 'One 25-minute focus block', kind: 'check', energy: 1 },
   water: { id: 'water', emoji: '💧', text: 'Drink a glass of water', kind: 'check', energy: 1 },
+  teeth: { id: 'teeth', emoji: '🪥', text: 'Brush my teeth', kind: 'check', energy: 1 },
+  face: { id: 'face', emoji: '🧼', text: 'Wash my face', kind: 'check', energy: 1 },
+  bed: { id: 'bed', emoji: '🛏️', text: 'Make my bed', kind: 'check', energy: 1 },
+  declutter: { id: 'declutter', emoji: '🧹', text: 'Clean my room', kind: 'check', energy: 1 },
+  fold: { id: 'fold', emoji: '👕', text: 'Fold clothes', kind: 'check', energy: 1 },
+  laundry: { id: 'laundry', emoji: '🧺', text: 'Wash clothes', kind: 'check', energy: 1 },
+  plants: { id: 'plants', emoji: '🪴', text: 'Water the plants', kind: 'check', energy: 1 },
+  stepOut: { id: 'step_out', emoji: '🚪', text: 'Step outside my home', kind: 'check', energy: 1 },
+  pet: { id: 'pet', emoji: '🐾', text: 'Pet a dog or cat', kind: 'check', energy: 1 },
+  sunlight: { id: 'sunlight', emoji: '☀️', text: 'Get five minutes of sunlight', kind: 'check', energy: 1 },
+  putAway: { id: 'put_away', emoji: '📦', text: 'Put away one thing that is out of place (photo it)', kind: 'photo', energy: 2 },
+  outOfBed: { id: 'out_of_bed', emoji: '🌅', text: 'Get out of bed (photo the view)', kind: 'photo', energy: 2 },
+  shower: { id: 'shower', emoji: '🚿', text: 'Take a shower (photo the steam)', kind: 'photo', energy: 2 },
+  clothes: { id: 'clothes', emoji: '🧥', text: 'Change clothes (photo the outfit)', kind: 'photo', energy: 2 },
+  tomorrow: { id: 'tomorrow', emoji: '🌙', text: 'Set goals for tomorrow before bed', kind: 'call', energy: 3, question: 'Before you sleep: what are the two or three things that would make tomorrow a good day?' },
+  survive: { id: 'survive', emoji: '🛡️', text: 'Survive the day', kind: 'call', energy: 3, question: 'You made it through today. Tell me what actually happened, the good and the hard parts.' },
 } as const satisfies Record<string, Goal>;
 
 export const GOAL_CATALOG: Goal[] = Object.values(G);
@@ -170,7 +186,7 @@ export function buildStarterPlan(a: Answers): Goal[] {
   if (has('areas', 'nourish')) add(G.meal);
   if (has('routine', 'bad') || has('challenges', 'depression')) add(G.happy);
   if (has('stressors', 'screens')) add(G.outside);
-  for (const g of [G.grateful, G.photo, G.water, G.breaths, G.happy, G.outside]) { if (picks.length >= STARTER_PLAN_MIN) break; add(g); }
+  for (const g of [G.teeth, G.water, G.breaths, G.grateful, G.photo, G.happy, G.outside]) { if (picks.length >= STARTER_PLAN_MIN) break; add(g); }
   return picks.slice(0, STARTER_PLAN_MAX);
 }
 
