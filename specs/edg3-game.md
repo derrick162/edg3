@@ -78,6 +78,16 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - **Benches:** walk up to a fountain bench and press E / ✦ to sit (sit clip); any movement stands up.
 - **Demo loop (verified locally, desktop 1200×800 + phone 375×812):** before the call the workshop is dark and Vinyl wears the base outfit → `POST /api/game/dev/simulate` with a music answer (`{reset:true}` wipes the tester's world first) → reload: Vinyl has headphones, notes drift, the workshop lights up, the message panel opens → Take me there → he walks to the record player → E → reveal shot + card → saved via the existing discover flow (count drops, badge gone after reload).
 
+## 5e. 3D starter pack (2026-12-01, `public/game/models`)
+- **Loader:** `app/game/three/assets.ts` (`loadGlb` cached per URL, `cloneGlb` with per-instance materials, `meshesWithMaterial`, `nodeByName`). A missing or failed file resolves to null and the procedural placeholder simply stays, so the plaza never goes blank.
+- **Workshop** `workshop.glb` (front faces +Z = the group's door side) scaled 0.72 onto the 3×3 footprint; the procedural shell is removed when it loads, the point lights, door interaction point (`doorOf`) and tile collisions are untouched. Its `WorkshopWindow` material instances ramp from dark to amber (color + emissive) with the existing `workshopActive` flag, on real elapsed time, next to the door and window lights.
+- **Fountain** `fountain.glb` at the same centre, scale 1; `WaterBasin` / `WaterLowerTier` / `WaterUpperTier` take the renderer's animated cyan water material (UV offset shimmer) and the spray particles now start from the top tier (y 1.8). The basin lamps stay.
+- **Record player** `record-player.glb` replaces the procedural prop at the same tile; `Platter` + `RecordLabel` are re-parented under a pivot at their common centre and spin while the card is open; the floating ♪, "!" badge, ground ring, near prompt and `discover` save are unchanged.
+- **Headphones** `headphones.glb` are fitted to Vinyl's **neck bone** (scale 1.55, tilted back so the band sits behind the neck and the cups rest at the collarbones); they move with him and show once `av_headphones` is equipped. Checked from the front (reveal shot and walking toward the camera); the procedural pair remains the fallback until the file loads.
+- **Textures:** the pack's four terrain PNGs are byte-identical to `public/game/art/terrain` already used as the ground maps (verified by md5), so nothing changed there.
+- **Metals:** a dim `RoomEnvironment` PMREM (`scene.environmentIntensity 0.16`) was added so the pack's brushed brass and teal enamel reflect instead of rendering black; blue hour still leads.
+- **Vinyl** stays the procedural rig this pass; `references/vinyl-turnaround.png` is the brief for the future `vinyl.glb`, which `loadVinylRig` already prefers when present.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

@@ -124,6 +124,14 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late)** — **Edg3 Game: 3D starter pack integrated.** Derrick's `workshop.glb`,
+  `fountain.glb`, `record-player.glb` and `headphones.glb` (`public/game/models`) replace the
+  procedural placeholders at the same positions/scale (placeholders stay until each file loads or if
+  it fails). Workshop `WorkshopWindow` materials ramp to amber with the existing music unlock; the
+  record player spins its Platter+RecordLabel pivot while its card is open; headphones are fitted to
+  Vinyl's neck bone. Added a dim environment map so the pack's brass reads. Pack terrain textures were
+  already in use (identical files). Before/after + reveal verified on desktop and phone with the dev
+  simulate route; unlock state survives reload. Spec §5e.
 - **2026-12-01 (night)** — **Edg3 Game: playable 3D town (Three.js).** `/game` renders the plaza in
   3D by default (2D canvas kept as the `?renderer=2d` / no-WebGL fallback). Same tile map, state and
   API: `lib/game/layout3d.ts` derives fountain, cross walkway, 7 buildings (home/café/workshop),

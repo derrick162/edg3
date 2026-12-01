@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { MAP_W, MAP_H } from '@/lib/game/town';
 import { walkable, objectTileSet, findPath, standTileFor, benches3d, workshop3d, FOUNTAIN, SPAWN_3D } from '@/lib/game/layout3d';
@@ -71,6 +72,11 @@ export default function Town3D(props: Town3DProps) {
     const scene = new THREE.Scene();
     const sky = new THREE.Color(0x0b1026);
     scene.background = sky; scene.fog = new THREE.Fog(sky, 16, 34);
+    // A soft studio environment so brushed brass and the pack's metals read instead of going black
+    // (metallic PBR needs something to reflect). Kept dim so the blue-hour lighting still leads.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; pmrem.dispose();
+    scene.environment = envTex; scene.environmentIntensity = 0.16;
     const hemi = new THREE.HemisphereLight(0x5b6fc9, 0x141a2e, 1.7); scene.add(hemi);
     const moon = new THREE.DirectionalLight(0xa3b4ff, 1.5); moon.position.set(-6, 12, -5); scene.add(moon);
     // a few stars
@@ -82,6 +88,7 @@ export default function Town3D(props: Town3DProps) {
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 90);
     const town: TownHandles = buildTown(scene);
+    if (process.env.NODE_ENV !== 'production') (window as unknown as { __town?: TownHandles }).__town = town;
 
     // ── ambient particles (notes / petals / …) drift around the player ──
     const PN = 90;
@@ -290,7 +297,7 @@ export default function Town3D(props: Town3DProps) {
       else { camPos.lerp(wantPos, Math.min(1, fdt * (revealing ? 6 : 4))); camLook.lerp(wantLook, Math.min(1, fdt * 6)); }
       camera.position.copy(camPos); camera.lookAt(camLook);
 
-      town.update(t, fdt);
+      town.update(t, fdt, real);
       renderer.render(scene, camera);
 
       // screen anchor for the message panel (throttled)
@@ -313,7 +320,7 @@ export default function Town3D(props: Town3DProps) {
       for (const h of items.values()) { scene.remove(h.group); h.dispose(); }
       rig?.dispose(); town.dispose();
       starGeo.dispose(); (stars.material as THREE.Material).dispose(); pGeo.dispose(); pMat.dispose(); shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
-      renderer.dispose(); renderer.domElement.remove();
+      envTex.dispose(); renderer.dispose(); renderer.domElement.remove();
     };
     // The loop reads live props through propsRef; only the avatar identity needs a rebuild.
   }, [props.avatarId]);

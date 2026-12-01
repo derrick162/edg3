@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { ObjectSprite } from '@/lib/game/catalog';
 import { drawObject } from '../GameCanvas';
+import { loadGlb, cloneGlb, nodeByName, disposeObject, MODEL_URLS } from './assets';
 
 export interface ItemHandle {
   group: THREE.Group;
@@ -43,14 +44,17 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number): ItemHan
   const badge = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: track(badgeTexture()), transparent: true, depthTest: false })));
   badge.scale.set(0.45, 0.45, 1); badge.renderOrder = 10; group.add(badge);
 
-  let platter: THREE.Mesh | null = null;
+  let platter: THREE.Object3D | null = null;
   let notes: THREE.Sprite[] = [];
   let top = 1.0;
+  let disposed = false;
+  let glb: THREE.Object3D | null = null;
   if (sprite === 'recordPlayer') {
+    const placeholder = new THREE.Group(); group.add(placeholder);
     const wood = track(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.75 }));
     const dark = track(new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 }));
     const b = track(brass());
-    const m = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => { const mm = new THREE.Mesh(g, mat); mm.position.set(x, y, z); group.add(mm); return mm; };
+    const m = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => { const mm = new THREE.Mesh(g, mat); mm.position.set(x, y, z); placeholder.add(mm); return mm; };
     m(new THREE.BoxGeometry(0.7, 0.5, 0.5), wood, 0, 0.25, 0);            // cabinet
     m(new THREE.BoxGeometry(0.74, 0.08, 0.54), dark, 0, 0.54, 0);          // deck
     for (const sx of [-0.3, 0.3]) m(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 8), b, sx, 0.25, 0.26);
@@ -65,6 +69,21 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number): ItemHan
     // floating notes when playing
     const noteTex = track((() => { const c = document.createElement('canvas'); c.width = c.height = 32; const ctx = c.getContext('2d')!; ctx.fillStyle = '#fde68a'; ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.fillText('♪', 16, 26); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })());
     for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: noteTex, transparent: true, opacity: 0, depthTest: false }))); s.scale.set(0.25, 0.25, 1); s.renderOrder = 9; group.add(s); notes.push(s); }
+    // the pack's record player replaces the placeholder; Platter + RecordLabel spin together around their common centre
+    void loadGlb(MODEL_URLS.recordPlayer).then(src => {
+      if (!src || disposed) return;
+      const model = cloneGlb(src); glb = model;
+      const plat = nodeByName(model, 'Platter'), label = nodeByName(model, 'RecordLabel');
+      if (plat) {
+        const pivot = new THREE.Group(); pivot.position.copy(plat.position); model.add(pivot);
+        for (const n of [plat, label]) { if (!n) continue; n.position.sub(pivot.position); pivot.add(n); }
+        platter = pivot;
+      }
+      model.rotation.y = -Math.PI / 2; // tone arm toward the path
+      group.remove(placeholder); disposeObject(placeholder);
+      group.add(model);
+      top = 0.95;
+    });
   } else {
     const tex = track(artTexture(sprite));
     const bill = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 })));
@@ -86,6 +105,6 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number): ItemHan
       if (platter) platter.rotation.y += (s.playing ? 2.6 : 0) * dt;
       notes.forEach((n, i) => { const ph = ((t * 0.5) + i / 3) % 1; (n.material as THREE.SpriteMaterial).opacity = s.playing ? 1 - ph : 0; n.position.set(0.18 + Math.sin(t * 2 + i) * 0.12, 1.0 + ph * 0.9, 0.05); });
     },
-    dispose() { group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); disposables.forEach(d => d.dispose()); notes = []; },
+    dispose() { disposed = true; group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); if (glb) disposeObject(glb); disposables.forEach(d => d.dispose()); notes = []; },
   };
 }

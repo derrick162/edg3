@@ -13,6 +13,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb, cloneGlb, MODEL_URLS } from './assets';
 
 export type RigMode = 'idle' | 'walk' | 'sit';
 
@@ -123,6 +124,18 @@ export function buildVinylRig(): CharacterRig {
   headphones.position.set(0, 0.0, 0.01);
   headphones.visible = false;
   neck.add(headphones);
+  // the pack's brass headphones, fitted around the neck (band behind, cups at the collarbones); the
+  // procedural pair above stays until the file has loaded, and if it never does.
+  const procedural = [...headphones.children];
+  void loadGlb(MODEL_URLS.headphones).then(src => {
+    if (!src) return;
+    const m = cloneGlb(src);
+    m.scale.setScalar(1.55);
+    m.rotation.set(-Math.PI / 2 - 0.42, 0, 0);
+    m.position.set(0, 0.0, 0.015);
+    procedural.forEach(c => headphones.remove(c));
+    headphones.add(m);
+  });
 
   root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = false; o.receiveShadow = false; } });
 

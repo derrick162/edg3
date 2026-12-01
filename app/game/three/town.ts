@@ -9,16 +9,19 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TERRAIN_FILES } from '@/lib/game/art';
 import { MAP_W, MAP_H } from '@/lib/game/town';
 import { buildings3d, props3d, trees3d, tilesOf, FOUNTAIN, type Building3D } from '@/lib/game/layout3d';
+import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS } from './assets';
 
 export interface TownHandles {
   group: THREE.Group;
   /** Workshop windows + door light; ramps between dark and lit. */
   setWorkshopActive(on: boolean): void;
-  /** Per-frame animation (water, spray, lamp flicker). */
-  update(t: number, dt: number): void;
+  /** Per-frame animation (water, spray, lamp flicker). `real` = unclamped seconds since the last frame, for the unlock ramp. */
+  update(t: number, dt: number, real?: number): void;
   /** World position just outside each building's door (for framing / navigation). */
   doorOf(b: Building3D): THREE.Vector3;
   dispose(): void;
+  /** Dev-only introspection for the unlock ramp. */
+  debug(): Record<string, unknown>;
 }
 
 // ── materials ────────────────────────────────────────────────────────────────────────────────
@@ -99,22 +102,28 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   // ── fountain ──
   const stone = track(MAT.stone()), brass = track(MAT.brass());
   const f = new THREE.Group(); f.position.set(FOUNTAIN.x, 0, FOUNTAIN.z);
+  const glbs: THREE.Object3D[] = [];
+  let disposed = false;
+  const fountainPlaceholder = new THREE.Group(); f.add(fountainPlaceholder);
+  const fAdd = f.add.bind(f); f.add = (...objs: THREE.Object3D[]) => { fountainPlaceholder.add(...objs); return f; };
   f.add(cyl(FOUNTAIN.radius, FOUNTAIN.radius + 0.1, 0.55, stone, 0, 0.27, 0, 32));
-  f.add(mesh(new THREE.TorusGeometry(FOUNTAIN.radius + 0.02, 0.06, 10, 40), brass, 0, 0.55, 0)); f.children[1].rotation.x = Math.PI / 2;
+  const rim = mesh(new THREE.TorusGeometry(FOUNTAIN.radius + 0.02, 0.06, 10, 40), brass, 0, 0.55, 0); rim.rotation.x = Math.PI / 2; f.add(rim);
   const basinWater = mesh(new THREE.CircleGeometry(FOUNTAIN.radius - 0.1, 40), waterMat, 0, 0.5, 0); basinWater.rotation.x = -Math.PI / 2; f.add(basinWater);
-  f.add(cyl(0.22, 0.3, 1.1, stone, 0, 1.0, 0), mesh(new THREE.TorusGeometry(0.3, 0.04, 8, 24), brass, 0, 1.55, 0));
-  f.children[f.children.length - 1].rotation.x = Math.PI / 2;
+  const collar = mesh(new THREE.TorusGeometry(0.3, 0.04, 8, 24), brass, 0, 1.55, 0); collar.rotation.x = Math.PI / 2;
+  f.add(cyl(0.22, 0.3, 1.1, stone, 0, 1.0, 0), collar);
   f.add(cyl(0.75, 0.6, 0.18, stone, 0, 1.62, 0, 28));
   const bowlWater = mesh(new THREE.CircleGeometry(0.68, 28), waterMat, 0, 1.72, 0); bowlWater.rotation.x = -Math.PI / 2; f.add(bowlWater);
   f.add(cyl(0.1, 0.14, 0.5, brass, 0, 1.95, 0), mesh(new THREE.SphereGeometry(0.16, 14, 12), brass, 0, 2.25, 0));
+  f.add = fAdd; // everything below (lamps, spray) survives the GLB swap
   // brass lamps on the basin
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2 + Math.PI / 4;
-    const lampBox = box(0.16, 0.12, 0.16, track(MAT.lampGlass()), Math.cos(a) * (FOUNTAIN.radius - 0.05), 0.62, Math.sin(a) * (FOUNTAIN.radius - 0.05));
+    const lampBox = box(0.16, 0.12, 0.16, track(MAT.lampGlass()), Math.cos(a) * (FOUNTAIN.radius - 0.02), 0.42, Math.sin(a) * (FOUNTAIN.radius - 0.02));
     f.add(lampBox);
   }
   // spray particles
   const N = 220;
+  let sprayTop = 2.3;
   const sprayPos = new Float32Array(N * 3), sprayLife = new Float32Array(N), sprayVel = new Float32Array(N * 3);
   const sprayGeo = track(new THREE.BufferGeometry());
   sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
@@ -122,12 +131,22 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   const spray = new THREE.Points(sprayGeo, sprayMat); f.add(spray);
   const resetDrop = (i: number) => {
     const a = Math.random() * Math.PI * 2, r = Math.random() * 0.12, up = 2.3 + Math.random() * 1.2;
-    sprayPos[i * 3] = Math.cos(a) * r; sprayPos[i * 3 + 1] = 2.3; sprayPos[i * 3 + 2] = Math.sin(a) * r;
+    sprayPos[i * 3] = Math.cos(a) * r; sprayPos[i * 3 + 1] = sprayTop; sprayPos[i * 3 + 2] = Math.sin(a) * r;
     sprayVel[i * 3] = Math.cos(a) * (0.5 + Math.random() * 0.5); sprayVel[i * 3 + 1] = up; sprayVel[i * 3 + 2] = Math.sin(a) * (0.5 + Math.random() * 0.5);
     sprayLife[i] = Math.random() * 1.6;
   };
   for (let i = 0; i < N; i++) { resetDrop(i); sprayLife[i] = Math.random() * 1.6; }
   group.add(f);
+  // the pack's fountain replaces the placeholder shell at the same centre; its water nodes take the animated cyan material
+  void loadGlb(MODEL_URLS.fountain).then(src => {
+    if (!src || disposed) return;
+    const m = cloneGlb(src); glbs.push(m);
+    for (const w of meshesWithMaterial(m, 'CyanWater')) w.material = waterMat;
+    for (const st of meshesWithMaterial(m, 'GraphiteStone')) (st.material as THREE.MeshStandardMaterial).color.multiplyScalar(2.2);
+    f.remove(fountainPlaceholder); disposeObject(fountainPlaceholder);
+    f.add(m);
+    sprayTop = 1.8;
+  });
 
   // ── buildings ──
   const wallMats = { home: track(MAT.wallHome()), cafe: track(MAT.wallCafe()), workshop: track(MAT.wallWorkshop()) };
@@ -137,12 +156,17 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   let workshopLight: THREE.PointLight | null = null;
   let workshopDoorLight: THREE.PointLight | null = null;
   const doors = new Map<Building3D, THREE.Vector3>();
+  /** Pack window materials (one per instance) that ramp to amber on the unlock. */
+  const workshopWindowMats: THREE.MeshStandardMaterial[] = [];
 
   for (const b of buildings3d()) {
     const g = new THREE.Group(); g.position.set(b.cx, 0, b.cz);
     const dir = b.faces === 'south' ? 1 : -1; // door side on z
     if (b.faces === 'north') g.rotation.y = Math.PI;
     const h = b.kind === 'workshop' ? 2.4 : 2.7;
+    // procedural shell; the workshop's is swapped for the pack GLB once it loads (lights stay)
+    const shell = new THREE.Group(); g.add(shell);
+    const gAdd = g.add.bind(g); g.add = (...objs: THREE.Object3D[]) => { shell.add(...objs); return g; };
     g.add(box(2.9, h, 2.9, wallMats[b.kind], 0, h / 2, 0));
     g.add(box(3.05, 0.12, 3.05, track(MAT.stoneDark()), 0, 0.06, 0)); // plinth
     // roof: hip (home), gable-ish teal (café), low shed roof (workshop)
@@ -171,8 +195,20 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       g.add(box(1.1, 1.3, 0.06, track(MAT.stoneDark()), -0.85, 0.65, doorZ));
       for (let i = 0; i < 6; i++) g.add(box(1.0, 0.04, 0.03, brass, -0.85, 0.12 + i * 0.2, doorZ + 0.03 * dir));
       g.add(box(2.2, 0.3, 0.04, workshopWindowMat, 0, 2.05, doorZ));
+      g.add = gAdd;
       workshopLight = new THREE.PointLight(0xffa94d, 0, 9, 2); workshopLight.position.set(0, 1.4, doorZ + 0.3 * dir); g.add(workshopLight);
       workshopDoorLight = new THREE.PointLight(0xffb86b, 0, 6, 2); workshopDoorLight.position.set(0, 0.6, doorZ + 1.2 * dir); g.add(workshopDoorLight);
+      // pack workshop: front faces +Z in the file = this group's door side; scaled to sit on the 3x3 footprint
+      void loadGlb(MODEL_URLS.workshop).then(src => {
+        if (!src || disposed) return;
+        const m = cloneGlb(src); glbs.push(m);
+        m.scale.setScalar(0.72);
+        for (const w of meshesWithMaterial(m, 'WorkshopWindow')) workshopWindowMats.push(w.material as THREE.MeshStandardMaterial);
+        for (const st of meshesWithMaterial(m, 'GraphiteStone')) (st.material as THREE.MeshStandardMaterial).color.multiplyScalar(2.0);
+        g.remove(shell); disposeObject(shell);
+        g.add(m);
+        workshopOn = -1; // force the window ramp to re-apply to the new materials
+      });
     }
     if (b.kind === 'cafe') {
       // striped awning + warm light
@@ -253,7 +289,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     group,
     setWorkshopActive(on) { workshopTarget = on ? 1 : 0; },
     doorOf(b) { return (doors.get(b) ?? new THREE.Vector3(b.cx, 0, b.cz + 2)).clone(); },
-    update(t, dt) {
+    update(t, dt, real = dt) {
       waterTex.offset.set(t * 0.015, t * 0.02);
       for (let i = 0; i < N; i++) {
         sprayLife[i] += dt;
@@ -265,16 +301,25 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       sprayGeo.attributes.position.needsUpdate = true;
       lampLights.forEach((l, i) => { l.intensity = 16 + Math.sin(t * 7 + i * 1.7) * 0.8; });
       if (workshopOn !== workshopTarget) {
-        workshopOn += Math.sign(workshopTarget - workshopOn) * Math.min(Math.abs(workshopTarget - workshopOn), dt * 0.8);
+        if (workshopOn < 0) workshopOn = 0;
+        workshopOn += Math.sign(workshopTarget - workshopOn) * Math.min(Math.abs(workshopTarget - workshopOn), Math.max(Math.min(real, 3), 0.0001) * 0.8);
         workshopWindowMat.color.lerpColors(new THREE.Color(0x1a2130), new THREE.Color(0xffd9a0), workshopOn);
         workshopWindowMat.emissive.lerpColors(new THREE.Color(0x0a0f1a), new THREE.Color(0xffa94d), workshopOn);
         workshopWindowMat.emissiveIntensity = 0.3 + 1.7 * workshopOn;
+        for (const wm of workshopWindowMats) {
+          wm.color.lerpColors(new THREE.Color(0x0a1417), new THREE.Color(0xffd9a0), workshopOn);
+          wm.emissive.lerpColors(new THREE.Color(0x000000), new THREE.Color(0xffa94d), workshopOn);
+          wm.emissiveIntensity = 2.0 * workshopOn;
+        }
         if (workshopLight) workshopLight.intensity = 22 * workshopOn;
         if (workshopDoorLight) workshopDoorLight.intensity = 12 * workshopOn;
       }
     },
+    debug() { return { workshopOn, workshopTarget, packWindowMats: workshopWindowMats.length, light: workshopLight?.intensity ?? null, door: workshopDoorLight?.intensity ?? null, glbs: glbs.length, disposed }; },
     dispose() {
+      disposed = true;
       scene.remove(group);
+      glbs.forEach(disposeObject);
       group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
       disposables.forEach(d => d.dispose());
     },
