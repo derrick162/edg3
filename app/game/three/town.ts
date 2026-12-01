@@ -144,14 +144,35 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   for (let i = 0; i < N; i++) { resetDrop(i); sprayLife[i] = Math.random() * 1.6; }
   group.add(f);
   // the pack's fountain replaces the placeholder shell at the same centre; its water nodes take the animated cyan material
-  void loadGlb(MODEL_URLS.fountain).then(src => {
+  // cascade streams: a scrolling highlight texture gives the static stream meshes a downward flow
+  const cascadeTex = track((() => {
+    const c = document.createElement('canvas'); c.width = 16; c.height = 128; const ctx = c.getContext('2d')!;
+    const g = ctx.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,255,255,0.15)'); g.addColorStop(0.3, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,0.2)'); g.addColorStop(0.8, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0.15)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 16, 128);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); return t;
+  })());
+  const cascadeMat = track(new THREE.MeshStandardMaterial({ color: 0x8fe8ff, emissive: 0x2fb8d8, emissiveIntensity: 0.7, map: cascadeTex, alphaMap: cascadeTex, transparent: true, opacity: 0.85, roughness: 0.2, metalness: 0.1, depthWrite: false }));
+  // ripples on the lower basin: a few expanding rings cycling at random spots
+  const rippleGroup = new THREE.Group(); rippleGroup.visible = false; f.add(rippleGroup);
+  const rippleMat = track(new THREE.MeshBasicMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+  const ripples: Array<{ m: THREE.Mesh; t: number; life: number }> = [];
+  for (let i = 0; i < 7; i++) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), rippleMat.clone()); track(m.material as THREE.Material);
+    m.rotation.x = -Math.PI / 2; rippleGroup.add(m); ripples.push({ m, t: Math.random() * 2.2, life: 2.2 });
+  }
+  const placeRipple = (r: { m: THREE.Mesh }) => { const a = Math.random() * Math.PI * 2, d = 0.25 + Math.random() * 0.8; r.m.position.set(Math.cos(a) * d, 0.455, Math.sin(a) * d); };
+  ripples.forEach(placeRipple);
+  let fountainHasPlume = true;
+  void loadGlb(MODEL_URLS.plazaFountain).then(s => s ?? loadGlb(MODEL_URLS.fountain)).then(src => {
     if (!src || disposed) return;
     const m = cloneGlb(src); glbs.push(m);
-    for (const w of meshesWithMaterial(m, 'CyanWater')) w.material = waterMat;
+    const isPlaza = !!(m.getObjectByName('Lower_basin') ?? m.getObjectByName('Lower basin')); // GLTFLoader turns spaces into underscores
+    for (const w of [...meshesWithMaterial(m, 'CyanWater'), ...meshesWithMaterial(m, 'Fountain water')]) w.material = waterMat;
     for (const st of meshesWithMaterial(m, 'GraphiteStone')) (st.material as THREE.MeshStandardMaterial).color.multiplyScalar(2.2);
+    for (const c of meshesWithMaterial(m, 'Rim cascades')) c.material = cascadeMat;
     f.remove(fountainPlaceholder); disposeObject(fountainPlaceholder);
     f.add(m);
-    sprayTop = 1.8;
+    if (isPlaza) { fountainHasPlume = false; spray.visible = false; rippleGroup.visible = true; } else sprayTop = 1.8;
   });
 
   // ── buildings ──
@@ -242,6 +263,9 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   // ── props: lamps, benches, planters, signpost, bollards, railings, gold trees ──
   const lampGlass = track(MAT.lampGlass());
   const lampLights: THREE.PointLight[] = [];
+  const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const lampShells: Array<{ g: THREE.Group; shell: THREE.Group; light: THREE.PointLight }> = [];
+  const benchShells: Array<{ g: THREE.Group; shell: THREE.Group }> = [];
   const leafGold = track(MAT.leafGold()), leafGoldDark = track(MAT.leafGoldDark()), leafTeal = track(MAT.leafTeal()), leafTealDark = track(MAT.leafTealDark()), trunk = track(MAT.trunk());
   const goldTree = (x: number, z: number, s = 1) => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s);
@@ -253,16 +277,22 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     switch (p.sprite) {
       case 'lamp': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-        g.add(cyl(0.05, 0.08, 1.9, track(MAT.stoneDark()), 0, 0.95, 0, 10), cyl(0.14, 0.18, 0.08, brass, 0, 0.04, 0, 12));
-        g.add(box(0.26, 0.3, 0.26, lampGlass, 0, 2.05, 0), box(0.34, 0.06, 0.34, brass, 0, 2.23, 0), mesh(new THREE.ConeGeometry(0.1, 0.12, 8), brass, 0, 2.32, 0));
+        const shell = new THREE.Group(); g.add(shell);
+        shell.add(cyl(0.05, 0.08, 1.9, track(MAT.stoneDark()), 0, 0.95, 0, 10), cyl(0.14, 0.18, 0.08, brass, 0, 0.04, 0, 12));
+        shell.add(box(0.26, 0.3, 0.26, lampGlass, 0, 2.05, 0), box(0.34, 0.06, 0.34, brass, 0, 2.23, 0), mesh(new THREE.ConeGeometry(0.1, 0.12, 8), brass, 0, 2.32, 0));
         const light = new THREE.PointLight(0xffb347, 16, 9, 2); light.position.set(0, 2.0, 0); g.add(light); lampLights.push(light);
+        // soft amber pool on the pavement under every lantern
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 32), lampPoolMat); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.05; g.add(pool);
+        lampShells.push({ g, shell, light });
         group.add(g); break;
       }
       case 'bench': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-        g.rotation.y = Math.atan2(FOUNTAIN.x - p.x, FOUNTAIN.z - p.z); // seat faces the fountain, backrest away
-        g.add(box(1.5, 0.08, 0.5, woodWarm, 0, 0.45, 0), box(1.5, 0.45, 0.07, woodWarm, 0, 0.75, -0.24));
-        for (const sx of [-0.62, 0.62]) g.add(box(0.08, 0.45, 0.5, brass, sx, 0.22, 0), box(0.08, 0.5, 0.08, brass, sx, 0.75, -0.24));
+        g.rotation.y = Math.atan2(FOUNTAIN.x - p.x, FOUNTAIN.z - p.z); // seat faces the fountain (+z), backrest away
+        const shell = new THREE.Group(); g.add(shell);
+        shell.add(box(1.5, 0.08, 0.5, woodWarm, 0, 0.45, 0), box(1.5, 0.45, 0.07, woodWarm, 0, 0.75, -0.24));
+        for (const sx of [-0.62, 0.62]) shell.add(box(0.08, 0.45, 0.5, brass, sx, 0.22, 0), box(0.08, 0.5, 0.08, brass, sx, 0.75, -0.24));
+        benchShells.push({ g, shell });
         group.add(g); break;
       }
       case 'planterGrass': case 'planterBlue': {
@@ -288,6 +318,18 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       default: break;
     }
   }
+  // plaza pack: lampposts (ground at 0, diffuser ≈ 2.67 authored; scaled 0.85) and benches (1.82 m authored; scaled 0.85, seat +z)
+  void loadGlb(MODEL_URLS.plazaLamp).then(src => {
+    if (!src || disposed) return;
+    const tpl = flattenByMaterial(src); foliage.push(tpl);
+    for (const mm of tpl.children) { const mat = (mm as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mat.name === 'Lantern diffuser') { mat.emissive.set(0xffb060); mat.emissiveIntensity = 2.2; mat.color.set(0xffe0b0); } }
+    for (const l of lampShells) { l.g.remove(l.shell); disposeObject(l.shell); l.g.add(instanceOf(tpl, 0, 0, 0.85, 0)); l.light.position.y = 2.67 * 0.85 - 0.15; }
+  });
+  void loadGlb(MODEL_URLS.plazaBench).then(src => {
+    if (!src || disposed) return;
+    const tpl = flattenByMaterial(src); foliage.push(tpl);
+    for (const b of benchShells) { b.g.remove(b.shell); disposeObject(b.shell); b.g.add(instanceOf(tpl, 0, 0, 0.85, 0)); }
+  });
   // map trees: teal hedge on the border, gold inside — procedural until the pack trees load
   const placeholderTrees = new THREE.Group(); group.add(placeholderTrees);
   const goldSpots: Array<{ x: number; z: number; s: number }> = [];
@@ -355,6 +397,11 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     doorOf(b) { return (doors.get(b) ?? new THREE.Vector3(b.cx, 0, b.cz + 2)).clone(); },
     update(t, dt, real = dt) {
       waterTex.offset.set(t * 0.015, t * 0.02);
+      cascadeTex.offset.y = -t * 0.9;
+      if (rippleGroup.visible) for (const r of ripples) {
+        r.t += dt; if (r.t > r.life) { r.t = 0; placeRipple(r); }
+        const k = r.t / r.life; const sc = 0.08 + k * 0.5; r.m.scale.set(sc, sc, sc); (r.m.material as THREE.MeshBasicMaterial).opacity = 0.32 * (1 - k) * Math.min(1, k * 6);
+      }
       for (let i = 0; i < N; i++) {
         sprayLife[i] += dt;
         if (sprayLife[i] > 1.6) { resetDrop(i); continue; }
@@ -364,6 +411,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       }
       sprayGeo.attributes.position.needsUpdate = true;
       lampLights.forEach((l, i) => { l.intensity = 16 + Math.sin(t * 7 + i * 1.7) * 0.8; });
+      void fountainHasPlume;
       if (workshopOn !== workshopTarget) {
         if (workshopOn < 0) workshopOn = 0;
         workshopOn += Math.sign(workshopTarget - workshopOn) * Math.min(Math.abs(workshopTarget - workshopOn), Math.max(Math.min(real, 3), 0.0001) * 0.8);

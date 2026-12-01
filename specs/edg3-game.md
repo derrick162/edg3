@@ -115,6 +115,9 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - **Chat text:** em/en dashes from the model become ", " (the previous replacement dropped the space); the avatar prompt asks for natural phrasing ("take a walk down it"), not "walk it".
 - **Character builder v3** (`vinylBuilder3.ts`): the turnaround sheet is cut into front/side/back views (`public/game/dev-out/ref-*.png`, edge-extended), the body is shaped to measured silhouettes (torso rings, puffy A-pose sleeves), curls are clumps over the scalp, and every triangle samples the view matching its normal. Exported as `vinyl-v2.glb` + renders for approval; **not swapped in** until Derrick approves the side-by-side.
 
+## 5j. Plaza prop pack (2026-12-01)
+Derrick's `plaza-bench.glb`, `plaza-fountain.glb`, `plaza-lamppost.glb` (`public/game/models`) replace the procedural bench, fountain and lamp shells at the same positions and scale (0.85 for lamps/benches; collisions, interactions and the bench "sit" prompt unchanged). Fountain: the pack's static water gets the scrolling water material; its `Rim cascades` meshes get a scrolling highlight texture so the water reads as falling; the old spray plume is hidden and replaced by 7 soft expanding ripples on the lower basin (GLTFLoader renames nodes with spaces to underscores: `Lower_basin`). Lamps: diffuser emissive amber, point light at the lantern's height, plus an additive soft amber pool decal on the paving under every lantern. Starter-pack fountain and procedural shells stay as fallbacks if a file fails to load. Verified desktop + phone (`public/game/dev-out/props-before-after.jpg`).
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 
@@ -124,6 +127,12 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 3. Demo path: Settings → Calls → **Call me now** (manual) → answer → reopen `/game` → find the change. Repeat next day (or Call me now again) for the second change.
 4. `AUTO_CALLS_PAUSED=1` (the briefing kill switch) does **not** gate game calls; players opt in per-player and can pause in the game. Quiet hours (no calls before 7 AM local) still apply.
 5. Test the reveal on an older Android phone early: `/game` at the deployed URL; sound needs one tap on 🔊.
+
+## 7b. Design backlog (Derrick, 2026-12-01 — discuss before building)
+- **Momentum, not energy decay (agreed direction):** a bar that only rewards. Calls, walking around, interacting with objects and chat activity all raise it. Low momentum = the town settles into cozy twilight / gentle rain (never a red warning, never guilt); high momentum = golden-hour light, fireflies, bustle. "Overcharge" perks later (faster build animations, a travelling merchant, bonus skill XP).
+- **Gratitude fountain:** when a call mentions thanking someone or appreciating a moment, a glowing gratitude coin or floating lantern spawns at the fountain (personal; shared version later).
+- **Life-experience skill trees:** the call interpreter quietly tags themes into soft skills (Resilience, Clarity, Curiosity, Empathy…); levelling a skill unlocks a town district. Needs a discussion before rollout.
+- **Avatar chat with a distinct job:** "mirror and coach": the avatar remembers call content and names patterns the player misses ("you sounded more energized about the design project than the finance roles"); **micro-quests** around town: it points at objects from past calls and proposes a 3-minute action beside them.
 
 ## 8. Not in the MVP
 Multiplayer / friends, tap-to-move pathfinding, sprite art, sharing, Vapi tools being hidden on game calls (the calendar tools are still attached; the prompt forbids using them).

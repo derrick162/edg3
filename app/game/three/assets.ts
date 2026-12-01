@@ -20,6 +20,10 @@ export const MODEL_URLS = {
   treeGold: '/game/models/tree-gold.glb',
   shrub: '/game/models/shrub.glb',
   grassTuft: '/game/models/ornamental-grass.glb',
+  // plaza prop replacements
+  plazaBench: '/game/models/plaza-bench.glb',
+  plazaFountain: '/game/models/plaza-fountain.glb',
+  plazaLamp: '/game/models/plaza-lamppost.glb',
 } as const;
 
 export const PAVING_MAPS = {
