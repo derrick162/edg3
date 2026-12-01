@@ -13,7 +13,7 @@ export const MODEL_URLS = {
   fountain: '/game/models/fountain.glb',
   recordPlayer: '/game/models/record-player.glb',
   headphones: '/game/models/headphones.glb',
-  vinyl: '/game/models/vinyl.glb',
+  vinyl: '/game/models/vinyl-head-fix.glb',
   // workshop realism pack
   workshopDetail: '/game/models/workshop-detail.glb',
   treeGreen: '/game/models/tree-green.glb',

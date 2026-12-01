@@ -109,10 +109,10 @@ export default function VinylBuilderPage() {
 
   const doExport = async () => {
     const blob = await api.current!.exportGlb(); say(`GLB exported: ${(blob.size / 1024).toFixed(0)} KB`);
-    if (await upload('vinyl-v2.glb', blob)) { await api.current!.reloadFromGlb('/game/dev-out/vinyl-v2.glb'); say('reloaded the exported GLB into the viewer (what the game will load)'); }
+    if (await upload('vinyl-head-fix.glb', blob)) { await api.current!.reloadFromGlb('/game/dev-out/vinyl-head-fix.glb'); say('reloaded the exported GLB into the viewer (what the game will load)'); }
   };
   /** Diagnostics on the ACTUAL exported GLB: rest pose, gray then textured, same framing; plus idle + walk frames. */
-  const doDiagnostics = async (glb = '/game/dev-out/vinyl-v2.glb') => {
+  const doDiagnostics = async (glb = '/game/dev-out/vinyl-head-fix.glb') => {
     await api.current!.reloadFromGlb(glb); say(`loaded ${glb}`);
     api.current!.setClip('Idle');
     for (const gray of [true, false]) {

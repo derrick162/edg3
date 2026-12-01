@@ -63,7 +63,7 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math
 function seeded(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
 type Weights = (y: number, x: number, z: number) => Array<[string, number]>;
-type Part = { geo: THREE.BufferGeometry; weights: Weights; viewBias?: Partial<Record<ViewKey, number>>; /** pull the sampled footprint toward the part's own centreline so limb edges never hit the drawn silhouette */ shrink?: number; /** hair: own material, sampled from the back view's curl mass regardless of facing */ hair?: boolean };
+type Part = { geo: THREE.BufferGeometry; weights: Weights; viewBias?: Partial<Record<ViewKey, number>>; /** pull the sampled footprint toward the part's own centreline so limb edges never hit the drawn silhouette */ shrink?: number; /** hair: own material, sampled from the back view's curl mass regardless of facing */ hair?: boolean; /** optional remap of the sample point from the vertex + face normal (null = unchanged) */ sampleAt?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => [number, number, number] | null };
 
 export interface BuiltVinyl { root: THREE.Group; mesh: THREE.SkinnedMesh; skeleton: THREE.Skeleton; clips: THREE.AnimationClip[]; atlas: HTMLCanvasElement | null }
 
@@ -118,13 +118,23 @@ export function buildVinyl(): BuiltVinyl {
       const chinZ = t < -0.55 && z > 0 ? 1 + 0.1 * (-t - 0.55) : 1;       // the chin comes forward a touch
       x *= 1.03 * jaw * cheek; z *= (z > 0 ? 0.98 * chinZ : 1.04) * jaw;
       y *= t < 0 ? 1.06 : 1.0;                                            // only a little taller than wide
-      // under the jaw the skull flows into the neck instead of closing like a ball (no crease / "patch" at the chin)
-      if (t < -0.62) { const under = (-t - 0.62) / 0.38, rad = Math.hypot(x, z), minR = 0.054 * Math.min(1, under * 1.4); if (rad > 1e-6 && rad < minR) { x *= minR / rad; z *= minR / rad; } }
+      // the jaw: below t = -0.7 the ball is flattened into a chin plane (local y ≈ -0.085 … -0.095) and its footprint
+      // eases toward the neck radius, so the chin bottom is a short, flat underside that meets the neck — not a ball
+      // that keeps going down into a long bare "second chin"
+      if (t < -0.78) {
+        const under = (-t - 0.78) / 0.22;                                 // 0 at the jaw line … 1 at the very bottom
+        y = -0.088 - under * 0.008;
+        const rad = Math.hypot(x, z), want = THREE.MathUtils.lerp(rad, 0.056, under * under);
+        if (rad > 1e-6) { x *= want / rad; z *= want / rad; }
+      }
       p.setXYZ(i, x, y, z);
     }
-    headG.computeVertexNormals(); headG.translate(0, 1.645, 0.0); add(headG, one('head'), { front: 0.6 }); }
+    headG.computeVertexNormals(); headG.translate(0, 1.645, 0.0);
+    // underside triangles (normal pointing down) sample the sheet's chin row, squeezed to the chin width, so the
+    // flat of the jaw carries the beard tip / under-chin shade rather than neck or collar pixels
+    parts.push({ geo: headG, weights: one('head'), viewBias: { front: 0.72 }, sampleAt: (x, y, z, _nx, ny) => ny < -0.8 ? [x * 0.55, 1.553, z] : null }); }
   // nose + ears (at the sheet's nose / ear height)
-  { const nose = new THREE.SphereGeometry(0.015, 14, 10); nose.scale(0.9, 1.1, 1.2); nose.translate(0, 1.632, 0.094); add(nose, one('head'), { front: 0.8 });
+  { const nose = new THREE.SphereGeometry(0.014, 14, 10); nose.scale(0.8, 1.1, 0.9); nose.translate(0, 1.631, 0.094); add(nose, one('head'), { front: 3 }, 0.5);
     for (const s of [-1, 1]) { const ear = new THREE.SphereGeometry(0.02, 12, 10); ear.scale(0.5, 1.1, 0.8); ear.translate(s * 0.1, 1.65, -0.012); add(ear, one('head'), { side: 0.4 }); } }
   // curls: clumps over the scalp (above the hairline in front, down to the nape at the back)
   { const rnd = seeded(11);
@@ -194,6 +204,7 @@ export function buildVinyl(): BuiltVinyl {
     for (let v = grp.start; v < grp.start + grp.count; v += 3) {
       // face normal → view (bias lets a part prefer a view, e.g. the face prefers the front)
       const nx = (nrm.getX(v) + nrm.getX(v + 1) + nrm.getX(v + 2)) / 3, nz = (nrm.getZ(v) + nrm.getZ(v + 1) + nrm.getZ(v + 2)) / 3;
+      const ny = (nrm.getY(v) + nrm.getY(v + 1) + nrm.getY(v + 2)) / 3;
       const bias = part.viewBias ?? {};
       const scoreFront = Math.max(0, nz) + (bias.front ?? 0), scoreBack = Math.max(0, -nz) + (bias.back ?? 0), scoreSide = Math.abs(nx) + (bias.side ?? 0);
       const view: ViewKey = part.hair ? 'back' : scoreFront >= scoreBack && scoreFront >= scoreSide ? 'front' : scoreBack >= scoreSide ? 'back' : 'side';
@@ -201,8 +212,10 @@ export function buildVinyl(): BuiltVinyl {
       for (let k = 0; k < 3; k++) {
         const x = pos.getX(v + k), y = pos.getY(v + k), z = pos.getZ(v + k);
         const sk = part.shrink ?? 1;
+        const remap = part.sampleAt?.(x, y, z, nx, ny, nz) ?? null;
         const [u, vv] = part.hair
           ? projectUV('back', x * 0.75, 1.71 + (y - 1.71) * 0.7, z)
+          : remap ? projectUV(view, remap[0], remap[1], remap[2])
           : projectUV(view, sk === 1 ? x : cxP + (x - cxP) * sk, y, sk === 1 ? z : czP + (z - czP) * sk);
         uv[(v + k) * 2] = u; uv[(v + k) * 2 + 1] = vv;
         const ws = part.weights(y, x, z).filter(([, w]) => w > 0.0001).slice(0, 4);
