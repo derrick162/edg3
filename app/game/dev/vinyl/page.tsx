@@ -18,7 +18,7 @@ const W = 900, H = 640;
 export default function VinylBuilderPage() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [log, setLog] = useState<string[]>([]);
-  const api = useRef<{ render(): void; setClip(n: string): void; exportGlb(): Promise<Blob>; shot(view: string): Promise<Blob>; walkFrames(n: number): Promise<Blob[]>; reloadFromGlb(url: string): Promise<void> } | null>(null);
+  const api = useRef<{ render(): void; setClip(n: string): void; setGray(on: boolean): void; exportGlb(): Promise<Blob>; shot(view: string, time?: number): Promise<Blob>; walkFrames(n: number, view?: string): Promise<Blob[]>; reloadFromGlb(url: string): Promise<void> } | null>(null);
   const say = (m: string) => setLog(l => [...l.slice(-30), m]);
 
   useEffect(() => {
@@ -55,6 +55,22 @@ export default function VinylBuilderPage() {
       if (view === 'back') set(0, 1.0, -4.4, 0.92);
       if (view === 'closeup') set(0.3, h * 0.86, 1.6, h * 0.78, 30);
       if (view === 'three-quarter') set(2.8, 1.1, 3.4, 0.92);
+      // waist-up diagnostics (rest pose): same framing for gray + textured, front / profile / three-quarter
+      if (view === 'waist-front') set(0, 1.32, 2.3, 1.3, 28);
+      if (view === 'waist-profile') set(2.3, 1.32, 0, 1.3, 28);
+      if (view === 'waist-three-quarter') set(1.55, 1.32, 1.7, 1.3, 28);
+      if (view === 'head-front') set(0, 1.6, 1.1, 1.58, 26);
+      if (view === 'head-profile') set(1.1, 1.6, 0, 1.58, 26);
+    };
+    // plain gray clay override (skinning follows the mesh), to judge geometry apart from the texture
+    const grayMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.75, metalness: 0 });
+    const saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    const setGray = (on: boolean) => {
+      built.root.traverse(o => {
+        const m = o as THREE.Mesh; if (!m.isMesh) return;
+        if (on) { if (!saved.has(m)) saved.set(m, m.material); m.material = grayMat; }
+        else if (saved.has(m)) { m.material = saved.get(m)!; saved.delete(m); }
+      });
     };
     const shotNow = (): Promise<Blob> => { renderer.render(scene, camera); return new Promise(res => renderer.domElement.toBlob(b => res(b!), 'image/png')); };
 
@@ -66,9 +82,10 @@ export default function VinylBuilderPage() {
         const buf = await exporter.parseAsync(built.root, { binary: true, animations: built.clips, onlyVisible: true }) as ArrayBuffer;
         return new Blob([buf], { type: 'model/gltf-binary' });
       },
-      async shot(view) { frame(view); mixer.setTime(0); return shotNow(); },
-      async walkFrames(n) {
-        frame('three-quarter'); api.current!.setClip('Walk');
+      setGray(on) { setGray(on); },
+      async shot(view, time = 0) { frame(view); mixer.setTime(time); return shotNow(); },
+      async walkFrames(n, view = 'three-quarter') {
+        frame(view); api.current!.setClip('Walk');
         const out: Blob[] = [];
         for (let i = 0; i < n; i++) { mixer.setTime((i / n) * 1.0 * 2); out.push(await shotNow()); }
         api.current!.setClip('Idle');
@@ -76,7 +93,7 @@ export default function VinylBuilderPage() {
       },
       async reloadFromGlb(url) {
         const gltf = await new GLTFLoader().loadAsync(url + '?t=' + Date.now());
-        scene.remove(built.root);
+        saved.clear(); scene.remove(built.root);
         const root = new THREE.Group(); root.add(gltf.scene);
         built = { ...built, root, clips: gltf.animations };
         scene.add(root); mixer = new THREE.AnimationMixer(root); setupActions();
@@ -93,6 +110,24 @@ export default function VinylBuilderPage() {
   const doExport = async () => {
     const blob = await api.current!.exportGlb(); say(`GLB exported: ${(blob.size / 1024).toFixed(0)} KB`);
     if (await upload('vinyl-v2.glb', blob)) { await api.current!.reloadFromGlb('/game/dev-out/vinyl-v2.glb'); say('reloaded the exported GLB into the viewer (what the game will load)'); }
+  };
+  /** Diagnostics on the ACTUAL exported GLB: rest pose, gray then textured, same framing; plus idle + walk frames. */
+  const doDiagnostics = async (glb = '/game/dev-out/vinyl-v2.glb') => {
+    await api.current!.reloadFromGlb(glb); say(`loaded ${glb}`);
+    api.current!.setClip('Idle');
+    for (const gray of [true, false]) {
+      api.current!.setGray(gray);
+      for (const v of ['waist-front', 'waist-profile', 'waist-three-quarter', 'head-front', 'head-profile']) await upload(`diag-${gray ? 'gray' : 'tex'}-${v}.png`, await api.current!.shot(v));
+    }
+    api.current!.setGray(false);
+    say('diagnostics done');
+  };
+  const doMotion = async () => {
+    api.current!.setClip('Idle');
+    for (let i = 0; i < 8; i++) await upload(`idle-${String(i).padStart(2, '0')}.png`, await api.current!.shot('waist-three-quarter', i * 0.5));
+    const frames = await api.current!.walkFrames(12, 'waist-three-quarter');
+    for (let i = 0; i < frames.length; i++) await upload(`walkw-${String(i).padStart(2, '0')}.png`, frames[i]);
+    say('motion frames done');
   };
   const doRenders = async () => {
     for (const v of ['front', 'profile', 'back', 'closeup']) await upload(`vinyl-${v}.png`, await api.current!.shot(v));
@@ -112,6 +147,10 @@ export default function VinylBuilderPage() {
         {['front', 'profile', 'back', 'closeup', 'three-quarter'].map(v => <button key={v} type="button" onClick={() => void api.current?.shot(v)}>{v}</button>)}
         <button type="button" onClick={() => void doExport()} data-testid="export">Export GLB → dev-out</button>
         <button type="button" onClick={() => void doRenders()} data-testid="renders">Renders + walk frames</button>
+        <button type="button" onClick={() => void doDiagnostics()} data-testid="diag">Diagnostics (exported GLB)</button>
+        <button type="button" onClick={() => void doMotion()} data-testid="motion">Idle + walk frames (waist)</button>
+        <button type="button" onClick={() => api.current?.setGray(true)}>gray</button>
+        <button type="button" onClick={() => api.current?.setGray(false)}>textured</button>
       </div>
       <pre style={{ fontSize: 12, color: '#9ad', marginTop: 10, whiteSpace: 'pre-wrap' }}>{log.join('\n')}</pre>
     </div>

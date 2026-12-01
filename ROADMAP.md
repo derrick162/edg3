@@ -124,6 +124,11 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 9)** — **Edg3 Game: Vinyl v4 head/neck, pond, scroll zoom.** Vinyl's skull reshaped
+  to the turnaround (full cheeks, round jaw, chin flowing into a short neck under a raised collar), hair as
+  its own dark-curl material, JPEG textures + indexed mesh (GLB 1.3 MB); swapped into the game after
+  gray/textured diagnostics and idle/walk checks. The lawn pond is now sunken dark water with banks, lily
+  pads and reeds (was a flat cyan slab). Mouse wheel zooms the town out to a near-overview. Spec §5m.
 - **2026-12-01 (late, 8)** — **Edg3 Game: storage.** Found town items leave the lawn in batches of
   three (server rule `assignStorage`; avatar/ambient items never) and live in a new 🗃️ Storage panel
   with a Look button; new items keep appearing on the lawn. Toast when a batch is tidied. +3 tests.

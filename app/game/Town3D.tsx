@@ -72,7 +72,7 @@ export default function Town3D(props: Town3DProps) {
 
     const scene = new THREE.Scene();
     const sky = new THREE.Color(0x0b1026);
-    scene.background = sky; scene.fog = new THREE.Fog(sky, 16, 34);
+    scene.background = sky; const fog = new THREE.Fog(sky, 16, 34); scene.fog = fog;
     // A soft studio environment so brushed brass and the pack's metals read instead of going black
     // (metallic PBR needs something to reflect). Kept dim so the blue-hour lighting still leads.
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -106,6 +106,16 @@ export default function Town3D(props: Town3DProps) {
 
     // ── character ──
     const player = { x: SPAWN_3D.x, z: SPAWN_3D.z, yaw: 0, moving: false, sitting: false, phase: 0 }; // yaw 0 = facing the camera (south)
+    if (process.env.NODE_ENV !== 'production') { // dev captures: ?spawn=x,z
+      const sp = new URLSearchParams(window.location.search).get('spawn')?.split(',').map(Number);
+      if (sp && sp.length === 2 && sp.every(Number.isFinite)) { player.x = sp[0]; player.z = sp[1]; }
+    }
+    // scroll-wheel zoom: 1 = the normal walking view (the closest it gets), up to ZOOM_MAX pulls the camera up and back
+    // until most of the town is in frame. Scroll down = zoom out, scroll up = zoom in. The reveal shot ignores it.
+    const ZOOM_MAX = 3.4;
+    let zoom = 1, zoomTarget = 1;
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomTarget = THREE.MathUtils.clamp(zoomTarget * Math.exp(e.deltaY * 0.0012), 1, ZOOM_MAX); };
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
     let fixedDt = 0;
     if (process.env.NODE_ENV !== 'production') {
       const m = /[?&]spawn=(\d+),(\d+)/.exec(window.location.search);
@@ -297,7 +307,14 @@ export default function Town3D(props: Town3DProps) {
 
       // cameras
       const px = THREE.MathUtils.clamp(player.x, 3, MAP_W - 3), pz = THREE.MathUtils.clamp(player.z, 4, MAP_H - 2);
-      followPos.set(px, portrait ? 5.6 : 4.4, pz + (portrait ? 6.4 : 5.0)); followLook.set(px, 1.0, pz - 0.5);
+      zoom += (zoomTarget - zoom) * Math.min(1, fdt * 6);
+      // zoomed out, the camera also drifts toward the town centre so the whole plaza stays in frame
+      const zk = (zoom - 1) / (ZOOM_MAX - 1);
+      const cx = THREE.MathUtils.lerp(px, MAP_W / 2, zk * 0.7), cz = THREE.MathUtils.lerp(pz, MAP_H / 2, zk * 0.7);
+      // zooming out tilts the camera toward top-down (height grows faster than distance), pushes the fog back and lifts
+      // the ambient a little, so the overview reads as the whole lit town rather than a dark horizon
+      followPos.set(cx, (portrait ? 5.6 : 4.4) * zoom * (1 + zk * 0.9), cz + (portrait ? 6.4 : 5.0) * zoom * (1 - zk * 0.45)); followLook.set(cx, 1.0 - zk, cz - 0.5 - zk * 1.5);
+      fog.near = 16 + zk * 30; fog.far = 34 + zk * 50; hemi.intensity = 1.7 + zk * 1.1;
       // reveal: waist-up, landmark behind him (workshop when it is lit and near, otherwise the fountain)
       const dWs = Math.hypot(workshop.cx - player.x, workshop.cz - player.z);
       const lm = p.workshopActive && dWs < 7 ? { x: workshop.cx, z: workshop.cz } : { x: FOUNTAIN.x, z: FOUNTAIN.z };
@@ -332,7 +349,7 @@ export default function Town3D(props: Town3DProps) {
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf); ro.disconnect();
-      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur); renderer.domElement.removeEventListener('wheel', onWheel);
       for (const h of items.values()) { scene.remove(h.group); h.dispose(); }
       rig?.dispose(); town.dispose();
       starGeo.dispose(); (stars.material as THREE.Material).dispose(); pGeo.dispose(); pMat.dispose(); shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();

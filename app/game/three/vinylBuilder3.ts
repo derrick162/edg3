@@ -10,7 +10,7 @@
  * GLTFExporter like v2; `loadVinylRig` needs no changes (front +z, feet at y = 0, Idle / Walk).
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const VINYL_HEIGHT = 1.8;
 
@@ -63,20 +63,21 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math
 function seeded(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
 type Weights = (y: number, x: number, z: number) => Array<[string, number]>;
-type Part = { geo: THREE.BufferGeometry; weights: Weights; viewBias?: Partial<Record<ViewKey, number>>; /** pull the sampled footprint toward the part's own centreline so limb edges never hit the drawn silhouette */ shrink?: number };
+type Part = { geo: THREE.BufferGeometry; weights: Weights; viewBias?: Partial<Record<ViewKey, number>>; /** pull the sampled footprint toward the part's own centreline so limb edges never hit the drawn silhouette */ shrink?: number; /** hair: own material, sampled from the back view's curl mass regardless of facing */ hair?: boolean };
 
 export interface BuiltVinyl { root: THREE.Group; mesh: THREE.SkinnedMesh; skeleton: THREE.Skeleton; clips: THREE.AnimationClip[]; atlas: HTMLCanvasElement | null }
 
 function loadTex(url: string): THREE.Texture {
   const t = new THREE.TextureLoader().load(url);
   t.colorSpace = THREE.SRGBColorSpace; t.flipY = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.userData.mimeType = 'image/jpeg'; // export as JPEG: the sheet cutouts have no alpha, and PNG pushed the GLB past 10 MB
   return t;
 }
 
 export function buildVinyl(): BuiltVinyl {
   const texFront = loadTex(VIEWS.front.file), texSide = loadTex(VIEWS.side.file), texBack = loadTex(VIEWS.back.file);
   const mk = (map: THREE.Texture, name: string) => new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.05, name });
-  const materials = [mk(texFront, 'Sheet front'), mk(texSide, 'Sheet side'), mk(texBack, 'Sheet back')];
+  const materials = [mk(texFront, 'Sheet front'), mk(texSide, 'Sheet side'), mk(texBack, 'Sheet back'), Object.assign(mk(texBack, 'Hair'), { roughness: 0.5 })];
 
   // ── bones ──
   const bone = (name: string, x: number, y: number, z: number, parent?: THREE.Bone) => { const b = new THREE.Bone(); b.name = name; b.position.set(x, y, z); parent?.add(b); return b; };
@@ -105,49 +106,53 @@ export function buildVinyl(): BuiltVinyl {
   const add = (geo: THREE.BufferGeometry, weights: Weights, viewBias?: Part['viewBias'], shrink?: number) => parts.push({ geo, weights, viewBias, shrink });
   const one = (n: string): Weights => () => [[n, 1]];
 
-  // head: sphere sculpted into a jaw (narrower, flatter chin), slight back-of-skull volume
+  // head: a rounder, fuller skull like the sheet (full cheeks, soft round jaw, short chin that sits just above
+  // the collar). Measured off the front view: eyes ≈ 1.67, nose ≈ 1.63, mouth ≈ 1.60, chin ≈ 1.545, crown ≈ 1.75.
   const headG = new THREE.SphereGeometry(0.1, 56, 40);
   { const p = headG.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const t = y / 0.1; // -1 chin … +1 crown
-      const jaw = t < 0 ? 1 - 0.3 * Math.pow(-t, 1.6) : 1;         // taper toward the chin
-      const cheek = 1 + 0.06 * Math.exp(-Math.pow((t + 0.15) / 0.3, 2)); // cheekbones
-      x *= 0.95 * jaw * cheek; z *= (z > 0 ? 0.98 : 1.06) * jaw;
-      y *= t < 0 ? 1.28 : 1.22;                                       // taller than wide
-      if (t < -0.55 && z > 0) z *= 0.9;                                // flatten the chin front
+      const jaw = t < 0 ? 1 - 0.16 * Math.pow(-t, 2.2) : 1;            // gentle taper: the sphere already narrows toward the chin
+      const cheek = 1 + 0.08 * Math.exp(-Math.pow((t + 0.2) / 0.38, 2)); // full cheeks around the mouth line
+      const chinZ = t < -0.55 && z > 0 ? 1 + 0.1 * (-t - 0.55) : 1;       // the chin comes forward a touch
+      x *= 1.03 * jaw * cheek; z *= (z > 0 ? 0.98 * chinZ : 1.04) * jaw;
+      y *= t < 0 ? 1.06 : 1.0;                                            // only a little taller than wide
+      // under the jaw the skull flows into the neck instead of closing like a ball (no crease / "patch" at the chin)
+      if (t < -0.62) { const under = (-t - 0.62) / 0.38, rad = Math.hypot(x, z), minR = 0.054 * Math.min(1, under * 1.4); if (rad > 1e-6 && rad < minR) { x *= minR / rad; z *= minR / rad; } }
       p.setXYZ(i, x, y, z);
     }
-    headG.computeVertexNormals(); headG.translate(0, 1.645, 0.0); add(headG, one('head'), { front: 0.25 }); }
-  // nose + ears
-  { const nose = new THREE.SphereGeometry(0.018, 14, 10); nose.scale(1, 1.3, 1.4); nose.translate(0, 1.588, 0.096); add(nose, one('head'), { front: 0.6 });
-    for (const s of [-1, 1]) { const ear = new THREE.SphereGeometry(0.02, 12, 10); ear.scale(0.5, 1.1, 0.8); ear.translate(s * 0.097, 1.61, -0.015); add(ear, one('head'), { side: 0.4 }); } }
+    headG.computeVertexNormals(); headG.translate(0, 1.645, 0.0); add(headG, one('head'), { front: 0.6 }); }
+  // nose + ears (at the sheet's nose / ear height)
+  { const nose = new THREE.SphereGeometry(0.015, 14, 10); nose.scale(0.9, 1.1, 1.2); nose.translate(0, 1.632, 0.094); add(nose, one('head'), { front: 0.8 });
+    for (const s of [-1, 1]) { const ear = new THREE.SphereGeometry(0.02, 12, 10); ear.scale(0.5, 1.1, 0.8); ear.translate(s * 0.1, 1.65, -0.012); add(ear, one('head'), { side: 0.4 }); } }
   // curls: clumps over the scalp (above the hairline in front, down to the nape at the back)
   { const rnd = seeded(11);
     const clumps: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 190; i++) {
+    for (let i = 0; i < 330; i++) {
       // spherical coords on the scalp
       const u = rnd(), v = rnd();
-      const phi = u * Math.PI * 2, theta = Math.acos(1 - v * 0.78); // from the crown down to ~ 0.78 of the hemisphere
+      const phi = u * Math.PI * 2, theta = Math.acos(1 - v * 0.82); // from the crown down to ~ 0.82 of the hemisphere
       const sx = Math.sin(theta) * Math.cos(phi), sy = Math.cos(theta), sz = Math.sin(theta) * Math.sin(phi);
-      // keep the face clear: in front (sz > 0.35) only above the hairline
-      const yWorld = 1.645 + sy * 0.125;
-      if (sz > 0.15 && yWorld < 1.715 + (sz - 0.15) * 0.05) continue;
-      if (Math.abs(sx) > 0.55 && yWorld < 1.63) continue;
-      if (sz < -0.2 && yWorld < 1.54) continue;
-      const r = 0.022 + rnd() * 0.02;
-      const c = new THREE.SphereGeometry(r, 10, 8); c.scale(1, 0.85 + rnd() * 0.4, 1);
-      const out = 0.1 + rnd() * 0.014;
-      c.translate(sx * out * 0.98, 1.655 + sy * out * 1.15, sz * out * 1.0 - 0.008);
+      // hairline from the sheet: high forehead in front, around the ears at the sides, nape at the back
+      const yWorld = 1.645 + sy * 0.105;
+      if (sz > 0.2 && yWorld < 1.705 + (sz - 0.2) * 0.06) continue;
+      if (Math.abs(sx) > 0.6 && sz > -0.3 && yWorld < 1.645) continue;
+      if (sz < -0.3 && yWorld < 1.565) continue;
+      const r = 0.015 + rnd() * 0.017;
+      const c = new THREE.SphereGeometry(r, 7, 5); c.scale(1 + rnd() * 0.6, 0.8 + rnd() * 0.5, 1); c.rotateY(rnd() * Math.PI);
+      const top = Math.max(0, sy - 0.45) * 0.05;                       // more volume on the crown, like the sheet
+      const out = 0.1 + rnd() * 0.012 + top;
+      c.translate(sx * out * 1.03, 1.648 + sy * out * 1.06, sz * out * 1.0 - 0.006);
       clumps.push(c);
     }
     const hair = mergeGeometries(clumps, false)!; clumps.forEach(c => c.dispose());
-    add(hair, one('head')); }
+    parts.push({ geo: hair, weights: one('head'), hair: true }); }
   // neck
-  { const n = new THREE.CylinderGeometry(0.05, 0.058, 0.12, 20); n.translate(0, 1.52, 0.01); add(n, (y) => [['chest', 1 - smooth(1.5, 1.57, y)], ['head', smooth(1.5, 1.57, y)]]); }
+  { const n = new THREE.CylinderGeometry(0.053, 0.06, 0.17, 24); n.translate(0, 1.525, 0.006); add(n, (y) => [['chest', 1 - smooth(1.5, 1.57, y)], ['head', smooth(1.5, 1.57, y)]], { front: 0.3 }); }
 
   // torso: silhouette measured off the sheet per row (front half-width rx, side depth rz); boxy bomber, knit hem pulls in
-  { const T: Array<[number, number, number]> = [[0.93, 0.17, 0.105], [0.97, 0.18, 0.11], [1.0, 0.18, 0.11], [1.04, 0.205, 0.117], [1.07, 0.21, 0.116], [1.1, 0.213, 0.12], [1.14, 0.215, 0.121], [1.17, 0.215, 0.118], [1.21, 0.213, 0.116], [1.24, 0.21, 0.114], [1.27, 0.207, 0.111], [1.31, 0.203, 0.105], [1.34, 0.2, 0.103], [1.38, 0.195, 0.094], [1.41, 0.178, 0.08], [1.445, 0.12, 0.062], [1.47, 0.075, 0.05]];
+  { const T: Array<[number, number, number]> = [[0.93, 0.17, 0.105], [0.97, 0.18, 0.11], [1.0, 0.18, 0.11], [1.04, 0.205, 0.117], [1.07, 0.21, 0.116], [1.1, 0.213, 0.12], [1.14, 0.215, 0.121], [1.17, 0.215, 0.118], [1.21, 0.213, 0.116], [1.24, 0.21, 0.114], [1.27, 0.207, 0.111], [1.31, 0.203, 0.105], [1.34, 0.2, 0.103], [1.38, 0.195, 0.094], [1.41, 0.178, 0.08], [1.445, 0.125, 0.068], [1.48, 0.095, 0.064], [1.505, 0.08, 0.06]];
     const torso = ringTube(T.map(([y, rx, rz]) => ({ y, cx: 0, rx, rz, cz: -0.005 })), 40, true, false);
     add(torso, (y) => y > 1.1 ? [['chest', 1]] : [['chest', 1 - smooth(1.1, 0.97, y)], ['hips', smooth(1.1, 0.97, y)]]); }
   // pelvis / belt
@@ -191,12 +196,14 @@ export function buildVinyl(): BuiltVinyl {
       const nx = (nrm.getX(v) + nrm.getX(v + 1) + nrm.getX(v + 2)) / 3, nz = (nrm.getZ(v) + nrm.getZ(v + 1) + nrm.getZ(v + 2)) / 3;
       const bias = part.viewBias ?? {};
       const scoreFront = Math.max(0, nz) + (bias.front ?? 0), scoreBack = Math.max(0, -nz) + (bias.back ?? 0), scoreSide = Math.abs(nx) + (bias.side ?? 0);
-      const view: ViewKey = scoreFront >= scoreBack && scoreFront >= scoreSide ? 'front' : scoreBack >= scoreSide ? 'back' : 'side';
-      triView[v / 3] = VIEW_INDEX[view];
+      const view: ViewKey = part.hair ? 'back' : scoreFront >= scoreBack && scoreFront >= scoreSide ? 'front' : scoreBack >= scoreSide ? 'back' : 'side';
+      triView[v / 3] = part.hair ? 3 : VIEW_INDEX[view];
       for (let k = 0; k < 3; k++) {
         const x = pos.getX(v + k), y = pos.getY(v + k), z = pos.getZ(v + k);
         const sk = part.shrink ?? 1;
-        const [u, vv] = projectUV(view, sk === 1 ? x : cxP + (x - cxP) * sk, y, sk === 1 ? z : czP + (z - czP) * sk);
+        const [u, vv] = part.hair
+          ? projectUV('back', x * 0.75, 1.71 + (y - 1.71) * 0.7, z)
+          : projectUV(view, sk === 1 ? x : cxP + (x - cxP) * sk, y, sk === 1 ? z : czP + (z - czP) * sk);
         uv[(v + k) * 2] = u; uv[(v + k) * 2 + 1] = vv;
         const ws = part.weights(y, x, z).filter(([, w]) => w > 0.0001).slice(0, 4);
         const total = ws.reduce((a, [, w]) => a + w, 0) || 1;
@@ -206,8 +213,8 @@ export function buildVinyl(): BuiltVinyl {
   });
   // reorder triangles by view so each view is one material group
   const order: number[] = [];
-  for (let view = 0; view < 3; view++) for (let t = 0; t < triView.length; t++) if (triView[t] === view) order.push(t);
-  const counts = [0, 1, 2].map(view => triView.reduce((a, v) => a + (v === view ? 1 : 0), 0));
+  for (let view = 0; view < 4; view++) for (let t = 0; t < triView.length; t++) if (triView[t] === view) order.push(t);
+  const counts = [0, 1, 2, 3].map(view => triView.reduce((a, v) => a + (v === view ? 1 : 0), 0));
   const take = (src: ArrayLike<number>, itemSize: number, Ctor: { new(n: number): Float32Array | Uint16Array }) => {
     const out = new Ctor(count * itemSize);
     order.forEach((t, i) => { for (let k = 0; k < 3; k++) for (let c = 0; c < itemSize; c++) out[(i * 3 + k) * itemSize + c] = src[(t * 3 + k) * itemSize + c]; });
@@ -220,10 +227,10 @@ export function buildVinyl(): BuiltVinyl {
   g.setAttribute('skinIndex', new THREE.BufferAttribute(take(skinIndex, 4, Uint16Array), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(take(skinWeight, 4, Float32Array), 4));
   let start = 0; counts.forEach((c, view) => { g.addGroup(start, c * 3, view); start += c * 3; });
-  g.computeBoundingBox();
+  const indexed = mergeVertices(g, 1e-5); g.dispose(); indexed.computeBoundingBox();
   merged.dispose();
 
-  const mesh = new THREE.SkinnedMesh(g, materials); mesh.name = 'Vinyl Body'; mesh.frustumCulled = false;
+  const mesh = new THREE.SkinnedMesh(indexed, materials); mesh.name = 'Vinyl Body'; mesh.frustumCulled = false;
   const skeleton = new THREE.Skeleton(bones);
   const group = new THREE.Group(); group.name = 'Vinyl';
   group.add(mesh); mesh.add(root); mesh.bind(skeleton);

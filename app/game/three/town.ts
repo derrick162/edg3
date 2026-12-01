@@ -123,7 +123,44 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   group.add(box(0.08, 0.06, maxY - minY, kerbMat, minX, 0.03, (minY + maxY) / 2), box(0.08, 0.06, maxY - minY, kerbMat, maxX, 0.03, (minY + maxY) / 2));
   // pond
   const waterMat = track(MAT.water(waterTex));
-  const water = tileLayer(tilesOf('~'), -0.08, waterMat); if (water) group.add(water);
+  // pond ('~' tiles, bottom-right lawn): was a flat bright-cyan slab at lawn level ("a blue patch that glimmers").
+  // Now dark, reflective water sunk 7 cm below the turf, a sloped earth bank all round, lily pads, reeds on the bank.
+  const pondTiles = tilesOf('~');
+  const pondMat = track(new THREE.MeshStandardMaterial({ map: waterTex, color: 0x24506a, emissive: 0x06202c, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.94, envMapIntensity: 1.6 }));
+  const water = tileLayer(pondTiles, -0.07, pondMat); if (water) group.add(water);
+  const isPond = (x: number, y: number) => BASE_MAP[y]?.[x] === '~';
+  { const bankMat = track(new THREE.MeshStandardMaterial({ color: 0x3b3328, roughness: 1 }));
+    const quads: THREE.BufferGeometry[] = [];
+    const quad = (a: number[], b: number[], c: number[], d: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); g.computeVertexNormals(); return g; };
+    const BW = 0.38, YT = 0.005, YB = -0.075; // bank width on the lawn, top (turf) and bottom (water) heights
+    for (const t of pondTiles) {
+      const x0 = t.x, x1 = t.x + 1, z0 = t.y, z1 = t.y + 1;
+      // one sloped strip per open edge, running from the water level at the tile edge up to the turf BW outside it
+      if (!isPond(t.x, t.y - 1)) quads.push(quad([x0, YB, z0], [x1, YB, z0], [x1, YT, z0 - BW], [x0, YT, z0 - BW]));
+      if (!isPond(t.x, t.y + 1)) quads.push(quad([x1, YB, z1], [x0, YB, z1], [x0, YT, z1 + BW], [x1, YT, z1 + BW]));
+      if (!isPond(t.x - 1, t.y)) quads.push(quad([x0, YB, z1], [x0, YB, z0], [x0 - BW, YT, z0], [x0 - BW, YT, z1]));
+      if (!isPond(t.x + 1, t.y)) quads.push(quad([x1, YB, z0], [x1, YB, z1], [x1 + BW, YT, z1], [x1 + BW, YT, z0]));
+      // outer corner wedges so the bank has no notches
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        if (isPond(t.x + sx, t.y) || isPond(t.x, t.y + sz)) continue;
+        const cx = sx < 0 ? x0 : x1, cz = sz < 0 ? z0 : z1;
+        const a = [cx, YB, cz], b = [cx + sx * BW, YT, cz], c = [cx + sx * BW, YT, cz + sz * BW], d = [cx, YT, cz + sz * BW];
+        quads.push((sx * sz < 0) ? quad(a, b, c, d) : quad(a, d, c, b));
+      }
+    }
+    const bankGeo = mergeGeometries(quads, false); quads.forEach(q => q.dispose());
+    if (bankGeo) { const bank = new THREE.Mesh(bankGeo, bankMat); (bankMat as THREE.MeshStandardMaterial).side = THREE.DoubleSide; group.add(bank); }
+    // lily pads
+    const padMat = track(new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.8 }));
+    pondTiles.forEach((t, i) => {
+      if (hash01(t.x, t.y, 81) > 0.45) return;
+      const r = 0.1 + hash01(t.x, t.y, 82) * 0.1;
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(r, 14, 0.4, Math.PI * 1.8), padMat);
+      pad.rotation.x = -Math.PI / 2; pad.rotation.z = hash01(t.x, t.y, 83) * Math.PI * 2;
+      pad.position.set(t.x + 0.25 + hash01(t.x, t.y, 84) * 0.5, -0.062, t.y + 0.25 + hash01(t.x, t.y, 85 + i) * 0.5);
+      group.add(pad);
+    });
+  }
   for (const t of tilesOf('~')) { const rim = box(1.04, 0.1, 1.04, track(MAT.stone()), t.x + 0.5, -0.06, t.y + 0.5); group.add(rim); }
 
   // ── fountain ──
@@ -396,8 +433,17 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       if (BASE_MAP[y][x] !== '.' || taken.has(`${x},${y}`)) continue;
       const nearPath = isPath(x - 1, y) || isPath(x + 1, y) || isPath(x, y - 1) || isPath(x, y + 1);
       const nearWorkshop = y === 5 && (x === 21 || x === 25 || x === 20);
-      if (!nearPath && !nearWorkshop) continue;
+      const nearPond = isPond(x - 1, y) || isPond(x + 1, y) || isPond(x, y - 1) || isPond(x, y + 1);
+      if (!nearPath && !nearWorkshop && !nearPond) continue;
       const r = hash01(x, y, 7);
+      if (nearPond) {
+        // reeds on the bank: taller tufts leaning over the water
+        if (r > 0.7 || !tuftT) continue;
+        const px = isPond(x - 1, y) ? -0.34 : isPond(x + 1, y) ? 0.34 : (hash01(x, y, 8) - 0.5) * 0.3;
+        const pz = isPond(x, y - 1) ? -0.34 : isPond(x, y + 1) ? 0.34 : (hash01(x, y, 9) - 0.5) * 0.3;
+        clusters.add(instanceOf(tuftT, x + 0.5 + px, y + 0.5 + pz, 1.0 + hash01(x, y, 14) * 0.5, hash01(x, y, 11) * Math.PI * 2));
+        continue;
+      }
       if (!nearWorkshop && r > 0.42) continue; // sparse, not a hedge
       const tpl = (nearWorkshop || r < 0.16) ? shrubT : tuftT; if (!tpl) continue;
       // hug the tile edge that faces the route, keep the walkable tiles clear
