@@ -89,7 +89,11 @@ export default function Town3D(props: Town3DProps) {
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 90);
     const town: TownHandles = buildTown(scene);
-    if (process.env.NODE_ENV !== 'production') (window as unknown as { __town?: TownHandles }).__town = town;
+    if (process.env.NODE_ENV !== 'production') {
+      (window as unknown as { __town?: TownHandles }).__town = town;
+      // dev capture hook: render one frame on demand and hand back the canvas (for frame-exact captures)
+      (window as unknown as { __view?: unknown }).__view = { render: () => { renderer.render(scene, camera); return renderer.domElement; } };
+    }
 
     // ── ambient particles (notes / petals / …) drift around the player ──
     const PN = 90;

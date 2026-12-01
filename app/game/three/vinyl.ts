@@ -238,10 +238,13 @@ export async function loadVinylRig(): Promise<CharacterRig> {
           const chest = gltf.scene.getObjectByName('chest') ?? gltf.scene.getObjectByName('neck') ?? gltf.scene.getObjectByName('head');
           if (chest) {
             const hp = new THREE.Group(); hp.name = 'headphones';
-            hp.position.set(0, 0.36, 0.05); chest.add(hp); headphones = hp;
+            // fit to the neck base: the builder's chest bone sits at y 1.13, neck base ≈ 1.52, collarbones ≈ ±0.14
+            const chestY = new THREE.Vector3(); chest.getWorldPosition(chestY);
+            const neckBase = Math.max(1.4, Math.min(1.6, box.max.y * 0.81));
+            hp.position.set(0, neckBase - chestY.y + 0.02, 0.07); chest.add(hp); headphones = hp;
             void loadGlb(MODEL_URLS.headphones).then(src => {
               if (!src) return;
-              const m = cloneGlb(src); m.scale.setScalar(1.75); m.rotation.set(-Math.PI / 2 - 0.42, 0, 0); hp.add(m);
+              const m = cloneGlb(src); m.scale.setScalar(1.4); m.rotation.set(-Math.PI / 2 - 0.5, 0, 0); hp.add(m);
             });
           }
         }
