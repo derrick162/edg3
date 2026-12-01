@@ -356,7 +356,8 @@ export default function Town3D(props: Town3DProps) {
       if (!manualStep) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    (window as unknown as { __view?: { step?: unknown } }).__view!.step = (dt: number, n = 1) => { const saved = fixedDt; fixedDt = dt; manualStep = true; for (let i = 0; i < n; i++) step(performance.now()); manualStep = false; fixedDt = saved; };
+    const devView = (window as unknown as { __view?: { step?: unknown } }).__view;   // only exists outside production (set above); never assume it
+    if (devView) devView.step = (dt: number, n = 1) => { const saved = fixedDt; fixedDt = dt; manualStep = true; for (let i = 0; i < n; i++) step(performance.now()); manualStep = false; fixedDt = saved; };
 
     return () => {
       cancelled = true;
