@@ -124,6 +124,17 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (night)** — **Edg3 Game: playable 3D town (Three.js).** `/game` renders the plaza in
+  3D by default (2D canvas kept as the `?renderer=2d` / no-WebGL fallback). Same tile map, state and
+  API: `lib/game/layout3d.ts` derives fountain, cross walkway, 7 buildings (home/café/workshop),
+  lamps, benches, trees + a BFS pathfinder that shares the collision rules (+5 tests). Materials per
+  brief: damp graphite paving, teal metal roofs, brushed brass, warm windows, cyan water. Vinyl is a
+  rigged procedural character (bones, idle/walk/sit clips, distinct materials, headphones as a
+  separate neck-bone mesh; a GLB at `public/game/models/vinyl.glb` overrides it). Raised follow
+  camera + an authored waist-up reveal shot framing the workshop or fountain. New message view
+  (`MessagePanel`: slate-blue glass, beside Vinyl on desktop, bottom sheet on phones, one action:
+  Take me there / Show me / Call me now, no call content). Daily loop demoed end to end locally.
+  Also: typing in the chat no longer moves the avatar (`lib/game/input.ts`). Spec: `specs/edg3-game.md` §5d.
 - **2026-12-01 (evening)** — **Edg3 Game: full-body avatar sprites.** Derrick's 20-sprite pack
   (`public/game/avatars/body`) replaces the chibi-body + portrait-head composite in the town.
   `lib/game/avatarSprite.ts` maps roster ids to files by character design (not position), draws

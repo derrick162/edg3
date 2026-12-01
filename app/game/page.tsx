@@ -15,6 +15,17 @@ import type { AmbientBed, ObjectSprite, ParticleKind } from '@/lib/game/catalog'
 import { hasFittedVariant } from '@/lib/game/avatarSprite';
 
 const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
+const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
+import MessagePanel from './MessagePanel';
+
+/** 3D unless the URL asks for 2D or the device has no WebGL. */
+function pickRenderer(): '3d' | '2d' {
+  try {
+    if (/[?&]renderer=2d/.test(window.location.search)) return '2d';
+    const c = document.createElement('canvas');
+    return c.getContext('webgl2') || c.getContext('webgl') ? '3d' : '2d';
+  } catch { return '2d'; }
+}
 import ChatPanel from './ChatPanel';
 
 type State = WorldState & { hasPhone: boolean; firstName: string; timezone: string };
@@ -35,6 +46,13 @@ export default function GamePage() {
   const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings'>('none');
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [renderer, setRenderer] = useState<'3d' | '2d' | null>(null);
+  const [msgOpen, setMsgOpen] = useState(false);
+  const [navTarget, setNavTarget] = useState<{ id: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [benchNear, setBenchNear] = useState(false);
+  const [wide, setWide] = useState(true);
+  const prevPendingRef = useRef<number | null>(null);
   const bedRef = useRef<BedHandle | null>(null);
   const loopStopRef = useRef<(() => void) | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -79,6 +97,25 @@ export default function GamePage() {
   const ambient = useMemo(() => { const a = (state?.items ?? []).filter(i => i.kind === 'ambient'); return a.length ? a[a.length - 1] : null; }, [state]);
   const pending = useMemo(() => (state?.items ?? []).filter(i => !i.discovered), [state]);
   const night = ambient?.bed === 'crickets';
+
+  // Renderer + layout are browser facts, read once on mount.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRenderer(pickRenderer());
+    const mq = window.matchMedia('(min-width: 900px)');
+    const apply = () => setWide(mq.matches);
+    apply(); mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+
+  // The post-call reveal opens the message view: whenever a load brings MORE pending changes than
+  // we had (first load included), the avatar's update pops up with its one action.
+  useEffect(() => {
+    if (!state?.player) return;
+    const prev = prevPendingRef.current;
+    prevPendingRef.current = pending.length;
+    if (pending.length > 0 && (prev === null || pending.length > prev)) setMsgOpen(true);
+  }, [pending.length, state?.player]);
 
   // ── ambient sound bed ──
   useEffect(() => {
@@ -139,6 +176,7 @@ export default function GamePage() {
 
   const avatarName = state.player.avatarName;
   const lastCall = state.calls[0];
+  const workshopActive = (state.items ?? []).some(i => i.kind === 'town' && i.themeId === 'music');
   const chatProps = {
     firstName: state.firstName, avatarId: state.player.avatarId, avatarName, callTime: fmtTime(state.player.callTime),
     active: state.player.active, inFlight: state.inFlight, nextQuestion: state.nextQuestion, busy, onCallNow: callNow,
@@ -154,11 +192,32 @@ export default function GamePage() {
         @media (min-width: 900px) { .game-mobile-only { display: none !important; } }
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-      <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems}
-        particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
-        paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
-        workshopActive={(state.items ?? []).some(i => i.kind === 'town' && i.themeId === 'music')}
-        activeItemId={card?.id ?? null} />
+      {renderer === '2d' ? (
+        <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems}
+          particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
+          paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
+          workshopActive={workshopActive}
+          activeItemId={card?.id ?? null} />
+      ) : renderer === '3d' ? (
+        <Town3D avatarId={state.player.avatarId} equipped={equipped} townItems={townItems}
+          particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
+          paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
+          workshopActive={workshopActive}
+          activeItemId={card?.id ?? null}
+          navTarget={navTarget} onNavDone={() => setNavTarget(null)}
+          onBenchNear={setBenchNear}
+          anchorWanted={msgOpen && wide} onAnchor={setAnchor} />
+      ) : null}
+
+      {renderer === '3d' && (
+        <MessagePanel open={msgOpen && !card && panel === 'none'} onClose={() => { setMsgOpen(false); setAnchor(null); }}
+          avatarName={avatarName} headUrl={`/game/avatars/h${state.player.avatarId.slice(1)}.webp`}
+          pending={pending} callTime={fmtTime(state.player.callTime)} inFlight={state.inFlight}
+          anchor={anchor} docked={wide}
+          onGoTo={(item) => { setNavTarget({ id: item.id }); if (soundOn) playUi('blip'); }}
+          onShow={(item) => openCard(item)}
+          onCallNow={() => { void callNow(); }} />
+      )}
 
       {/* top bar */}
       <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', pointerEvents: 'none' }}>
@@ -189,6 +248,7 @@ export default function GamePage() {
               ✨ {pending.length} new
             </button>
           )}
+          {renderer === '3d' && <IconBtn label="Message" onClick={() => { setMsgOpen(o => !o); if (soundOn) playUi('blip'); }}>✉️</IconBtn>}
           <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
           <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
           <IconBtn label="Settings" onClick={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}>⚙️</IconBtn>
@@ -196,7 +256,7 @@ export default function GamePage() {
       </div>
 
       {/* reveal banner */}
-      {pending.length > 0 && panel === 'none' && !card && (
+      {renderer === '2d' && pending.length > 0 && panel === 'none' && !card && (
         <div className="game-banner" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none', width: 'min(92vw, 520px)', display: 'flex', justifyContent: 'center' }}>
           <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13, color: 'var(--edg-fg-soft)', border: '1px solid rgba(251,191,36,0.4)', textAlign: 'center' }}>
             Something changed since your call. Follow the <span style={{ color: '#fbbf24' }}>▲</span> and look for the <span style={{ color: '#fbbf24' }}>!</span>
@@ -205,10 +265,10 @@ export default function GamePage() {
       )}
 
       {/* near prompt */}
-      {near && !card && panel === 'none' && (
+      {(near || benchNear) && !card && panel === 'none' && (
         <div className="game-near" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
           <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13 }}>
-            <b>{near.name}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦</span>
+            <b>{near ? near.name : 'Fountain bench'}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦{near ? '' : ' to sit'}</span>
           </div>
         </div>
       )}
@@ -220,7 +280,7 @@ export default function GamePage() {
 
       {/* item card */}
       {card && (
-        <Modal onClose={closeCard}>
+        <Modal onClose={closeCard} align={renderer === '3d' ? 'bottom' : 'center'}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={56} /></div>
             <div style={{ flex: 1 }}>
@@ -313,9 +373,9 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
   return <button type="button" aria-label={label} title={label} onClick={onClick} className="glass-card" style={{ width: 38, height: 38, display: 'grid', placeItems: 'center', cursor: 'pointer', fontSize: 16, color: 'var(--foreground)' }}>{children}</button>;
 }
 
-function Modal({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title?: string }) {
+function Modal({ children, onClose, title, align = 'center' }: { children: React.ReactNode; onClose: () => void; title?: string; align?: 'center' | 'bottom' }) {
   return (
-    <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'grid', placeItems: 'center', padding: 16, zIndex: 10 }}>
+    <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: align === 'bottom' ? 'linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,0.55))' : 'rgba(0,0,0,0.55)', display: 'grid', placeItems: align === 'bottom' ? 'end center' : 'center', padding: align === 'bottom' ? '16px 16px 28px' : 16, zIndex: 10 }}>
       <div onClick={e => e.stopPropagation()} className="glass-card" style={{ width: 'min(520px, 100%)', maxHeight: '85vh', overflowY: 'auto', padding: 18, color: 'var(--foreground)', background: '#111118' }}>
         {title && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}><h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2><button type="button" aria-label="Close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer' }}>×</button></div>}
         {children}

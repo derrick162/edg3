@@ -1,0 +1,282 @@
+/**
+ * Edg3 Game — the 3D plaza. Geometry + materials for the town around the fountain, built from
+ * lib/game/layout3d (same tile map as the 2D town). Materials follow the art pack brief: damp
+ * graphite paving, painted teal metal roofs, brushed brass, warm window light, cyan water.
+ * The pack's terrain textures are used as ground maps; its sprites stay 2D (icons / references).
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { TERRAIN_FILES } from '@/lib/game/art';
+import { MAP_W, MAP_H } from '@/lib/game/town';
+import { buildings3d, props3d, trees3d, tilesOf, FOUNTAIN, type Building3D } from '@/lib/game/layout3d';
+
+export interface TownHandles {
+  group: THREE.Group;
+  /** Workshop windows + door light; ramps between dark and lit. */
+  setWorkshopActive(on: boolean): void;
+  /** Per-frame animation (water, spray, lamp flicker). */
+  update(t: number, dt: number): void;
+  /** World position just outside each building's door (for framing / navigation). */
+  doorOf(b: Building3D): THREE.Vector3;
+  dispose(): void;
+}
+
+// ── materials ────────────────────────────────────────────────────────────────────────────────
+const MAT = {
+  graphite: (map?: THREE.Texture) => new THREE.MeshStandardMaterial({ map, color: 0xc3c8d2, roughness: 0.42, metalness: 0.18 }),
+  plaza: (map?: THREE.Texture) => new THREE.MeshStandardMaterial({ map, color: 0xd0d5e0, roughness: 0.4, metalness: 0.15 }),
+  grass: (map?: THREE.Texture) => new THREE.MeshStandardMaterial({ map, color: 0xb6cfc2, roughness: 0.95 }),
+  water: (map?: THREE.Texture) => new THREE.MeshStandardMaterial({ map, color: 0x35cfe6, emissive: 0x0b8ea3, emissiveIntensity: 0.55, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.9 }),
+  stone: () => new THREE.MeshStandardMaterial({ color: 0x4b515e, roughness: 0.6, metalness: 0.1 }),
+  stoneDark: () => new THREE.MeshStandardMaterial({ color: 0x33373f, roughness: 0.7 }),
+  brass: () => new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 0.9 }),
+  teal: () => new THREE.MeshStandardMaterial({ color: 0x1d8c88, roughness: 0.38, metalness: 0.55 }),
+  tealDark: () => new THREE.MeshStandardMaterial({ color: 0x14605f, roughness: 0.45, metalness: 0.5 }),
+  wallHome: () => new THREE.MeshStandardMaterial({ color: 0x3b4157, roughness: 0.85 }),
+  wallCafe: () => new THREE.MeshStandardMaterial({ color: 0x5a4040, roughness: 0.85 }),
+  wallWorkshop: () => new THREE.MeshStandardMaterial({ color: 0x343a44, roughness: 0.8, metalness: 0.1 }),
+  wood: () => new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.8 }),
+  woodWarm: () => new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.75 }),
+  windowLit: () => new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa94d, emissiveIntensity: 1.8, roughness: 0.4 }),
+  windowDark: () => new THREE.MeshStandardMaterial({ color: 0x1a2130, emissive: 0x0a0f1a, emissiveIntensity: 0.3, roughness: 0.2, metalness: 0.3 }),
+  lampGlass: () => new THREE.MeshStandardMaterial({ color: 0xffe3b0, emissive: 0xffb347, emissiveIntensity: 2.4 }),
+  leafTeal: () => new THREE.MeshStandardMaterial({ color: 0x1f6f73, roughness: 0.9 }),
+  leafTealDark: () => new THREE.MeshStandardMaterial({ color: 0x175458, roughness: 0.9 }),
+  leafGold: () => new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.85 }),
+  leafGoldDark: () => new THREE.MeshStandardMaterial({ color: 0xb8842e, roughness: 0.85 }),
+  trunk: () => new THREE.MeshStandardMaterial({ color: 0x4a3324, roughness: 0.9 }),
+  flowersBlue: () => new THREE.MeshStandardMaterial({ color: 0x5b7cff, emissive: 0x2a3cae, emissiveIntensity: 0.25, roughness: 0.8 }),
+  moss: () => new THREE.MeshStandardMaterial({ color: 0x4f8a5a, roughness: 0.9 }),
+};
+
+function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return m;
+}
+const box = (w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+const cyl = (rt: number, rb: number, h: number, mat: THREE.Material, x = 0, y = 0, z = 0, seg = 16) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat, x, y, z);
+
+function loadTexture(url: string, repeat = 1): THREE.Texture {
+  const t = new THREE.TextureLoader().load(url);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = 4;
+  return t;
+}
+
+/** One flat mesh covering a set of tiles, textured per tile. */
+function tileLayer(tiles: Array<{ x: number; y: number }>, y: number, mat: THREE.Material): THREE.Mesh | null {
+  if (!tiles.length) return null;
+  const geos = tiles.map(t => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); g.translate(t.x + 0.5, y, t.y + 0.5); return g; });
+  const merged = mergeGeometries(geos, false); geos.forEach(g => g.dispose());
+  return merged ? new THREE.Mesh(merged, mat) : null;
+}
+
+export function buildTown(scene: THREE.Scene): TownHandles {
+  const group = new THREE.Group(); group.name = 'town';
+  const disposables: Array<{ dispose(): void }> = [];
+  const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
+
+  // ── ground ──
+  const grassTex = track(loadTexture(TERRAIN_FILES.grass, 0.5));
+  const pathTex = track(loadTexture(TERRAIN_FILES.path, 1));
+  const plazaTex = track(loadTexture(TERRAIN_FILES.plaza, 1));
+  const waterTex = track(loadTexture(TERRAIN_FILES.water, 1));
+  grassTex.repeat.set(MAP_W / 4, MAP_H / 4);
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W + 8, MAP_H + 8), track(MAT.grass(grassTex)));
+  grass.rotation.x = -Math.PI / 2; grass.position.set(MAP_W / 2, -0.01, MAP_H / 2); group.add(grass);
+  const path = tileLayer(tilesOf('='), 0.02, track(MAT.graphite(pathTex))); if (path) group.add(path);
+  const plaza = tileLayer([...tilesOf('P'), ...tilesOf('F')], 0.03, track(MAT.plaza(plazaTex))); if (plaza) group.add(plaza);
+  // kerb along the plaza edge
+  const plazaTiles = tilesOf('P');
+  const minX = Math.min(...plazaTiles.map(t => t.x)), maxX = Math.max(...plazaTiles.map(t => t.x)) + 1;
+  const minY = Math.min(...plazaTiles.map(t => t.y)), maxY = Math.max(...plazaTiles.map(t => t.y)) + 1;
+  const kerbMat = track(MAT.stoneDark());
+  group.add(box(maxX - minX, 0.06, 0.08, kerbMat, (minX + maxX) / 2, 0.03, minY), box(maxX - minX, 0.06, 0.08, kerbMat, (minX + maxX) / 2, 0.03, maxY));
+  group.add(box(0.08, 0.06, maxY - minY, kerbMat, minX, 0.03, (minY + maxY) / 2), box(0.08, 0.06, maxY - minY, kerbMat, maxX, 0.03, (minY + maxY) / 2));
+  // pond
+  const waterMat = track(MAT.water(waterTex));
+  const water = tileLayer(tilesOf('~'), -0.08, waterMat); if (water) group.add(water);
+  for (const t of tilesOf('~')) { const rim = box(1.04, 0.1, 1.04, track(MAT.stone()), t.x + 0.5, -0.06, t.y + 0.5); group.add(rim); }
+
+  // ── fountain ──
+  const stone = track(MAT.stone()), brass = track(MAT.brass());
+  const f = new THREE.Group(); f.position.set(FOUNTAIN.x, 0, FOUNTAIN.z);
+  f.add(cyl(FOUNTAIN.radius, FOUNTAIN.radius + 0.1, 0.55, stone, 0, 0.27, 0, 32));
+  f.add(mesh(new THREE.TorusGeometry(FOUNTAIN.radius + 0.02, 0.06, 10, 40), brass, 0, 0.55, 0)); f.children[1].rotation.x = Math.PI / 2;
+  const basinWater = mesh(new THREE.CircleGeometry(FOUNTAIN.radius - 0.1, 40), waterMat, 0, 0.5, 0); basinWater.rotation.x = -Math.PI / 2; f.add(basinWater);
+  f.add(cyl(0.22, 0.3, 1.1, stone, 0, 1.0, 0), mesh(new THREE.TorusGeometry(0.3, 0.04, 8, 24), brass, 0, 1.55, 0));
+  f.children[f.children.length - 1].rotation.x = Math.PI / 2;
+  f.add(cyl(0.75, 0.6, 0.18, stone, 0, 1.62, 0, 28));
+  const bowlWater = mesh(new THREE.CircleGeometry(0.68, 28), waterMat, 0, 1.72, 0); bowlWater.rotation.x = -Math.PI / 2; f.add(bowlWater);
+  f.add(cyl(0.1, 0.14, 0.5, brass, 0, 1.95, 0), mesh(new THREE.SphereGeometry(0.16, 14, 12), brass, 0, 2.25, 0));
+  // brass lamps on the basin
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    const lampBox = box(0.16, 0.12, 0.16, track(MAT.lampGlass()), Math.cos(a) * (FOUNTAIN.radius - 0.05), 0.62, Math.sin(a) * (FOUNTAIN.radius - 0.05));
+    f.add(lampBox);
+  }
+  // spray particles
+  const N = 220;
+  const sprayPos = new Float32Array(N * 3), sprayLife = new Float32Array(N), sprayVel = new Float32Array(N * 3);
+  const sprayGeo = track(new THREE.BufferGeometry());
+  sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+  const sprayMat = track(new THREE.PointsMaterial({ color: 0x9df3ff, size: 0.06, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const spray = new THREE.Points(sprayGeo, sprayMat); f.add(spray);
+  const resetDrop = (i: number) => {
+    const a = Math.random() * Math.PI * 2, r = Math.random() * 0.12, up = 2.3 + Math.random() * 1.2;
+    sprayPos[i * 3] = Math.cos(a) * r; sprayPos[i * 3 + 1] = 2.3; sprayPos[i * 3 + 2] = Math.sin(a) * r;
+    sprayVel[i * 3] = Math.cos(a) * (0.5 + Math.random() * 0.5); sprayVel[i * 3 + 1] = up; sprayVel[i * 3 + 2] = Math.sin(a) * (0.5 + Math.random() * 0.5);
+    sprayLife[i] = Math.random() * 1.6;
+  };
+  for (let i = 0; i < N; i++) { resetDrop(i); sprayLife[i] = Math.random() * 1.6; }
+  group.add(f);
+
+  // ── buildings ──
+  const wallMats = { home: track(MAT.wallHome()), cafe: track(MAT.wallCafe()), workshop: track(MAT.wallWorkshop()) };
+  const roofMat = track(MAT.teal()), roofDark = track(MAT.tealDark()), wood = track(MAT.wood()), woodWarm = track(MAT.woodWarm());
+  const litMat = track(MAT.windowLit()), darkMat = track(MAT.windowDark());
+  const workshopWindowMat = track(MAT.windowDark());
+  let workshopLight: THREE.PointLight | null = null;
+  let workshopDoorLight: THREE.PointLight | null = null;
+  const doors = new Map<Building3D, THREE.Vector3>();
+
+  for (const b of buildings3d()) {
+    const g = new THREE.Group(); g.position.set(b.cx, 0, b.cz);
+    const dir = b.faces === 'south' ? 1 : -1; // door side on z
+    if (b.faces === 'north') g.rotation.y = Math.PI;
+    const h = b.kind === 'workshop' ? 2.4 : 2.7;
+    g.add(box(2.9, h, 2.9, wallMats[b.kind], 0, h / 2, 0));
+    g.add(box(3.05, 0.12, 3.05, track(MAT.stoneDark()), 0, 0.06, 0)); // plinth
+    // roof: hip (home), gable-ish teal (café), low shed roof (workshop)
+    if (b.kind === 'workshop') {
+      const roof = box(3.3, 0.14, 3.3, roofMat, 0, h + 0.07, 0); roof.rotation.x = 0.12; g.add(roof);
+      g.add(box(3.3, 0.06, 0.12, brass, 0, h + 0.2, 1.62));
+      g.add(cyl(0.18, 0.18, 0.7, track(MAT.stoneDark()), 0.9, h + 0.3, -0.8, 12)); // vent stack
+    } else {
+      const roof = mesh(new THREE.ConeGeometry(2.45, 1.25, 4), b.kind === 'cafe' ? roofDark : roofMat, 0, h + 0.62, 0); roof.rotation.y = Math.PI / 4; g.add(roof);
+      g.add(box(3.25, 0.08, 3.25, brass, 0, h + 0.02, 0)); // eave trim
+      g.add(box(0.36, 0.7, 0.36, track(MAT.stoneDark()), 0.8, h + 0.75, -0.6)); // chimney
+    }
+    // door
+    const doorY = 0.72, doorZ = 1.46 * dir;
+    g.add(box(0.8, 1.44, 0.08, b.kind === 'cafe' ? woodWarm : wood, 0, doorY, doorZ));
+    g.add(box(0.05, 0.14, 0.04, brass, 0.26, doorY, doorZ + 0.05 * dir));
+    g.add(box(0.95, 0.08, 0.26, brass, 0, 1.5, doorZ + 0.06 * dir)); // brass lintel
+    // windows
+    const winMat = b.kind === 'workshop' ? workshopWindowMat : b.kind === 'home' && !b.isPlayersHome ? darkMat : litMat;
+    for (const wx of [-0.95, 0.95]) {
+      g.add(box(0.6, 0.7, 0.04, winMat, wx, 1.35, doorZ));
+      g.add(box(0.7, 0.05, 0.1, brass, wx, 1.72, doorZ));
+    }
+    if (b.kind === 'workshop') {
+      // wide ribbed shutter beside the door + a high strip window
+      g.add(box(1.1, 1.3, 0.06, track(MAT.stoneDark()), -0.85, 0.65, doorZ));
+      for (let i = 0; i < 6; i++) g.add(box(1.0, 0.04, 0.03, brass, -0.85, 0.12 + i * 0.2, doorZ + 0.03 * dir));
+      g.add(box(2.2, 0.3, 0.04, workshopWindowMat, 0, 2.05, doorZ));
+      workshopLight = new THREE.PointLight(0xffa94d, 0, 9, 2); workshopLight.position.set(0, 1.4, doorZ + 0.3 * dir); g.add(workshopLight);
+      workshopDoorLight = new THREE.PointLight(0xffb86b, 0, 6, 2); workshopDoorLight.position.set(0, 0.6, doorZ + 1.2 * dir); g.add(workshopDoorLight);
+    }
+    if (b.kind === 'cafe') {
+      // striped awning + warm light
+      const awning = box(2.6, 0.06, 0.9, roofMat, 0, 1.95, doorZ + 0.45 * dir); awning.rotation.x = -0.25 * dir; g.add(awning);
+      for (let i = -2; i <= 2; i++) g.add(box(0.3, 0.07, 0.9, brass, i * 0.5, 1.95, doorZ + 0.45 * dir)).rotation.x = -0.25 * dir;
+      const pl = new THREE.PointLight(0xffb06b, 14, 7, 2); pl.position.set(0, 1.6, doorZ + 0.6 * dir); g.add(pl);
+    }
+    if (b.isPlayersHome) {
+      const pl = new THREE.PointLight(0xffc48a, 10, 6, 2); pl.position.set(0, 1.5, doorZ + 0.5 * dir); g.add(pl);
+      g.add(box(0.5, 0.22, 0.04, brass, 0, 2.1, doorZ)); // name plate
+    }
+    group.add(g);
+    doors.set(b, new THREE.Vector3(b.cx, 0, b.cz + 2.1 * dir));
+  }
+
+  // ── props: lamps, benches, planters, signpost, bollards, railings, gold trees ──
+  const lampGlass = track(MAT.lampGlass());
+  const lampLights: THREE.PointLight[] = [];
+  const leafGold = track(MAT.leafGold()), leafGoldDark = track(MAT.leafGoldDark()), leafTeal = track(MAT.leafTeal()), leafTealDark = track(MAT.leafTealDark()), trunk = track(MAT.trunk());
+  const goldTree = (x: number, z: number, s = 1) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s);
+    g.add(cyl(0.07, 0.1, 1.0, trunk, 0, 0.5, 0, 8));
+    g.add(mesh(new THREE.SphereGeometry(0.55, 12, 10), leafGold, 0, 1.3, 0), mesh(new THREE.SphereGeometry(0.42, 12, 10), leafGoldDark, 0.3, 1.0, 0.2), mesh(new THREE.SphereGeometry(0.4, 12, 10), leafGold, -0.3, 1.05, -0.15));
+    return g;
+  };
+  for (const p of props3d()) {
+    switch (p.sprite) {
+      case 'lamp': {
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+        g.add(cyl(0.05, 0.08, 1.9, track(MAT.stoneDark()), 0, 0.95, 0, 10), cyl(0.14, 0.18, 0.08, brass, 0, 0.04, 0, 12));
+        g.add(box(0.26, 0.3, 0.26, lampGlass, 0, 2.05, 0), box(0.34, 0.06, 0.34, brass, 0, 2.23, 0), mesh(new THREE.ConeGeometry(0.1, 0.12, 8), brass, 0, 2.32, 0));
+        const light = new THREE.PointLight(0xffb347, 16, 9, 2); light.position.set(0, 2.0, 0); g.add(light); lampLights.push(light);
+        group.add(g); break;
+      }
+      case 'bench': {
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+        g.rotation.y = Math.atan2(FOUNTAIN.x - p.x, FOUNTAIN.z - p.z); // seat faces the fountain, backrest away
+        g.add(box(1.5, 0.08, 0.5, woodWarm, 0, 0.45, 0), box(1.5, 0.45, 0.07, woodWarm, 0, 0.75, -0.24));
+        for (const sx of [-0.62, 0.62]) g.add(box(0.08, 0.45, 0.5, brass, sx, 0.22, 0), box(0.08, 0.5, 0.08, brass, sx, 0.75, -0.24));
+        group.add(g); break;
+      }
+      case 'planterGrass': case 'planterBlue': {
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+        g.add(box(0.9, 0.5, 0.9, track(MAT.stone()), 0, 0.25, 0), box(0.98, 0.06, 0.98, brass, 0, 0.52, 0));
+        g.add(mesh(new THREE.SphereGeometry(0.42, 10, 8), p.sprite === 'planterBlue' ? track(MAT.flowersBlue()) : track(MAT.moss()), 0, 0.7, 0));
+        group.add(g); break;
+      }
+      case 'signpost': {
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+        g.add(cyl(0.04, 0.05, 1.8, wood, 0, 0.9, 0, 8));
+        [[1.3, 0.3], [1.05, -0.3], [0.8, 0.3]].forEach(([y, d]) => g.add(box(0.7, 0.16, 0.04, roofDark, d * 0.5, y, 0)));
+        group.add(g); break;
+      }
+      case 'bollard': group.add(cyl(0.07, 0.09, 0.7, brass, p.x, 0.35, p.z, 10)); break;
+      case 'railing': {
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+        g.add(box(1.0, 0.04, 0.04, brass, 0, 0.7, 0), box(1.0, 0.04, 0.04, brass, 0, 0.4, 0));
+        for (const sx of [-0.45, 0, 0.45]) g.add(cyl(0.03, 0.03, 0.75, brass, sx, 0.37, 0, 8));
+        group.add(g); break;
+      }
+      case 'treeGold': group.add(goldTree(p.x, p.z, 1.15)); break;
+      default: break;
+    }
+  }
+  // map trees: teal hedge on the border, gold inside
+  for (const t of trees3d()) {
+    if (t.kind === 'gold') { group.add(goldTree(t.x, t.z)); continue; }
+    const g = new THREE.Group(); g.position.set(t.x, 0, t.z);
+    g.add(cyl(0.08, 0.12, 0.9, trunk, 0, 0.45, 0, 8));
+    g.add(mesh(new THREE.ConeGeometry(0.9, 1.6, 8), leafTeal, 0, 1.5, 0), mesh(new THREE.ConeGeometry(0.7, 1.3, 8), leafTealDark, 0, 2.2, 0), mesh(new THREE.ConeGeometry(0.45, 1.0, 8), leafTeal, 0, 2.8, 0));
+    group.add(g);
+  }
+
+  scene.add(group);
+
+  let workshopOn = 0, workshopTarget = 0;
+  return {
+    group,
+    setWorkshopActive(on) { workshopTarget = on ? 1 : 0; },
+    doorOf(b) { return (doors.get(b) ?? new THREE.Vector3(b.cx, 0, b.cz + 2)).clone(); },
+    update(t, dt) {
+      waterTex.offset.set(t * 0.015, t * 0.02);
+      for (let i = 0; i < N; i++) {
+        sprayLife[i] += dt;
+        if (sprayLife[i] > 1.6) { resetDrop(i); continue; }
+        sprayVel[i * 3 + 1] -= 6.5 * dt;
+        sprayPos[i * 3] += sprayVel[i * 3] * dt; sprayPos[i * 3 + 1] += sprayVel[i * 3 + 1] * dt; sprayPos[i * 3 + 2] += sprayVel[i * 3 + 2] * dt;
+        if (sprayPos[i * 3 + 1] < 0.55) resetDrop(i);
+      }
+      sprayGeo.attributes.position.needsUpdate = true;
+      lampLights.forEach((l, i) => { l.intensity = 16 + Math.sin(t * 7 + i * 1.7) * 0.8; });
+      if (workshopOn !== workshopTarget) {
+        workshopOn += Math.sign(workshopTarget - workshopOn) * Math.min(Math.abs(workshopTarget - workshopOn), dt * 0.8);
+        workshopWindowMat.color.lerpColors(new THREE.Color(0x1a2130), new THREE.Color(0xffd9a0), workshopOn);
+        workshopWindowMat.emissive.lerpColors(new THREE.Color(0x0a0f1a), new THREE.Color(0xffa94d), workshopOn);
+        workshopWindowMat.emissiveIntensity = 0.3 + 1.7 * workshopOn;
+        if (workshopLight) workshopLight.intensity = 22 * workshopOn;
+        if (workshopDoorLight) workshopDoorLight.intensity = 12 * workshopOn;
+      }
+    },
+    dispose() {
+      scene.remove(group);
+      group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+      disposables.forEach(d => d.dispose());
+    },
+  };
+}

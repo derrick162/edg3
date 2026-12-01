@@ -1,0 +1,343 @@
+'use client';
+
+/**
+ * Edg3 Game — the 3D town (Three.js). Same props contract as the 2D GameCanvas plus a few 3D-only
+ * ones (auto-walk target, screen anchor for the message panel, bench prompt). Gameplay and state
+ * stay in page.tsx and the API; this component only renders the plaza, moves the character on the
+ * shared tile rules (lib/game/layout3d) and reports what the player is near.
+ *
+ * Cameras: a raised follow camera for walking (fixed north-facing yaw so the cross walkway always
+ * reads; W = north) and one authored waist-up shot for the reveal, framed so the fountain or the
+ * workshop sits behind the character.
+ */
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
+import { MAP_W, MAP_H } from '@/lib/game/town';
+import { walkable, objectTileSet, findPath, standTileFor, benches3d, workshop3d, FOUNTAIN, SPAWN_3D } from '@/lib/game/layout3d';
+import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
+import { isTypingTarget, MOVE_KEYS, ACT_KEYS } from '@/lib/game/input';
+import { playFootstep } from '@/lib/game/sfx';
+import { buildTown, type TownHandles } from './three/town';
+import { buildItem, type ItemHandle } from './three/objects';
+import { loadVinylRig, buildSpriteCharacter, type CharacterRig, type RigMode } from './three/vinyl';
+import type { CanvasTownItem } from './GameCanvas';
+
+export interface Town3DProps {
+  avatarId: string;
+  equipped: string[];
+  townItems: CanvasTownItem[];
+  particles: ParticleKind | null;
+  night: boolean;
+  paused: boolean;
+  soundOn: boolean;
+  workshopActive: boolean;
+  /** The item whose card is open: switches to the reveal shot and makes the record player play. */
+  activeItemId: number | null;
+  /** "Take me there": auto-walk to a tile beside this item, then report done. */
+  navTarget: { id: number } | null;
+  onNavDone: () => void;
+  onInteract: (item: CanvasTownItem) => void;
+  onNear: (item: CanvasTownItem | null) => void;
+  onBenchNear?: (near: boolean) => void;
+  /** Screen position (CSS px inside this element) of the character's head, for the message panel. */
+  onAnchor?: (pos: { x: number; y: number } | null) => void;
+  anchorWanted?: boolean;
+}
+
+const PLAYER_RADIUS = 0.26;
+const SPEED = 3.1;
+
+export default function Town3D(props: Town3DProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const propsRef = useRef(props);
+  useEffect(() => { propsRef.current = props; });
+  const touchRef = useRef({ dx: 0, dy: 0 });
+  const interactRef = useRef(0);
+
+  useEffect(() => {
+    const host = hostRef.current; if (!host) return;
+    let cancelled = false;
+
+    // ── renderer / scene / camera ──
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+    renderer.domElement.style.display = 'block'; renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'; renderer.domElement.style.touchAction = 'none';
+    renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('aria-label', 'Your town');
+    host.prepend(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const sky = new THREE.Color(0x0b1026);
+    scene.background = sky; scene.fog = new THREE.Fog(sky, 16, 34);
+    const hemi = new THREE.HemisphereLight(0x5b6fc9, 0x141a2e, 1.7); scene.add(hemi);
+    const moon = new THREE.DirectionalLight(0xa3b4ff, 1.5); moon.position.set(-6, 12, -5); scene.add(moon);
+    // a few stars
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(300 * 3);
+    for (let i = 0; i < 300; i++) { const a = Math.random() * Math.PI * 2, e = Math.random() * 0.9 + 0.15, r = 60; starPos[i * 3] = MAP_W / 2 + Math.cos(a) * Math.cos(e) * r; starPos[i * 3 + 1] = Math.sin(e) * r; starPos[i * 3 + 2] = MAP_H / 2 + Math.sin(a) * Math.cos(e) * r; }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 0.35, transparent: true, opacity: 0.8, fog: false })); scene.add(stars);
+
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 90);
+    const town: TownHandles = buildTown(scene);
+
+    // ── ambient particles (notes / petals / …) drift around the player ──
+    const PN = 90;
+    const pGeo = new THREE.BufferGeometry(); const pPos = new Float32Array(PN * 3); const pSeed = new Float32Array(PN);
+    for (let i = 0; i < PN; i++) { pSeed[i] = Math.random(); pPos[i * 3] = SPAWN_3D.x + (Math.random() - 0.5) * 12; pPos[i * 3 + 1] = Math.random() * 4; pPos[i * 3 + 2] = SPAWN_3D.z + (Math.random() - 0.5) * 12; }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({ color: 0xfde68a, size: 0.09, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const particles = new THREE.Points(pGeo, pMat); scene.add(particles);
+    const PARTICLE_COLORS: Partial<Record<ParticleKind, number>> = { notes: 0xfde68a, petals: 0xf9a8d4, steam: 0xd1d5db, embers: 0xfb923c, sparkles: 0xfef3c7, fireflies: 0xbef264, bubbles: 0xa5f3fc, leaves: 0xfbbf24, pages: 0xf5f5f4 } as Partial<Record<ParticleKind, number>>;
+
+    // ── character ──
+    const player = { x: SPAWN_3D.x, z: SPAWN_3D.z, yaw: 0, moving: false, sitting: false, phase: 0 }; // yaw 0 = facing the camera (south)
+    if (process.env.NODE_ENV !== 'production') {
+      const m = /[?&]spawn=(\d+),(\d+)/.exec(window.location.search);
+      if (m) { player.x = Number(m[1]) + 0.5; player.z = Number(m[2]) + 0.5; }
+    }
+    let rig: CharacterRig | null = null;
+    let rigMode: RigMode = 'idle';
+    const avatarId = props.avatarId;
+    (avatarId === 'a01' ? loadVinylRig() : Promise.resolve(buildSpriteCharacter(avatarSpriteUrl(avatarId) ?? '/game/avatars/body/vinyl.png')))
+      .then(r => { if (cancelled) { r.dispose(); return; } rig = r; scene.add(r.root); });
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
+    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.035; scene.add(shadow);
+
+    // ── items ──
+    const items = new Map<number, ItemHandle & { item: CanvasTownItem }>();
+    const syncItems = (list: CanvasTownItem[]) => {
+      const ids = new Set(list.map(i => i.id));
+      for (const [id, h] of items) if (!ids.has(id)) { scene.remove(h.group); h.dispose(); items.delete(id); }
+      for (const it of list) if (!items.has(it.id)) { const h = buildItem(it.sprite as ObjectSprite, it.x, it.y); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it })); }
+    };
+
+    // ── input ──
+    const keys = new Set<string>();
+    const onKey = (down: boolean) => (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) { keys.clear(); return; }
+      const k = e.key.toLowerCase();
+      if ((MOVE_KEYS as readonly string[]).includes(k) || (ACT_KEYS as readonly string[]).includes(k)) e.preventDefault();
+      if (down) { if ((ACT_KEYS as readonly string[]).includes(k)) { interactRef.current++; return; } if ((MOVE_KEYS as readonly string[]).includes(k)) keys.add(k); }
+      else keys.delete(k);
+    };
+    const kd = onKey(true), ku = onKey(false);
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
+
+    // ── collision (same tile rules as the 2D town) ──
+    let objectTiles = objectTileSet(propsRef.current.townItems);
+    const blocked = (x: number, z: number) => !walkable(Math.floor(x), Math.floor(z), objectTiles);
+    // Tiles decide (same as the pathfinder); the round basin only trims the corners of the F block.
+    const canStand = (x: number, z: number) => {
+      const r = PLAYER_RADIUS;
+      if (Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z) < FOUNTAIN.radius + 0.18) return false;
+      return !blocked(x - r, z - r) && !blocked(x + r, z - r) && !blocked(x - r, z + r) && !blocked(x + r, z + r);
+    };
+
+    // ── auto-walk ──
+    let navPath: Array<{ x: number; z: number }> = [];
+    let navFor: number | null = null;
+    let navStuck = 0, navLastD = -1;
+    const benches = benches3d();
+    const workshop = workshop3d();
+
+    // ── camera state ──
+    let reveal = 0; // 0 follow … 1 reveal shot
+    const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+    const followPos = new THREE.Vector3(), followLook = new THREE.Vector3(), revealPos = new THREE.Vector3(), revealLook = new THREE.Vector3();
+    let camInit = false;
+    let portrait = false;
+
+    const resize = () => {
+      const r = host.getBoundingClientRect();
+      const w = Math.max(1, r.width), h = Math.max(1, r.height);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h; portrait = h > w; camera.fov = portrait ? 60 : 50; camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize); ro.observe(host);
+
+    let nearId: number | null = null, benchNear = false;
+    let lastAnchorX = -1, lastAnchorY = -1, anchorTimer = 0;
+    let raf = 0, last = performance.now(), t = 0;
+    const tmp = new THREE.Vector3();
+
+    const step = (now: number) => {
+      const real = Math.min(2.5, (now - last) / 1000); last = now;
+      const sub = Math.max(1, Math.min(50, Math.round(real / 0.033)));
+      const dt = real / sub; t += real;
+      const p = propsRef.current;
+      syncItems(p.townItems); objectTiles = objectTileSet(p.townItems);
+      town.setWorkshopActive(p.workshopActive);
+      if (rig) rig.setHeadphones(p.equipped.includes('av_headphones'));
+
+      // nav target → path
+      if (p.navTarget && p.navTarget.id !== navFor) {
+        navFor = p.navTarget.id;
+        const target = p.townItems.find(i => i.id === navFor);
+        const from = { x: Math.floor(player.x), y: Math.floor(player.z) };
+        const stand = target ? standTileFor(target, from, objectTiles) : null;
+        const path = stand ? findPath(from, stand, objectTiles) : null;
+        navPath = path ? path.map(s => ({ x: s.x + 0.5, z: s.y + 0.5 })) : [];
+        if (!navPath.length) { navFor = null; p.onNavDone(); }
+        player.sitting = false;
+      }
+      if (!p.navTarget) { navFor = null; navPath = []; }
+
+      for (let si = 0; si < sub; si++) {
+        // input
+        let dx = 0, dz = 0;
+        if (!p.paused) {
+          if (keys.has('arrowleft') || keys.has('a')) dx -= 1;
+          if (keys.has('arrowright') || keys.has('d')) dx += 1;
+          if (keys.has('arrowup') || keys.has('w')) dz -= 1;
+          if (keys.has('arrowdown') || keys.has('s')) dz += 1;
+          dx += touchRef.current.dx; dz += touchRef.current.dy;
+        }
+        const manual = Math.hypot(dx, dz) > 0.01;
+        if (manual && navPath.length) { navPath = []; navFor = null; p.onNavDone(); }
+        if (manual && player.sitting) { player.sitting = false; player.z += 0.0; }
+        if (!manual && navPath.length && !p.paused) {
+          const next = navPath[0];
+          const vx = next.x - player.x, vz = next.z - player.z, d = Math.hypot(vx, vz);
+          // give up (never freeze) if something blocks the way for a second
+          if (Math.abs(d - navLastD) < 1e-4) { navStuck += dt; if (navStuck > 1) { navPath = []; navFor = null; navStuck = 0; p.onNavDone(); } } else navStuck = 0;
+          navLastD = d;
+          if (d < 0.08) { navPath.shift(); if (!navPath.length) { navFor = null; const target = p.townItems.find(i => i.id === p.navTarget?.id); if (target) player.yaw = Math.atan2(target.x + 0.5 - player.x, target.y + 0.5 - player.z); p.onNavDone(); } }
+          else { dx = vx / d; dz = vz / d; }
+        }
+        const len = Math.hypot(dx, dz);
+        player.moving = len > 0.01 && !player.sitting;
+        if (player.moving) {
+          dx /= len; dz /= len;
+          const nx = player.x + dx * SPEED * dt, nz = player.z + dz * SPEED * dt;
+          if (canStand(nx, player.z)) player.x = nx;
+          if (canStand(player.x, nz)) player.z = nz;
+          player.yaw = Math.atan2(dx, dz);
+          player.phase += dt * 8;
+          if (p.soundOn && Math.sin(player.phase) > 0.97) playFootstep();
+        }
+      }
+
+      const fdt = Math.min(0.05, real);
+      // near detection
+      let best: CanvasTownItem | null = null, bd = 1.35;
+      for (const it of p.townItems) { const d = Math.hypot(it.x + 0.5 - player.x, it.y + 0.5 - player.z); if (d < bd) { bd = d; best = it; } }
+      if ((best?.id ?? null) !== nearId) { nearId = best?.id ?? null; p.onNear(best); }
+      let bench = null as (typeof benches)[number] | null;
+      if (!best) for (const b of benches) if (Math.hypot(b.x - player.x, b.z - player.z) < 1.1) bench = b;
+      if (!!bench !== benchNear) { benchNear = !!bench; p.onBenchNear?.(benchNear); }
+
+      // interact
+      if (interactRef.current > 0) {
+        interactRef.current = 0;
+        if (!p.paused) {
+          if (best) p.onInteract(best);
+          else if (bench && !player.sitting) { player.sitting = true; player.x = bench.x - Math.sin(bench.facing) * 0.0; player.z = bench.z; player.yaw = bench.facing; }
+          else if (player.sitting) player.sitting = false;
+        }
+      }
+
+      // character pose
+      const wantMode: RigMode = player.sitting ? 'sit' : player.moving ? 'walk' : 'idle';
+      if (wantMode !== rigMode) { rigMode = wantMode; rig?.setMode(rigMode); }
+      const revealing = p.activeItemId !== null;
+      if (rig) {
+        rig.root.position.set(player.x, player.sitting ? 0.0 : 0, player.z);
+        const targetYaw = revealing ? Math.atan2(camPos.x - player.x, camPos.z - player.z) : player.yaw;
+        let dy = targetYaw - rig.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        rig.root.rotation.y += dy * Math.min(1, fdt * 12);
+        rig.update(fdt);
+      }
+      shadow.position.set(player.x, 0.035, player.z);
+
+      // items
+      for (const h of items.values()) h.update(t, fdt, { isNew: !h.item.discovered, near: h.item.id === nearId, playing: h.item.id === p.activeItemId });
+
+      // ambient particles
+      const kind = p.particles;
+      const targetOpacity = kind ? 0.9 : 0;
+      pMat.opacity += (targetOpacity - pMat.opacity) * Math.min(1, fdt * 2);
+      if (kind) pMat.color.set(PARTICLE_COLORS[kind] ?? 0xfde68a);
+      const rising = kind === 'steam' || kind === 'embers' || kind === 'bubbles' || kind === 'sparkles' || kind === 'notes' || kind === 'fireflies';
+      for (let i = 0; i < PN; i++) {
+        pPos[i * 3 + 1] += (rising ? 0.35 : -0.45) * fdt * (0.6 + pSeed[i]);
+        pPos[i * 3] += Math.sin(t * 0.8 + pSeed[i] * 9) * 0.15 * fdt;
+        if (pPos[i * 3 + 1] > 4.5 || pPos[i * 3 + 1] < 0 || Math.hypot(pPos[i * 3] - player.x, pPos[i * 3 + 2] - player.z) > 9) {
+          pPos[i * 3] = player.x + (Math.random() - 0.5) * 12; pPos[i * 3 + 2] = player.z + (Math.random() - 0.5) * 12; pPos[i * 3 + 1] = rising ? 0.1 : 4.4;
+        }
+      }
+      pGeo.attributes.position.needsUpdate = true;
+
+      // night tint
+      renderer.toneMappingExposure += ((p.night ? 0.9 : 1.2) - renderer.toneMappingExposure) * Math.min(1, fdt * 2);
+
+      // cameras
+      const px = THREE.MathUtils.clamp(player.x, 3, MAP_W - 3), pz = THREE.MathUtils.clamp(player.z, 4, MAP_H - 2);
+      followPos.set(px, portrait ? 5.6 : 4.4, pz + (portrait ? 6.4 : 5.0)); followLook.set(px, 1.0, pz - 0.5);
+      // reveal: waist-up, landmark behind him (workshop when it is lit and near, otherwise the fountain)
+      const dWs = Math.hypot(workshop.cx - player.x, workshop.cz - player.z);
+      const lm = p.workshopActive && dWs < 7 ? { x: workshop.cx, z: workshop.cz } : { x: FOUNTAIN.x, z: FOUNTAIN.z };
+      tmp.set(player.x - lm.x, 0, player.z - lm.z); if (tmp.lengthSq() < 0.01) tmp.set(0, 0, 1); tmp.normalize();
+      revealPos.set(player.x + tmp.x * (portrait ? 2.6 : 1.8), 1.5, player.z + tmp.z * (portrait ? 2.6 : 1.8)); revealLook.set(player.x, 1.28, player.z);
+      reveal += ((revealing ? 1 : 0) - reveal) * Math.min(1, fdt * 3.2);
+      const e = reveal * reveal * (3 - 2 * reveal);
+      const wantPos = followPos.clone().lerp(revealPos, e), wantLook = followLook.clone().lerp(revealLook, e);
+      if (!camInit) { camPos.copy(wantPos); camLook.copy(wantLook); camInit = true; }
+      else { camPos.lerp(wantPos, Math.min(1, fdt * (revealing ? 6 : 4))); camLook.lerp(wantLook, Math.min(1, fdt * 6)); }
+      camera.position.copy(camPos); camera.lookAt(camLook);
+
+      town.update(t, fdt);
+      renderer.render(scene, camera);
+
+      // screen anchor for the message panel (throttled)
+      anchorTimer += real;
+      if (p.anchorWanted && p.onAnchor && anchorTimer > 0.08) {
+        anchorTimer = 0;
+        tmp.set(player.x, 1.55, player.z).project(camera);
+        const r = host.getBoundingClientRect();
+        const ax = Math.round((tmp.x + 1) / 2 * r.width), ay = Math.round((1 - tmp.y) / 2 * r.height);
+        if (Math.abs(ax - lastAnchorX) > 1 || Math.abs(ay - lastAnchorY) > 1) { lastAnchorX = ax; lastAnchorY = ay; p.onAnchor({ x: ax, y: ay }); }
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf); ro.disconnect();
+      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur);
+      for (const h of items.values()) { scene.remove(h.group); h.dispose(); }
+      rig?.dispose(); town.dispose();
+      starGeo.dispose(); (stars.material as THREE.Material).dispose(); pGeo.dispose(); pMat.dispose(); shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
+      renderer.dispose(); renderer.domElement.remove();
+    };
+    // The loop reads live props through propsRef; only the avatar identity needs a rebuild.
+  }, [props.avatarId]);
+
+  const press = (dx: number, dy: number) => (e: React.PointerEvent) => { e.preventDefault(); (e.target as Element).setPointerCapture?.(e.pointerId); touchRef.current = { dx, dy }; };
+  const release = (e: React.PointerEvent) => { e.preventDefault(); touchRef.current = { dx: 0, dy: 0 }; };
+  const dpadBtn = (label: string, dx: number, dy: number, style: React.CSSProperties) => (
+    <button type="button" aria-label={label} onPointerDown={press(dx, dy)} onPointerUp={release} onPointerCancel={release} onPointerLeave={release}
+      style={{ position: 'absolute', width: 48, height: 48, borderRadius: 12, border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(17,17,24,0.72)', color: '#e8e8f0', fontSize: 18, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', ...style }}>{label}</button>
+  );
+
+  return (
+    <div ref={hostRef} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
+      <div className="game-touch" style={{ position: 'absolute', left: 14, bottom: 14, width: 150, height: 150, pointerEvents: 'none' }}>
+        <div style={{ pointerEvents: 'auto', position: 'absolute', inset: 0 }}>
+          {dpadBtn('▲', 0, -1, { left: 51, top: 0 })}
+          {dpadBtn('◀', -1, 0, { left: 0, top: 51 })}
+          {dpadBtn('▶', 1, 0, { left: 102, top: 51 })}
+          {dpadBtn('▼', 0, 1, { left: 51, top: 102 })}
+        </div>
+      </div>
+      <button type="button" aria-label="Look" onPointerDown={(e) => { e.preventDefault(); interactRef.current++; }}
+        className="game-touch"
+        style={{ position: 'absolute', right: 18, bottom: 22, width: 66, height: 66, borderRadius: 33, border: '1px solid rgba(251,191,36,0.5)', background: 'rgba(17,17,24,0.78)', color: '#fbbf24', fontSize: 24, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}>✦</button>
+    </div>
+  );
+}

@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react';
 import { BASE_MAP, MAP_W, MAP_H, TILE, SPAWN, isOpenGround, houseOrigins } from '@/lib/game/town';
 import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { playFootstep } from '@/lib/game/sfx';
+import { isTypingTarget } from '@/lib/game/input';
 import { DECOR, buildings, loadArt, drawSprite, terrainFor, solidDecorTiles, type ArtImages } from '@/lib/game/art';
 import { avatarSpriteUrl, AVATAR_SPRITE_SIZE, AVATAR_FOOT_ANCHOR, AVATAR_SPRITE_SCALE } from '@/lib/game/avatarSprite';
 
@@ -309,13 +310,6 @@ export default function GameCanvas(props: GameCanvasProps) {
 
 function clamp(v: number, lo: number, hi: number): number { return v < lo ? lo : v > hi ? hi : v; }
 
-/** True when a key event comes from a text field, so game controls stay out of the way of typing. */
-export function isTypingTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el || !el.tagName) return false;
-  const tag = el.tagName.toLowerCase();
-  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
-}
 
 function shadow(ctx: CanvasRenderingContext2D, cx: number, baseY: number, rx: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(cx, baseY, rx, Math.max(3, rx * 0.3), 0, 0, Math.PI * 2); ctx.fill();

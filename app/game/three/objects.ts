@@ -1,0 +1,91 @@
+/**
+ * Edg3 Game — catalog objects in the 3D town. The record player (the demo's hero prop) is real
+ * geometry with a spinning platter; everything else reuses the existing procedural 2D art,
+ * rendered once to a canvas and shown as a billboard, so all 28 objects work in 3D today.
+ */
+import * as THREE from 'three';
+import type { ObjectSprite } from '@/lib/game/catalog';
+import { drawObject } from '../GameCanvas';
+
+export interface ItemHandle {
+  group: THREE.Group;
+  update(t: number, dt: number, state: { isNew: boolean; near: boolean; playing: boolean }): void;
+  dispose(): void;
+}
+
+function badgeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.roundRect(18, 6, 28, 36, 8); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(26, 42); ctx.lineTo(38, 42); ctx.lineTo(32, 52); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', 32, 36);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function artTexture(sprite: ObjectSprite): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.scale(3, 3); drawObject(ctx, sprite, 5, 4, 0.3, false, false);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+const brass = () => new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 0.9 });
+
+export function buildItem(sprite: ObjectSprite, tx: number, ty: number): ItemHandle {
+  const group = new THREE.Group(); group.position.set(tx + 0.5, 0, ty + 0.5);
+  const disposables: Array<{ dispose(): void }> = [];
+  const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
+
+  // ground ring (pulses when new / near)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 32), track(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0, side: THREE.DoubleSide })));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.045; group.add(ring);
+  // "!" badge
+  const badge = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: track(badgeTexture()), transparent: true, depthTest: false })));
+  badge.scale.set(0.45, 0.45, 1); badge.renderOrder = 10; group.add(badge);
+
+  let platter: THREE.Mesh | null = null;
+  let notes: THREE.Sprite[] = [];
+  let top = 1.0;
+  if (sprite === 'recordPlayer') {
+    const wood = track(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.75 }));
+    const dark = track(new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 }));
+    const b = track(brass());
+    const m = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => { const mm = new THREE.Mesh(g, mat); mm.position.set(x, y, z); group.add(mm); return mm; };
+    m(new THREE.BoxGeometry(0.7, 0.5, 0.5), wood, 0, 0.25, 0);            // cabinet
+    m(new THREE.BoxGeometry(0.74, 0.08, 0.54), dark, 0, 0.54, 0);          // deck
+    for (const sx of [-0.3, 0.3]) m(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 8), b, sx, 0.25, 0.26);
+    platter = m(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 28), track(new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35, metalness: 0.2 })), -0.08, 0.6, 0);
+    const label = m(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 20), track(new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.6 })), 0, 0.005, 0); platter.add(label); label.position.set(0, 0.005, 0);
+    const arm = m(new THREE.BoxGeometry(0.03, 0.02, 0.26), b, 0.17, 0.63, -0.08); arm.rotation.y = -0.5;
+    m(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 10), b, 0.24, 0.61, -0.18);
+    const horn = m(new THREE.ConeGeometry(0.17, 0.4, 20, 1, true), track(new THREE.MeshStandardMaterial({ color: 0xd4a84b, roughness: 0.25, metalness: 0.9, side: THREE.DoubleSide })), 0.18, 0.95, 0.05);
+    horn.rotation.set(-0.9, 0, -0.5);
+    m(new THREE.CylinderGeometry(0.03, 0.05, 0.3, 10), b, 0.1, 0.72, 0.02).rotation.z = 0.5;
+    top = 1.15;
+    // floating notes when playing
+    const noteTex = track((() => { const c = document.createElement('canvas'); c.width = c.height = 32; const ctx = c.getContext('2d')!; ctx.fillStyle = '#fde68a'; ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.fillText('♪', 16, 26); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })());
+    for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: noteTex, transparent: true, opacity: 0, depthTest: false }))); s.scale.set(0.25, 0.25, 1); s.renderOrder = 9; group.add(s); notes.push(s); }
+  } else {
+    const tex = track(artTexture(sprite));
+    const bill = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 })));
+    bill.center.set(0.5, 0.08); bill.scale.set(1.15, 1.15, 1); bill.position.y = 0.02; group.add(bill);
+    // a small plinth so billboards sit on something
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.06, 20), track(new THREE.MeshStandardMaterial({ color: 0x4b515e, roughness: 0.6 })));
+    plinth.position.y = 0.03; group.add(plinth);
+    top = 1.1;
+  }
+
+  return {
+    group,
+    update(t, dt, s) {
+      badge.visible = s.isNew; badge.position.y = top + 0.25 + Math.sin(t * 3) * 0.06;
+      const ringMat = ring.material as THREE.MeshBasicMaterial;
+      const target = s.isNew ? 0.55 + 0.25 * Math.sin(t * 4) : s.near ? 0.35 + 0.2 * Math.sin(t * 4) : 0;
+      ringMat.opacity += (target - ringMat.opacity) * Math.min(1, dt * 8);
+      ringMat.color.set(s.isNew ? 0xfbbf24 : 0xffffff);
+      if (platter) platter.rotation.y += (s.playing ? 2.6 : 0) * dt;
+      notes.forEach((n, i) => { const ph = ((t * 0.5) + i / 3) % 1; (n.material as THREE.SpriteMaterial).opacity = s.playing ? 1 - ph : 0; n.position.set(0.18 + Math.sin(t * 2 + i) * 0.12, 1.0 + ph * 0.9, 0.05); });
+    },
+    dispose() { group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); disposables.forEach(d => d.dispose()); notes = []; },
+  };
+}
