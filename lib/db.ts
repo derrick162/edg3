@@ -865,6 +865,9 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   // existing prod row and a fresh CREATE converge to identical schema. See applyMigrations().
   // Retry durability: DB-flagged retry time survives server restarts (replaces in-memory setTimeout)
   "ALTER TABLE briefings ADD COLUMN retry_after TEXT",
+  // Zone3 onboarding: the questionnaire answers + starter plan (encrypted JSON) and when it was completed
+  "ALTER TABLE game_players ADD COLUMN onboarding TEXT",
+  "ALTER TABLE game_players ADD COLUMN onboarded_at TEXT",
   // Learning pipeline reliability: per-call extraction status (success/partial/failed)
   "ALTER TABLE briefings ADD COLUMN learning_status TEXT",
   // T4-1 — track consecutive Google auth failures; flag when refresh fails 3+ times
@@ -3720,6 +3723,8 @@ export interface GamePlayer {
   active: number;
   last_seen_at: string | null;
   created_at: string;
+  onboarding: string | null;    // encrypted JSON { answers, plan } (see lib/game/onboarding.ts)
+  onboarded_at: string | null;
 }
 
 export interface GameCall {
@@ -3762,6 +3767,15 @@ export const gameQueries = {
       `INSERT INTO game_players (user_id, avatar_id, call_time, active) VALUES (?, ?, ?, 1)
        ON CONFLICT(user_id) DO UPDATE SET avatar_id = excluded.avatar_id, call_time = excluded.call_time, active = 1`,
     ).run(userId, avatarId, callTime);
+  },
+  /** Zone3 onboarding answers + starter plan, encrypted (the challenges answer is health data). */
+  setOnboarding: (userId: number, answers: Record<string, string | string[]>, plan: Array<{ id: string; emoji: string; text: string }>): void => {
+    getDb().prepare("UPDATE game_players SET onboarding = ?, onboarded_at = datetime('now') WHERE user_id = ?").run(encryptField(JSON.stringify({ answers, plan })), userId);
+  },
+  getOnboarding: (userId: number): { answers: Record<string, string | string[]>; plan: Array<{ id: string; emoji: string; text: string }>; onboardedAt: string } | undefined => {
+    const row = getDb().prepare('SELECT onboarding, onboarded_at FROM game_players WHERE user_id = ?').get(userId) as { onboarding: string | null; onboarded_at: string | null } | undefined;
+    if (!row?.onboarding || !row.onboarded_at) return undefined;
+    try { const j = JSON.parse(safeDecryptField(row.onboarding, 'game_players.onboarding')) as { answers: Record<string, string | string[]>; plan: Array<{ id: string; emoji: string; text: string }> }; return { ...j, onboardedAt: row.onboarded_at }; } catch { return undefined; }
   },
   setPlayerActive: (userId: number, active: boolean): void => {
     getDb().prepare('UPDATE game_players SET active = ? WHERE user_id = ?').run(active ? 1 : 0, userId);

@@ -18,6 +18,7 @@ const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
 const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
 import MessagePanel, { RevealPanel } from './MessagePanel';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
+import Onboarding from './Onboarding';
 import { photoItemId } from './three/objects';
 
 /** 3D unless the URL asks for 2D or the device has no WebGL. */
@@ -199,6 +200,8 @@ export default function GamePage() {
   if (error) return <Shell><p style={{ color: 'var(--danger)' }}>{error}</p></Shell>;
   if (!state) return <Shell><p style={{ color: 'var(--muted)' }}>Loading your town…</p></Shell>;
   if (!state.player) return <Setup hasPhone={state.hasPhone} firstName={state.firstName} onDone={() => { showToast('Your town is ready. Walk around, then wait for the call.'); void load(true); }} />;
+
+  if (!state.player.onboarded) return <Onboarding avatarId={state.player.avatarId} avatarName={state.player.avatarName} firstName={state.firstName} onDone={() => { void load(false); }} />;
 
   const avatarName = state.player.avatarName;
   const lastCall = state.calls[0];

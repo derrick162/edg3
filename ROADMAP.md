@@ -124,6 +124,14 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 17)** — **Camera permission fix (⚠️ Security sync).** `next.config.ts`
+  `Permissions-Policy` was `camera=(), microphone=()`, which blocked the Zone3 camera on every browser
+  before it could ask. Now `camera=(self), microphone=(self)` (own origin only; geolocation still off).
+  Vijay: sync down. The capture modal now tells the player how to re-allow a browser that was told no.
+- **2026-12-01 (late, 16)** — **Zone3 onboarding.** Finch-style questionnaire (4 sections, 12 questions,
+  avatar guide, emoji pills, multi-select, generating beat, pinned starter plan) curated for the daily
+  call + town; answers encrypted on `game_players`, starter plan built from them, sensitive health
+  answer never surfaces. Spec §5s.
 - **2026-12-01 (late, 15)** — **Edg3 Game: Vinyl face at gameplay distance.** Head pitched toward the
   raised follow camera in idle + walk, hairline back off the brow, walking camera slightly lower.
 - **2026-12-01 (late, 14)** — **Edg3 Game: scenery audit + house kit.** Inventory of every scenery type

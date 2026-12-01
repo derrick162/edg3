@@ -143,7 +143,7 @@ export interface PhotoWorldItem {
 }
 
 export interface WorldState {
-  player: { avatarId: string; avatarName: string; callTime: string; active: boolean; createdAt: string } | null;
+  player: { avatarId: string; avatarName: string; callTime: string; active: boolean; createdAt: string; onboarded: boolean } | null;
   items: WorldStateItem[];
   photoItems: PhotoWorldItem[];
   undiscovered: number;
@@ -206,6 +206,7 @@ export function buildWorldState(userId: number): WorldState {
       callTime: player.call_time,
       active: !!player.active,
       createdAt: player.created_at,
+      onboarded: !!player.onboarded_at,
     },
     items,
     photoItems,
