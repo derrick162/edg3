@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { MAP_W, MAP_H } from '@/lib/game/town';
-import { walkable, objectTileSet, findPath, standTileFor, benches3d, workshop3d, FOUNTAIN, SPAWN_3D } from '@/lib/game/layout3d';
+import { walkable, objectTileSet, findPath, standTileFor, benches3d, workshop3d, landmarks3d, FOUNTAIN, SPAWN_3D } from '@/lib/game/layout3d';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 import { isTypingTarget, MOVE_KEYS, ACT_KEYS } from '@/lib/game/input';
 import { playFootstep } from '@/lib/game/sfx';
@@ -42,6 +42,10 @@ export interface Town3DProps {
   onInteract: (item: CanvasTownItem) => void;
   onNear: (item: CanvasTownItem | null) => void;
   onBenchNear?: (near: boolean) => void;
+  /** The player is inside a landmark's zone (null when they leave). */
+  onLandmarkNear?: (landmark: { id: string; name: string } | null) => void;
+  /** The player pressed E / tapped ✦ inside a landmark's zone. */
+  onLandmark?: (id: string) => void;
   /** Screen position (CSS px inside this element) of the character's head + the stage size, for docked panels. */
   onAnchor?: (pos: { x: number; y: number; w: number; h: number } | null) => void;
   anchorWanted?: boolean;
@@ -172,6 +176,7 @@ export default function Town3D(props: Town3DProps) {
     let navFor: number | null = null;
     let navStuck = 0, navLastD = -1;
     const benches = benches3d();
+    const landmarks = landmarks3d();
     const workshop = workshop3d();
 
     // ── camera state ──
@@ -190,7 +195,7 @@ export default function Town3D(props: Town3DProps) {
     resize();
     const ro = new ResizeObserver(resize); ro.observe(host);
 
-    let nearId: number | null = null, benchNear = false;
+    let nearId: number | null = null, benchNear = false, landmarkNear: string | null = null;
     let lastAnchorX = -1, lastAnchorY = -1, anchorTimer = 0;
     let raf = 0, last = performance.now(), t = 0;
     const tmp = new THREE.Vector3();
@@ -261,6 +266,9 @@ export default function Town3D(props: Town3DProps) {
       let bench = null as (typeof benches)[number] | null;
       if (!best && (rig?.canSit ?? true)) for (const b of benches) if (Math.hypot(b.x - player.x, b.z - player.z) < 1.1) bench = b;
       if (!!bench !== benchNear) { benchNear = !!bench; p.onBenchNear?.(benchNear); }
+      let landmark = null as (typeof landmarks)[number] | null;
+      if (!best && !bench) for (const l of landmarks) if (Math.hypot(l.x - player.x, l.z - player.z) < l.radius) landmark = l;
+      if ((landmark?.id ?? null) !== landmarkNear) { landmarkNear = landmark?.id ?? null; p.onLandmarkNear?.(landmark ? { id: landmark.id, name: landmark.name } : null); }
 
       // interact
       if (interactRef.current > 0) {
@@ -268,6 +276,7 @@ export default function Town3D(props: Town3DProps) {
         if (!p.paused) {
           if (best) p.onInteract(best);
           else if (bench && !player.sitting) { player.sitting = true; player.x = bench.x - Math.sin(bench.facing) * 0.0; player.z = bench.z; player.yaw = bench.facing; }
+          else if (landmark) { player.yaw = Math.atan2(landmark.x - player.x, landmark.z - player.z); p.onLandmark?.(landmark.id); }
           else if (player.sitting) player.sitting = false;
         }
       }
@@ -322,7 +331,7 @@ export default function Town3D(props: Town3DProps) {
       const H = rig?.height ?? 1.76, hs = H / 1.76;
       // waist-up: camera a little below the eyes, looking at the sternum, so the workshop fills the frame behind him
       // near eye level, looking slightly down at the sternum, so the lit workshop fills the frame behind him
-      revealPos.set(player.x + tmp.x * (portrait ? 2.0 : 1.5) * hs, H * 0.84, player.z + tmp.z * (portrait ? 2.0 : 1.5) * hs); revealLook.set(player.x, H * 0.7, player.z);
+      revealPos.set(player.x + tmp.x * (portrait ? 2.0 : 1.5) * hs, H * 0.9, player.z + tmp.z * (portrait ? 2.0 : 1.5) * hs); revealLook.set(player.x, H * 0.76, player.z);
       reveal += ((revealing ? 1 : 0) - reveal) * Math.min(1, fdt * 3.2);
       const e = reveal * reveal * (3 - 2 * reveal);
       const wantPos = followPos.clone().lerp(revealPos, e), wantLook = followLook.clone().lerp(revealLook, e);

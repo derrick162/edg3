@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TERRAIN_FILES } from '@/lib/game/art';
+import { TERRAIN_FILES, SPRITE_FILES } from '@/lib/game/art';
 import { MAP_W, MAP_H, BASE_MAP, isWalkableTile } from '@/lib/game/town';
 import { buildings3d, props3d, trees3d, tilesOf, FOUNTAIN, type Building3D } from '@/lib/game/layout3d';
 import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS, PAVING_MAPS, GRASS_MAPS, softDotTexture, flattenByMaterial, instanceOf, hash01 } from './assets';
@@ -373,6 +373,25 @@ export function buildTown(scene: THREE.Scene): TownHandles {
         group.add(g); break;
       }
       case 'treeGold': group.add(goldTree(p.x, p.z, 1.15)); break;
+      case 'gratitudeTree': {
+        // an upright 2D cutout (alpha-tested), fixed to face the plaza (south, +z), anchored at the bottom-centre of
+        // the roots; a separate soft ground shadow and a faint ring marking the interaction zone at the trunk
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g);
+        const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.42, depthWrite: false })));
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.025, 0.25); shadow.scale.set(2.6, 1.3, 1); g.add(shadow);
+        const zone = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.32, 48), track(new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
+        zone.rotation.x = -Math.PI / 2; zone.position.y = 0.035; g.add(zone);
+        const TREE_H = 4.6; // metres; width follows the image's aspect ratio
+        new THREE.TextureLoader().load(SPRITE_FILES.gratitudeTree, (tex) => {
+          if (disposed) { tex.dispose(); return; }
+          tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; track(tex);
+          const img = tex.image as { width: number; height: number };
+          const w = TREE_H * (img.width / img.height);
+          const mat = track(new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }));
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, TREE_H), mat); plane.position.y = TREE_H / 2; g.add(plane);
+        }, undefined, () => { /* no file yet: nothing is placed (the shadow and ring are harmless) */ shadow.visible = false; zone.visible = false; });
+        break;
+      }
       default: break;
     }
   }

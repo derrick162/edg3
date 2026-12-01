@@ -51,7 +51,13 @@ export default function GamePage() {
   const [navTarget, setNavTarget] = useState<{ id: number } | null>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [benchNear, setBenchNear] = useState(false);
+  const [landmarkNear, setLandmarkNear] = useState<{ id: string; name: string } | null>(null);
   const [wide, setWide] = useState(true);
+  // desktop: the chat rail can be tucked away (remembered per browser)
+  const [chatHidden, setChatHidden] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { try { if (localStorage.getItem('edg3-game-chat-hidden') === '1') setChatHidden(true); } catch { /* private mode */ } }, []);
+  const toggleChat = () => { setChatHidden(h => { const n = !h; try { localStorage.setItem('edg3-game-chat-hidden', n ? '1' : '0'); } catch { /* ignore */ } return n; }); if (soundOn) playUi('blip'); };
   const prevPendingRef = useRef<number | null>(null);
   const bedRef = useRef<BedHandle | null>(null);
   const loopStopRef = useRef<(() => void) | null>(null);
@@ -205,6 +211,7 @@ export default function GamePage() {
         .game-chat-desktop.collapsed { width: 0; opacity: 0; }
         @media (max-width: 899px) { .game-chat-desktop { display: none; } }
         @media (min-width: 900px) { .game-mobile-only { display: none !important; } }
+        @media (max-width: 899px) { .game-desktop-only { display: none !important; } }
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       {renderer === '2d' ? (
@@ -221,6 +228,8 @@ export default function GamePage() {
           activeItemId={card?.id ?? null}
           navTarget={navTarget} onNavDone={() => setNavTarget(null)}
           onBenchNear={setBenchNear}
+          onLandmarkNear={setLandmarkNear}
+          onLandmark={() => showToast('The gratitude tree. Tell Edge on a call about something you are thankful for, and a leaf will light up here.', 6000)}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
 
@@ -267,6 +276,7 @@ export default function GamePage() {
           {renderer === '3d' && <IconBtn label="Message" onClick={() => { setMsgOpen(o => !o); if (soundOn) playUi('blip'); }}>✉️</IconBtn>}
           <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
           <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
+          <span className="game-desktop-only"><IconBtn label={chatHidden ? 'Show chat' : 'Hide chat'} onClick={toggleChat}>{chatHidden ? '💬' : '◨'}</IconBtn></span>
           <IconBtn label="Settings" onClick={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}>⚙️</IconBtn>
         </div>
       </div>
@@ -281,10 +291,10 @@ export default function GamePage() {
       )}
 
       {/* near prompt */}
-      {(near || benchNear) && !card && panel === 'none' && (
+      {(near || benchNear || landmarkNear) && !card && panel === 'none' && (
         <div className="game-near" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
           <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13 }}>
-            <b>{near ? near.name : 'Fountain bench'}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦{near ? '' : ' to sit'}</span>
+            <b>{near ? near.name : benchNear ? 'Fountain bench' : landmarkNear?.name}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦{near || landmarkNear ? '' : ' to sit'}</span>
           </div>
         </div>
       )}
@@ -385,7 +395,7 @@ export default function GamePage() {
       </div>
 
       {/* desktop: the chat lives beside the town */}
-      <aside className={`game-chat-desktop${card && renderer === '3d' ? ' collapsed' : ''}`} aria-hidden={!!card && renderer === '3d'}>
+      <aside className={`game-chat-desktop${(card && renderer === '3d') || chatHidden ? ' collapsed' : ''}`} aria-hidden={(!!card && renderer === '3d') || chatHidden}>
         <ChatPanel {...chatProps} />
       </aside>
     </div>

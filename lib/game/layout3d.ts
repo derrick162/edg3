@@ -45,6 +45,11 @@ export function props3d(): Prop3D[] {
 
 export function lamps3d(): Vec2[] { return props3d().filter(p => p.sprite === 'lamp').map(p => ({ x: p.x, z: p.z })); }
 
+/** Landmarks with a small interaction zone around them (the gratitude tree's trunk). */
+export function landmarks3d(): Array<Vec2 & { id: string; name: string; radius: number }> {
+  return DECOR.filter(d => d.sprite === 'gratitudeTree').map(d => ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
+}
+
 /** Benches you can sit on: the seat faces the fountain. */
 export function benches3d(): Array<Vec2 & { tx: number; ty: number; facing: number }> {
   return DECOR.filter(d => d.sprite === 'bench').map(d => {

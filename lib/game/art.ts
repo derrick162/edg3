@@ -28,6 +28,8 @@ export const SPRITE_FILES = {
   bollard: '/game/art/sprites/bollard.png',
   railing: '/game/art/sprites/railing.png',
   puddle: '/game/art/sprites/puddle.png',
+  // the gratitude tree (Derrick's render): an upright cutout in the square, bottom-centre of the roots on the tile
+  gratitudeTree: '/game/art/sprites/gratitude-tree.png',
 } as const;
 
 export const TERRAIN_FILES = {
@@ -86,6 +88,8 @@ export const DECOR: Decor[] = [
   // benches beside the fountain, off the cross-path
   { sprite: 'bench', x: 13, y: 9, w: 1.7, solid: true },
   { sprite: 'bench', x: 18, y: 12, w: 1.7, solid: true },
+  // the gratitude tree: on the lawn just north-east of the square, facing the plaza. One solid tile at the trunk.
+  { sprite: 'gratitudeTree', x: 20, y: 5, w: 5.2, solid: true },
   // café frontage + a bench alcove accent
   { sprite: 'planterBlue', x: 8, y: 5, w: 1.4, solid: true },
   { sprite: 'planterBlue', x: 27, y: 6, w: 1.4, solid: true },

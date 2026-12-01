@@ -124,6 +124,12 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 11)** — **Edg3 Game: Vinyl face fix, chat toggle, gratitude tree.** Distortion traced
+  to the low reveal camera + a skull underside that ran on into a bare second chin (plus a nose ball
+  sampling the side view); jaw rebuilt as a flat chin plane sampling the chin row, nose as a low
+  painted bump, reveal camera at eye level. Game loads `vinyl-head-fix.glb`. Desktop chat rail can be
+  hidden (remembered). Gratitude tree placed as an upright plaza-facing cutout with its own shadow and
+  a trunk interaction zone (PNG to be dropped in by Derrick). Spec §5o.
 - **2026-12-01 (late, 10)** — **Edg3 Game: generated item art.** Catalog objects without pack art get a
   style-matched sprite from the OpenAI Images API on first need (`lib/game/itemArt.ts`, cached per
   catalog object in `game_item_art`, served by `GET /api/game/art/[itemId]`, swapped onto the 3D
