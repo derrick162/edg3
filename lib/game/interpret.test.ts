@@ -67,7 +67,8 @@ describe('interpretAnswer', () => {
   it('uses the model result when valid', async () => {
     const haiku = async () => '{"theme":"cooking","echo":"my grandmother\'s dumplings","nextQuestion":"Who would you make dumplings for this week?"}';
     const r = await interpretAnswer('I miss making dumplings with my grandmother', ctx, haiku);
-    expect(r).toEqual({ themeId: 'cooking', echo: "my grandmother's dumplings", nextQuestion: 'Who would you make dumplings for this week?', source: 'model' });
+    expect(r).toMatchObject({ themeId: 'cooking', echo: "my grandmother's dumplings", nextQuestion: 'Who would you make dumplings for this week?', source: 'model' });
+    expect(r.summary).toMatch(/my grandmother's dumplings/);
   });
   it('falls back to keywords on bad JSON and on an unknown theme, keeping curated questions', async () => {
     const bad = await interpretAnswer('I miss playing guitar', ctx, async () => 'nope');

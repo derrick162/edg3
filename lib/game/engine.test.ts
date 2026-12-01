@@ -38,7 +38,7 @@ const noModel = async () => { throw new Error('no network'); };
 
 beforeEach(() => {
   const db = getDb();
-  for (const t of ['game_events', 'game_world_items', 'game_calls', 'game_players', 'briefings', 'users']) db.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ['game_messages', 'game_events', 'game_world_items', 'game_calls', 'game_players', 'briefings', 'users']) db.prepare(`DELETE FROM ${t}`).run();
   makeUser(1);
   gameQueries.upsertPlayer(1, 'a01', '09:00');
 });
@@ -50,7 +50,7 @@ describe('schema + deletion inventory', () => {
     expect(row).toEqual({ is_game: 1, is_open_call: 1 });
   });
   it('game tables are in USER_SCOPED_DELETE_ORDER and cascade cleanly', async () => {
-    for (const t of ['game_players', 'game_calls', 'game_world_items', 'game_events']) expect(USER_SCOPED_DELETE_ORDER).toContain(t);
+    for (const t of ['game_players', 'game_calls', 'game_world_items', 'game_events', 'game_messages']) expect(USER_SCOPED_DELETE_ORDER).toContain(t);
     const { briefingId } = fakeCall(1);
     await applyGameCallOutcome(briefingId, 'User: I miss my guitar', true, musicModel);
     expect(() => deleteUserData(1)).not.toThrow();

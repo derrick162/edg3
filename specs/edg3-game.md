@@ -56,6 +56,12 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - Polls state every 30 s while visible, so a reveal lands if the tab is left open.
 - Dev only: `POST /api/game/dev/simulate {answer}` fakes a completed call through the real engine (404 in production).
 
+## 5b. Art pack, voice and chat (added later on 2026-12-01)
+- **Art:** `lib/game/art.ts` maps Derrick's plaza pack (`public/game/art`) onto the V1 map: terrain textures per tile, 7 buildings (home/café/workshop cycle; index 2 = the workshop at the top-right), fountain, border/interior trees, decor list (lamps with glow, benches, planters, signpost, bollards, railings, puddle decals). Solid decor joins the collision map; a test keeps decor off paths, object tiles and the spawn. The record player sits beside the workshop, which gets window glow + an entrance light pool once a music item exists.
+- **Voice:** game calls pass `callTuning` to `initiateCall` = the Edg3 AI project-call voice (ElevenLabs Edge, `VOICES_11LABS.daniel`) + `startSpeakingPlan.waitSeconds 1.4`. Briefing calls are untouched.
+- **Script:** `buildGameSystemPrompt` now: headline question → 2–3 specific follow-ups built from details the player said (never "say more") → brief small talk allowed → mysterious close ("I learned a bit more about you today, and I have a feeling {avatar} might be getting a few more keys"), never naming the change.
+- **Chat:** `game_messages` (role player|avatar|system, kind chat|call_summary|call_event, encrypted text). `POST /api/game/chat` saves the player's line and asks Haiku to answer as the avatar (persona + world description + last 16 turns; never transcripts; never reveals unfound items). The engine posts the avatar's after-call note (the interpreter's `summary`, mysterious) and a system note for missed calls; placing a call posts "Edge is calling with today's question". UI: desktop right panel (340px), phone full-screen via 💬; "Call me now" + next call time in the header.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

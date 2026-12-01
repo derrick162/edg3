@@ -124,6 +124,18 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (later)** — **Edg3 Game: art pack, call voice/script, avatar chat.** (1) Derrick's plaza art
+  pack wired in (`lib/game/art.ts`): blue-hour terrain, home/café/workshop on the V1 house footprints,
+  fountain, trees, lamps, benches, planters, bollards/railings, puddles; record player now beside the
+  workshop, which lights up on the music unlock; camera pulled in for phones; procedural map stays as
+  the pre-load fallback. (2) Game calls use the Edg3 AI ElevenLabs Edge voice + 1.4s start-speaking wait
+  (`initiateCall` `callTuning`, additive; v1 briefings still on the TEMP Azure voices) after Derrick heard
+  the Azure voice as robotic; script now asks 2–3 specific follow-ups (never "say more"), allows small
+  talk, closes with a mysterious hint naming the avatar. (3) Chat with your avatar: `game_messages`
+  table (encrypted, in deletion inventory), `lib/game/chat.ts` (Haiku in character; never reveals
+  unfound changes), `/api/game/chat`, right-hand panel on desktop / full-screen 💬 on phones; Edge's
+  call events + the avatar's mysterious after-call note land in the thread; "Call me now" lives there.
+  +11 tests (2631 green). Vapi live-call behaviour of the new script still needs a real call.
 - **2026-12-01** — **Edg3 Game MVP (branch `game`, PM session "Edg3 Game").** A browser town that
   changes after a daily one-question phone call. Reuses the whole outbound stack (`initiateCall` with
   `promptOverride`, the scheduler tick, the webhook's transcript fetch + encryption + idempotency);

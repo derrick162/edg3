@@ -716,6 +716,18 @@ export function initSchema(db: Database.Database) {
       meta       TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    -- Edg3 Game chat: the running conversation between the player and their avatar, plus the
+    -- call summaries / call events Edge drops into it. text is encrypted at rest (player words).
+    CREATE TABLE IF NOT EXISTS game_messages (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id),
+      role         TEXT NOT NULL CHECK(role IN ('player','avatar','system')),
+      kind         TEXT NOT NULL DEFAULT 'chat' CHECK(kind IN ('chat','call_summary','call_event')),
+      text         TEXT NOT NULL,
+      game_call_id INTEGER REFERENCES game_calls(id),
+      created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_messages_user ON game_messages(user_id, id);
   `);
 
   // Indexes for performance
@@ -1824,6 +1836,7 @@ export const schedulerLockQueries = {
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
   'game_events',
+  'game_messages',     // FK game_call_id → game_calls; delete first
   'game_world_items',  // FK game_call_id → game_calls; delete first
   'game_calls',        // FK briefing_id → briefings; delete before briefings
   'game_players',
@@ -3783,4 +3796,29 @@ export const gameQueries = {
       `SELECT event, COUNT(*) AS n, COUNT(DISTINCT user_id) AS players FROM game_events
        WHERE created_at >= datetime('now', ? || ' days') GROUP BY event ORDER BY event`,
     ).all(`-${sinceDays}`) as Array<{ event: string; n: number; players: number }>,
+
+  // ── chat ──
+  addMessage: (userId: number, role: GameMessage['role'], kind: GameMessage['kind'], text: string, gameCallId: number | null = null): number => {
+    const r = getDb().prepare(
+      'INSERT INTO game_messages (user_id, role, kind, text, game_call_id) VALUES (?, ?, ?, ?, ?)',
+    ).run(userId, role, kind, encryptField(text), gameCallId);
+    return Number(r.lastInsertRowid);
+  },
+  /** Newest `limit` messages, returned oldest → newest, decrypted. Owner-scoped. */
+  listMessages: (userId: number, limit = 80): GameMessage[] => {
+    const rows = getDb().prepare(
+      'SELECT * FROM game_messages WHERE user_id = ? ORDER BY id DESC LIMIT ?',
+    ).all(userId, limit) as GameMessage[];
+    return rows.reverse().map(m => ({ ...m, text: safeDecryptField(m.text, 'game_messages.text') }));
+  },
 };
+
+export interface GameMessage {
+  id: number;
+  user_id: number;
+  role: 'player' | 'avatar' | 'system';
+  kind: 'chat' | 'call_summary' | 'call_event';
+  text: string;          // decrypted on read
+  game_call_id: number | null;
+  created_at: string;
+}

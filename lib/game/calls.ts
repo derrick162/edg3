@@ -92,6 +92,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   briefingQueries.markGame(briefingId);
   gameQueries.linkCallBriefing(gameCallId, briefingId);
   gameQueries.recordEvent(userId, 'call_placed', { trigger });
+  gameQueries.addMessage(userId, 'system', 'call_event', `📞 Edge is calling with today's question: “${q.text}”`, gameCallId);
 
   if (!process.env.VAPI_API_KEY) {
     // Local/dev without Vapi: leave the row 'calling'; a test or the dev simulator completes it.

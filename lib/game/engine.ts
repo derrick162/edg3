@@ -61,9 +61,11 @@ export async function applyGameCallOutcome(
   if (call.status !== 'calling') return { applied: false, reason: 'already_processed' };
 
   const answer = playerSideOfTranscript(transcript);
+  const avatarName = (() => { const p = gameQueries.getPlayer(call.user_id); return p ? avatarById(p.avatar_id)?.name : undefined; })();
   if (!completed || answer.length < 10) {
     gameQueries.setCallStatus(call.id, 'missed');
     gameQueries.recordEvent(call.user_id, 'call_missed', { trigger: call.trigger });
+    gameQueries.addMessage(call.user_id, 'system', 'call_event', 'Edge called, but you two missed each other. The town is just as you left it.', call.id);
     return { applied: false, reason: 'missed' };
   }
 
@@ -72,6 +74,7 @@ export async function applyGameCallOutcome(
     question: call.question_text,
     askedQuestions: recent.filter(c => c.id !== call.id).map(c => c.question_text),
     previousThemes: recent.filter(c => c.id !== call.id && c.status === 'answered' && c.theme_id).map(c => c.theme_id as string),
+    avatarName,
   };
   const interp: Interpretation = await interpretAnswer(answer, ctx, haiku);
 
@@ -84,6 +87,8 @@ export async function applyGameCallOutcome(
     ambient: delta.ambient && gameQueries.addItem(call.user_id, call.id, 'ambient', delta.ambient.id, interp.themeId, note) ? delta.ambient.id : null,
   };
   gameQueries.setCallStatus(call.id, 'answered', interp.themeId, interp.nextQuestion);
+  // The avatar drops a mysterious note about the call into the chat (never names the change).
+  gameQueries.addMessage(call.user_id, 'avatar', 'call_summary', interp.summary, call.id);
   gameQueries.recordEvent(call.user_id, 'call_answered', { trigger: call.trigger, source: interp.source });
   const n = [added.avatar, added.town, added.ambient].filter(Boolean).length;
   if (n > 0) gameQueries.recordEvent(call.user_id, 'world_update_applied', { items: n });

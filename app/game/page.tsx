@@ -14,6 +14,7 @@ import { ensureAudio, setMuted, startBed, playLoop, playUi, type BedHandle } fro
 import type { AmbientBed, AccessoryDraw, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 
 const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
+import ChatPanel from './ChatPanel';
 
 type State = WorldState & { hasPhone: boolean; firstName: string; timezone: string };
 
@@ -30,7 +31,7 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'calls' | 'settings'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings'>('none');
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const bedRef = useRef<BedHandle | null>(null);
@@ -134,12 +135,21 @@ export default function GamePage() {
 
   const avatarName = state.player.avatarName;
   const lastCall = state.calls[0];
+  const chatProps = {
+    firstName: state.firstName, avatarId: state.player.avatarId, avatarName, callTime: fmtTime(state.player.callTime),
+    active: state.player.active, inFlight: state.inFlight, nextQuestion: state.nextQuestion, busy, onCallNow: callNow,
+    refreshKey: `${state.calls.length}:${state.items.length}:${state.inFlight}:${state.calls[0]?.status ?? ''}`,
+  };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden' }}>
+    <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden', display: 'flex' }}>
       <style>{`@media (hover: hover) and (pointer: fine) { .game-touch { display: none !important; } }
         .game-banner { top: 58px; } .game-near { bottom: 96px; }
+        .game-chat-desktop { width: 340px; flex: none; }
+        @media (max-width: 899px) { .game-chat-desktop { display: none; } }
+        @media (min-width: 900px) { .game-mobile-only { display: none !important; } }
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
+      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       <GameCanvas avatarId={state.player.avatarId} accessories={accessories} townItems={townItems}
         particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
         paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
@@ -165,7 +175,7 @@ export default function GamePage() {
               ✨ {pending.length} new
             </button>
           )}
-          <IconBtn label="Calls" onClick={() => setPanel(p => p === 'calls' ? 'none' : 'calls')}>📋</IconBtn>
+          <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
           <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
           <IconBtn label="Settings" onClick={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}>⚙️</IconBtn>
         </div>
@@ -229,26 +239,11 @@ export default function GamePage() {
         </Modal>
       )}
 
-      {/* calls panel */}
-      {panel === 'calls' && (
-        <Modal onClose={() => setPanel('none')} title="Your calls">
-          {state.nextQuestion && (
-            <div className="glass-card" style={{ padding: 10, marginBottom: 10, border: '1px solid rgba(99,102,241,0.35)' }}>
-              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Next question</div>
-              <div>{state.nextQuestion}</div>
-            </div>
-          )}
-          {state.calls.length === 0 && <p style={{ color: 'var(--muted)' }}>No calls yet. Edge will ask the first question at {fmtTime(state.player.callTime)}.</p>}
-          {state.calls.map(c => (
-            <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--card-border)' }}>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>{c.date} · {c.status === 'answered' ? '✅ answered' : c.status === 'calling' ? '📞 calling' : c.status === 'missed' ? '— missed (town unchanged)' : '⚠ failed'}{c.themeId && c.status === 'answered' ? ` · ${c.themeId}` : ''}</div>
-              <div>{c.question}</div>
-            </div>
-          ))}
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
-            <button type="button" className="btn-primary" disabled={busy || state.inFlight} onClick={callNow}>{state.inFlight ? 'Calling…' : '📞 Call me now'}</button>
-          </div>
-        </Modal>
+      {/* phone: full-screen chat */}
+      {panel === 'chat' && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 20 }}>
+          <ChatPanel {...chatProps} onClose={() => setPanel('none')} />
+        </div>
       )}
 
       {/* settings */}
@@ -270,6 +265,12 @@ export default function GamePage() {
           <div className="glass-card" style={{ padding: '10px 16px', fontSize: 14, border: '1px solid rgba(99,102,241,0.4)', whiteSpace: 'nowrap' }}>{toast}</div>
         </div>
       )}
+      </div>
+
+      {/* desktop: the chat lives beside the town */}
+      <aside className="game-chat-desktop">
+        <ChatPanel {...chatProps} />
+      </aside>
     </div>
   );
 }

@@ -18,6 +18,8 @@ export interface Interpretation {
   echo: string | null;
   /** Tomorrow's question — builds on this answer. */
   nextQuestion: string;
+  /** 1–2 sentences the avatar posts in the chat after the call: warm, mysterious, never names the change. */
+  summary: string;
   /** 'model' when Haiku produced it, 'keywords' when the fallback did. */
   source: 'model' | 'keywords';
 }
@@ -30,6 +32,16 @@ export interface InterpretContext {
   /** Theme ids from previous answered calls, most recent first. */
   previousThemes: string[];
   firstName?: string;
+  /** The player's avatar name — the chat summary is written in the avatar's voice. */
+  avatarName?: string;
+}
+
+/** Template chat summary when the model gives none. Mysterious on purpose. */
+export function fallbackSummary(echo: string | null, avatarName = 'I'): string {
+  const who = avatarName === 'I' ? 'I' : avatarName;
+  return echo
+    ? `Edge told me you talked about ${echo}. ${who === 'I' ? "I've" : `${who} has`} got a feeling something around here is about to be a little different. Come take a look.`
+    : `Edge and you talked today. Something around here feels a little different. Come take a look.`;
 }
 
 const WORD_RE = /[a-z0-9&'+]+/g;
@@ -95,6 +107,7 @@ export function fallbackInterpretation(answer: string, ctx: InterpretContext): I
     themeId,
     echo: null,
     nextQuestion: pickCuratedQuestion(themeId, [...ctx.askedQuestions, ctx.question]),
+    summary: fallbackSummary(null, ctx.avatarName),
     source: 'keywords',
   };
 }
@@ -120,10 +133,10 @@ Questions already asked (never repeat these):
 ${asked}
 
 Reply with ONLY a JSON object, no prose, exactly this shape:
-{"theme":"<theme id>","echo":"<at most 12 words, in the player's own words, the specific thing they said they love or miss — no quotes, no 'you said'>","nextQuestion":"<ONE warm, specific question for tomorrow's call that builds directly on this answer and nudges toward doing a small version of it; one sentence; ends with ?; under 140 characters; plain words, no em dashes>"}`;
+{"theme":"<theme id>","echo":"<at most 12 words, in the player's own words, the specific thing they said they love or miss — no quotes, no 'you said'>","nextQuestion":"<ONE warm, specific question for tomorrow's call that builds directly on this answer and nudges toward doing a small version of it; one sentence; ends with ?; under 140 characters; plain words, no em dashes>","summary":"<one or two short sentences posted in the game chat by ${ctx.avatarName ?? 'the player\'s character'}, the player's character in the town, in first person: warmly mention the specific thing they talked about, then a playful, mysterious hint that something in town may be different — NEVER name the object or change, never say 'record player', 'headphones' etc.; under 220 characters; plain words, no em dashes>"}`;
 }
 
-export function parseInterpretJson(raw: string): { theme?: unknown; echo?: unknown; nextQuestion?: unknown } | null {
+export function parseInterpretJson(raw: string): { theme?: unknown; echo?: unknown; nextQuestion?: unknown; summary?: unknown } | null {
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
@@ -151,7 +164,11 @@ export async function interpretAnswer(
     const nextQuestion = isUsableQuestion(parsed.nextQuestion, asked)
       ? parsed.nextQuestion.trim().replace(/—/g, ',')
       : pickCuratedQuestion(themeId, asked);
-    return { themeId, echo: cleanEcho(parsed.echo), nextQuestion, source: 'model' };
+    const echo = cleanEcho(parsed.echo);
+    const summary = typeof parsed.summary === 'string' && parsed.summary.trim().length >= 10
+      ? parsed.summary.trim().replace(/—/g, ',').slice(0, 300)
+      : fallbackSummary(echo, ctx.avatarName);
+    return { themeId, echo, nextQuestion, summary, source: 'model' };
   } catch (err) {
     console.error('[game] interpretAnswer failed — using keyword fallback:', err);
     return fallback;

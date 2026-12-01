@@ -1,0 +1,92 @@
+/**
+ * Edg3 Game — the avatar chat. The player talks to their own character (Vinyl, Melody…), who
+ * lives in the town and knows what's in it. One Haiku call per player message; the model is
+ * injectable for tests and the whole thing degrades to a canned reply without an API key.
+ *
+ * The avatar NEVER reveals what the next change will be — the daily surprise is the product.
+ */
+import { gameQueries, userQueries, type GameMessage } from '../db';
+import { avatarById, accessoryById, townObjectById, ambientById } from './catalog';
+
+export const CHAT_MAX_CHARS = 600;
+
+export interface ChatTurn { role: 'player' | 'avatar'; text: string }
+
+/** What the avatar knows, as prompt text. Only the player's own world + echoes — no transcripts. */
+export function describeWorldForChat(userId: number): string {
+  const player = gameQueries.getPlayer(userId);
+  if (!player) return '';
+  const av = avatarById(player.avatar_id);
+  const items = gameQueries.listItems(userId);
+  const lines: string[] = [];
+  for (const it of items) {
+    const name = it.kind === 'town' ? townObjectById(it.item_id)?.name : it.kind === 'avatar' ? accessoryById(it.item_id)?.name : ambientById(it.item_id)?.name;
+    if (!name) continue;
+    lines.push(`- ${it.kind === 'avatar' ? `I'm wearing: ${name}` : it.kind === 'ambient' ? `In the air: ${name}` : `In town: ${name}`}${it.note ? ` (because they said: "${it.note}")` : ''}${it.discovered_at ? '' : ' [they have NOT found this yet: do not describe it, only hint that something is new]'}`);
+  }
+  const calls = gameQueries.recentCalls(userId, 5);
+  const callLines = calls.map(c => `- ${c.call_date}: Edge asked "${c.question_text}" (${c.status})`);
+  return [
+    `Avatar: ${av?.name ?? 'the character'} (${av?.tagline ?? ''}). Daily call time: ${player.call_time}${player.active ? '' : ' (paused)'}.`,
+    lines.length ? `What's in the town right now:\n${lines.join('\n')}` : 'The town is brand new. Nothing has been added yet.',
+    callLines.length ? `Recent calls:\n${callLines.join('\n')}` : 'No calls yet.',
+  ].join('\n\n');
+}
+
+export function buildChatSystemPrompt(firstName: string, avatarName: string, tagline: string, world: string): string {
+  return `You are ${avatarName}, ${firstName}'s character in a small cozy town in a browser game (${tagline}). ${firstName} is chatting with you from the side panel of the game. You live in the town; Edge (a friendly voice) phones ${firstName} once a day with one question, and what ${firstName} says quietly changes the town and you.
+
+HOW YOU TALK: like a warm, curious friend who lives somewhere nice. One to three short sentences. Plain spoken English, first person, a little playful, specific. Ask ${firstName} about their life sometimes, remember what they've shared (below), and connect it to the town. Never lecture, coach, or give productivity advice. No lists, no markdown, no emojis in every message (one now and then is fine).
+
+RULES:
+- NEVER reveal or predict what will change in the town next, and never describe an item they haven't found yet. You may hint that something is new and nudge them to walk around.
+- Everything you know about ${firstName} is below; don't invent facts about them. If they ask about something you don't know, ask them.
+- If they ask for a call, want to talk to Edge, or ask when the next call is: tell them the call time below and that they can tap "Call me now" at the top of this chat.
+- Stay in character as ${avatarName}. You are not Edge and not an assistant.
+
+WHAT YOU KNOW:
+${world}`;
+}
+
+export async function replyAsAvatar(
+  userId: number,
+  playerText: string,
+  haiku: (system: string, turns: ChatTurn[]) => Promise<string> = defaultHaiku,
+): Promise<string> {
+  const user = userQueries.findById(userId);
+  const player = gameQueries.getPlayer(userId);
+  const av = player ? avatarById(player.avatar_id) : undefined;
+  const firstName = (user?.name ?? '').split(' ')[0] || 'friend';
+  const avatarName = av?.name ?? 'your character';
+  const fallback = `I'm here, ${firstName}. Walk around when you get a minute — and Edge calls at ${player?.call_time ?? 'your usual time'} if you want to talk.`;
+  if (!process.env.ANTHROPIC_API_KEY && haiku === defaultHaiku) return fallback;
+  try {
+    const history: ChatTurn[] = gameQueries.listMessages(userId, 16)
+      .filter((m): m is GameMessage & { role: 'player' | 'avatar' } => m.role !== 'system')
+      .map(m => ({ role: m.role, text: m.text }));
+    // The player's new message is already stored by the route; make sure it's last.
+    if (!history.length || history[history.length - 1].text !== playerText) history.push({ role: 'player', text: playerText });
+    const system = buildChatSystemPrompt(firstName, avatarName, av?.tagline ?? '', describeWorldForChat(userId));
+    const text = (await haiku(system, history)).trim().replace(/—/g, ',');
+    return text.length ? text.slice(0, 700) : fallback;
+  } catch (err) {
+    console.error('[game] chat reply failed:', err);
+    return fallback;
+  }
+}
+
+async function defaultHaiku(system: string, turns: ChatTurn[]): Promise<string> {
+  const Anthropic = (await import('@anthropic-ai/sdk')).default;
+  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  // Anthropic requires alternating roles starting with user; merge consecutive same-role turns.
+  const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  for (const t of turns) {
+    const role = t.role === 'player' ? 'user' : 'assistant';
+    const last = messages[messages.length - 1];
+    if (last && last.role === role) last.content += `\n${t.text}`; else messages.push({ role, content: t.text });
+  }
+  if (!messages.length || messages[0].role !== 'user') messages.unshift({ role: 'user', content: '(hi)' });
+  const res = await anthropic.messages.create({ model: 'claude-haiku-4-5-20251001', max_tokens: 220, system, messages });
+  const block = res.content[0];
+  return block && block.type === 'text' ? block.text : '';
+}
