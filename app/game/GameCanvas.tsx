@@ -98,6 +98,8 @@ export default function GameCanvas(props: GameCanvasProps) {
     const ro = new ResizeObserver(resize); ro.observe(canvas);
 
     const onKey = (down: boolean) => (e: KeyboardEvent) => {
+      // Typing in the chat (or any text field) must never move the avatar or fire "look".
+      if (isTypingTarget(e.target)) { keys.clear(); return; }
       const k = e.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', ' ', 'e', 'enter'].includes(k)) e.preventDefault();
       if (down) {
@@ -306,6 +308,14 @@ export default function GameCanvas(props: GameCanvasProps) {
 // ── helpers ───────────────────────────────────────────────────────────────────────────────────
 
 function clamp(v: number, lo: number, hi: number): number { return v < lo ? lo : v > hi ? hi : v; }
+
+/** True when a key event comes from a text field, so game controls stay out of the way of typing. */
+export function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+}
 
 function shadow(ctx: CanvasRenderingContext2D, cx: number, baseY: number, rx: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(cx, baseY, rx, Math.max(3, rx * 0.3), 0, 0, Math.PI * 2); ctx.fill();
@@ -557,7 +567,8 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 
 // ── town objects without pack art (procedural) ────────────────────────────────────────────────
 
-function drawObject(ctx: CanvasRenderingContext2D, sprite: ObjectSprite, x: number, y: number, t: number, isNew: boolean, near: boolean): void {
+/** Procedural 2D art for catalog objects (also rendered to textures by the 3D town). */
+export function drawObject(ctx: CanvasRenderingContext2D, sprite: ObjectSprite, x: number, y: number, t: number, isNew: boolean, near: boolean): void {
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(16, 30, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
   if (isNew || near) {
