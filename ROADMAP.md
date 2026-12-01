@@ -124,6 +124,11 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 10)** — **Edg3 Game: generated item art.** Catalog objects without pack art get a
+  style-matched sprite from the OpenAI Images API on first need (`lib/game/itemArt.ts`, cached per
+  catalog object in `game_item_art`, served by `GET /api/game/art/[itemId]`, swapped onto the 3D
+  billboard; silent fallback to the procedural drawing). Needs `OPENAI_API_KEY` on the `edg3` service.
+  Admin regen route. +6 tests. Spec §5n.
 - **2026-12-01 (late, 9)** — **Edg3 Game: Vinyl v4 head/neck, pond, scroll zoom.** Vinyl's skull reshaped
   to the turnaround (full cheeks, round jaw, chin flowing into a short neck under a raised collar), hair as
   its own dark-curl material, JPEG textures + indexed mesh (GLB 1.3 MB); swapped into the game after

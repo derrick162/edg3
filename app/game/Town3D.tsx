@@ -140,7 +140,7 @@ export default function Town3D(props: Town3DProps) {
       for (const it of list) {
         const existing = items.get(it.id);
         if (existing) { existing.item = it; continue; } // keep discovered/near state fresh (the "!" bubble goes away once seen)
-        const h = buildItem(it.sprite as ObjectSprite, it.x, it.y); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it }));
+        const h = buildItem(it.sprite as ObjectSprite, it.x, it.y, it.itemId); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it }));
       }
     };
 

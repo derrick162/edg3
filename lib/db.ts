@@ -728,6 +728,16 @@ export function initSchema(db: Database.Database) {
       created_at   TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_game_messages_user ON game_messages(user_id, id);
+    -- Edg3 Game generated art: one sprite per CATALOG object (not per player, no personal data),
+    -- produced once by the images API and shared by everyone. See lib/game/itemArt.ts.
+    CREATE TABLE IF NOT EXISTS game_item_art (
+      item_id    TEXT PRIMARY KEY,
+      mime       TEXT NOT NULL,
+      bytes      BLOB NOT NULL,
+      prompt     TEXT NOT NULL,
+      model      TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Indexes for performance
@@ -3812,6 +3822,17 @@ export const gameQueries = {
     ).all(userId, limit) as GameMessage[];
     return rows.reverse().map(m => ({ ...m, text: safeDecryptField(m.text, 'game_messages.text') }));
   },
+
+  // ── generated item art (catalog-level cache, see lib/game/itemArt.ts) ──
+  getItemArt: (itemId: string): { item_id: string; mime: string; bytes: Buffer; prompt: string; model: string; created_at: string } | undefined =>
+    getDb().prepare('SELECT * FROM game_item_art WHERE item_id = ?').get(itemId) as { item_id: string; mime: string; bytes: Buffer; prompt: string; model: string; created_at: string } | undefined,
+  putItemArt: (itemId: string, bytes: Buffer, mime: string, prompt: string, model: string): void => {
+    getDb().prepare(
+      `INSERT INTO game_item_art (item_id, bytes, mime, prompt, model) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(item_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes, prompt = excluded.prompt, model = excluded.model, created_at = datetime('now')`,
+    ).run(itemId, bytes, mime, prompt, model);
+  },
+  deleteItemArt: (itemId: string): void => { getDb().prepare('DELETE FROM game_item_art WHERE item_id = ?').run(itemId); },
 };
 
 export interface GameMessage {

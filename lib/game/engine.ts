@@ -14,6 +14,7 @@ import {
   type Theme, type AvatarAccessory, type TownObject, type AmbientDef,
 } from './catalog';
 import { interpretAnswer, playerSideOfTranscript, type Interpretation, type InterpretContext } from './interpret';
+import { ensureItemArt } from './itemArt';
 
 export interface WorldDelta {
   avatar: AvatarAccessory | null;
@@ -92,6 +93,8 @@ export async function applyGameCallOutcome(
     ambient: delta.ambient && gameQueries.addItem(call.user_id, call.id, 'ambient', delta.ambient.id, interp.themeId, note) ? delta.ambient.id : null,
   };
   gameQueries.setCallStatus(call.id, 'answered', interp.themeId, interp.nextQuestion);
+  // style-matched sprite for the new object (generated once per catalog object, cached); never blocks the webhook
+  if (added.town) void ensureItemArt(added.town).catch(() => null);
   // The avatar drops a mysterious note about the call into the chat (never names the change).
   gameQueries.addMessage(call.user_id, 'avatar', 'call_summary', interp.summary, call.id);
   gameQueries.recordEvent(call.user_id, 'call_answered', { trigger: call.trigger, source: interp.source });

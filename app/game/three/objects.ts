@@ -32,7 +32,7 @@ function artTexture(sprite: ObjectSprite): THREE.CanvasTexture {
 
 const brass = () => new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 0.9 });
 
-export function buildItem(sprite: ObjectSprite, tx: number, ty: number): ItemHandle {
+export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?: string): ItemHandle {
   const group = new THREE.Group(); group.position.set(tx + 0.5, 0, ty + 0.5);
   const disposables: Array<{ dispose(): void }> = [];
   const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
@@ -86,8 +86,16 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number): ItemHan
     });
   } else {
     const tex = track(artTexture(sprite));
-    const bill = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 })));
+    const billMat = track(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));
+    const bill = new THREE.Sprite(billMat);
     bill.center.set(0.5, 0.08); bill.scale.set(1.15, 1.15, 1); bill.position.y = 0.02; group.add(bill);
+    // generated, style-matched art replaces the procedural drawing when the server has one (404 = keep the fallback)
+    if (itemId) new THREE.TextureLoader().load(`/api/game/art/${encodeURIComponent(itemId)}`, (t) => {
+      if (disposed) { t.dispose(); return; }
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; track(t);
+      billMat.map = t; billMat.needsUpdate = true;
+      bill.center.set(0.5, 0.04); bill.scale.set(1.3, 1.3, 1); // 1024² sprite, object ~1.2 m tall, foot at the plinth
+    }, undefined, () => { /* no generated art: the procedural billboard stays */ });
     // a small plinth so billboards sit on something
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.06, 20), track(new THREE.MeshStandardMaterial({ color: 0x4b515e, roughness: 0.6 })));
     plinth.position.y = 0.03; group.add(plinth);
