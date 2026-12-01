@@ -21,6 +21,7 @@ import { isTypingTarget, MOVE_KEYS, ACT_KEYS } from '@/lib/game/input';
 import { playFootstep } from '@/lib/game/sfx';
 import { buildTown, type TownHandles } from './three/town';
 import { buildItem, type ItemHandle } from './three/objects';
+import { softDotTexture } from './three/assets';
 import { loadVinylRig, buildSpriteCharacter, type CharacterRig, type RigMode } from './three/vinyl';
 import type { CanvasTownItem } from './GameCanvas';
 
@@ -41,8 +42,8 @@ export interface Town3DProps {
   onInteract: (item: CanvasTownItem) => void;
   onNear: (item: CanvasTownItem | null) => void;
   onBenchNear?: (near: boolean) => void;
-  /** Screen position (CSS px inside this element) of the character's head, for the message panel. */
-  onAnchor?: (pos: { x: number; y: number } | null) => void;
+  /** Screen position (CSS px inside this element) of the character's head + the stage size, for docked panels. */
+  onAnchor?: (pos: { x: number; y: number; w: number; h: number } | null) => void;
   anchorWanted?: boolean;
 }
 
@@ -95,15 +96,19 @@ export default function Town3D(props: Town3DProps) {
     const pGeo = new THREE.BufferGeometry(); const pPos = new Float32Array(PN * 3); const pSeed = new Float32Array(PN);
     for (let i = 0; i < PN; i++) { pSeed[i] = Math.random(); pPos[i * 3] = SPAWN_3D.x + (Math.random() - 0.5) * 12; pPos[i * 3 + 1] = Math.random() * 4; pPos[i * 3 + 2] = SPAWN_3D.z + (Math.random() - 0.5) * 12; }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const pMat = new THREE.PointsMaterial({ color: 0xfde68a, size: 0.09, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const pMat = new THREE.PointsMaterial({ color: 0xfde68a, map: softDotTexture(), size: 0.075, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending });
     const particles = new THREE.Points(pGeo, pMat); scene.add(particles);
     const PARTICLE_COLORS: Partial<Record<ParticleKind, number>> = { notes: 0xfde68a, petals: 0xf9a8d4, steam: 0xd1d5db, embers: 0xfb923c, sparkles: 0xfef3c7, fireflies: 0xbef264, bubbles: 0xa5f3fc, leaves: 0xfbbf24, pages: 0xf5f5f4 } as Partial<Record<ParticleKind, number>>;
 
     // ── character ──
     const player = { x: SPAWN_3D.x, z: SPAWN_3D.z, yaw: 0, moving: false, sitting: false, phase: 0 }; // yaw 0 = facing the camera (south)
+    let fixedDt = 0;
     if (process.env.NODE_ENV !== 'production') {
       const m = /[?&]spawn=(\d+),(\d+)/.exec(window.location.search);
       if (m) { player.x = Number(m[1]) + 0.5; player.z = Number(m[2]) + 0.5; }
+      // ?fixeddt=0.1 — deterministic frame step for capturing clips frame by frame.
+      const fd = /[?&]fixeddt=([\d.]+)/.exec(window.location.search);
+      if (fd) fixedDt = Number(fd[1]) || 0;
     }
     let rig: CharacterRig | null = null;
     let rigMode: RigMode = 'idle';
@@ -173,7 +178,7 @@ export default function Town3D(props: Town3DProps) {
     const tmp = new THREE.Vector3();
 
     const step = (now: number) => {
-      const real = Math.min(2.5, (now - last) / 1000); last = now;
+      const real = fixedDt > 0 ? fixedDt : Math.min(2.5, (now - last) / 1000); last = now;
       const sub = Math.max(1, Math.min(50, Math.round(real / 0.033)));
       const dt = real / sub; t += real;
       const p = propsRef.current;
@@ -194,6 +199,7 @@ export default function Town3D(props: Town3DProps) {
       }
       if (!p.navTarget) { navFor = null; navPath = []; }
 
+      const revealing = p.activeItemId !== null;
       for (let si = 0; si < sub; si++) {
         // input
         let dx = 0, dz = 0;
@@ -229,13 +235,13 @@ export default function Town3D(props: Town3DProps) {
         }
       }
 
-      const fdt = Math.min(0.05, real);
+      const fdt = Math.min(0.1, real);
       // near detection
       let best: CanvasTownItem | null = null, bd = 1.35;
       for (const it of p.townItems) { const d = Math.hypot(it.x + 0.5 - player.x, it.y + 0.5 - player.z); if (d < bd) { bd = d; best = it; } }
       if ((best?.id ?? null) !== nearId) { nearId = best?.id ?? null; p.onNear(best); }
       let bench = null as (typeof benches)[number] | null;
-      if (!best) for (const b of benches) if (Math.hypot(b.x - player.x, b.z - player.z) < 1.1) bench = b;
+      if (!best && (rig?.canSit ?? true)) for (const b of benches) if (Math.hypot(b.x - player.x, b.z - player.z) < 1.1) bench = b;
       if (!!bench !== benchNear) { benchNear = !!bench; p.onBenchNear?.(benchNear); }
 
       // interact
@@ -251,10 +257,9 @@ export default function Town3D(props: Town3DProps) {
       // character pose
       const wantMode: RigMode = player.sitting ? 'sit' : player.moving ? 'walk' : 'idle';
       if (wantMode !== rigMode) { rigMode = wantMode; rig?.setMode(rigMode); }
-      const revealing = p.activeItemId !== null;
       if (rig) {
         rig.root.position.set(player.x, player.sitting ? 0.0 : 0, player.z);
-        const targetYaw = revealing ? Math.atan2(camPos.x - player.x, camPos.z - player.z) : player.yaw;
+        const targetYaw = (revealing ? Math.atan2(camPos.x - player.x, camPos.z - player.z) : player.yaw) + rig.yawOffset;
         let dy = targetYaw - rig.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         rig.root.rotation.y += dy * Math.min(1, fdt * 12);
         rig.update(fdt);
@@ -266,7 +271,7 @@ export default function Town3D(props: Town3DProps) {
 
       // ambient particles
       const kind = p.particles;
-      const targetOpacity = kind ? 0.9 : 0;
+      const targetOpacity = kind ? (revealing ? 0.22 : 0.6) : 0;
       pMat.opacity += (targetOpacity - pMat.opacity) * Math.min(1, fdt * 2);
       if (kind) pMat.color.set(PARTICLE_COLORS[kind] ?? 0xfde68a);
       const rising = kind === 'steam' || kind === 'embers' || kind === 'bubbles' || kind === 'sparkles' || kind === 'notes' || kind === 'fireflies';
@@ -289,7 +294,9 @@ export default function Town3D(props: Town3DProps) {
       const dWs = Math.hypot(workshop.cx - player.x, workshop.cz - player.z);
       const lm = p.workshopActive && dWs < 7 ? { x: workshop.cx, z: workshop.cz } : { x: FOUNTAIN.x, z: FOUNTAIN.z };
       tmp.set(player.x - lm.x, 0, player.z - lm.z); if (tmp.lengthSq() < 0.01) tmp.set(0, 0, 1); tmp.normalize();
-      revealPos.set(player.x + tmp.x * (portrait ? 2.6 : 1.8), 1.5, player.z + tmp.z * (portrait ? 2.6 : 1.8)); revealLook.set(player.x, 1.28, player.z);
+      const H = rig?.height ?? 1.76, hs = H / 1.76;
+      // waist-up: camera a little below the eyes, looking at the sternum, so the workshop fills the frame behind him
+      revealPos.set(player.x + tmp.x * (portrait ? 1.9 : 1.35) * hs, H * 0.7, player.z + tmp.z * (portrait ? 1.9 : 1.35) * hs); revealLook.set(player.x, H * 0.69, player.z);
       reveal += ((revealing ? 1 : 0) - reveal) * Math.min(1, fdt * 3.2);
       const e = reveal * reveal * (3 - 2 * reveal);
       const wantPos = followPos.clone().lerp(revealPos, e), wantLook = followLook.clone().lerp(revealLook, e);
@@ -307,7 +314,7 @@ export default function Town3D(props: Town3DProps) {
         tmp.set(player.x, 1.55, player.z).project(camera);
         const r = host.getBoundingClientRect();
         const ax = Math.round((tmp.x + 1) / 2 * r.width), ay = Math.round((1 - tmp.y) / 2 * r.height);
-        if (Math.abs(ax - lastAnchorX) > 1 || Math.abs(ay - lastAnchorY) > 1) { lastAnchorX = ax; lastAnchorY = ay; p.onAnchor({ x: ax, y: ay }); }
+        if (Math.abs(ax - lastAnchorX) > 1 || Math.abs(ay - lastAnchorY) > 1) { lastAnchorX = ax; lastAnchorY = ay; p.onAnchor({ x: ax, y: ay, w: r.width, h: r.height }); }
       }
       raf = requestAnimationFrame(step);
     };

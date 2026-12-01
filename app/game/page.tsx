@@ -16,7 +16,7 @@ import { hasFittedVariant } from '@/lib/game/avatarSprite';
 
 const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
 const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
-import MessagePanel from './MessagePanel';
+import MessagePanel, { RevealPanel } from './MessagePanel';
 
 /** 3D unless the URL asks for 2D or the device has no WebGL. */
 function pickRenderer(): '3d' | '2d' {
@@ -49,7 +49,7 @@ export default function GamePage() {
   const [renderer, setRenderer] = useState<'3d' | '2d' | null>(null);
   const [msgOpen, setMsgOpen] = useState(false);
   const [navTarget, setNavTarget] = useState<{ id: number } | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [benchNear, setBenchNear] = useState(false);
   const [wide, setWide] = useState(true);
   const prevPendingRef = useRef<number | null>(null);
@@ -187,7 +187,8 @@ export default function GamePage() {
     <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden', display: 'flex' }}>
       <style>{`@media (hover: hover) and (pointer: fine) { .game-touch { display: none !important; } }
         .game-banner { top: 58px; } .game-near { bottom: 96px; }
-        .game-chat-desktop { width: 340px; flex: none; }
+        .game-chat-desktop { width: 340px; flex: none; overflow: hidden; transition: width 420ms ease, opacity 300ms ease; }
+        .game-chat-desktop.collapsed { width: 0; opacity: 0; }
         @media (max-width: 899px) { .game-chat-desktop { display: none; } }
         @media (min-width: 900px) { .game-mobile-only { display: none !important; } }
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
@@ -206,7 +207,7 @@ export default function GamePage() {
           activeItemId={card?.id ?? null}
           navTarget={navTarget} onNavDone={() => setNavTarget(null)}
           onBenchNear={setBenchNear}
-          anchorWanted={msgOpen && wide} onAnchor={setAnchor} />
+          anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
 
       {renderer === '3d' && (
@@ -279,8 +280,15 @@ export default function GamePage() {
       </div>
 
       {/* item card */}
-      {card && (
-        <Modal onClose={closeCard} align={renderer === '3d' ? 'bottom' : 'center'}>
+      {card && renderer === '3d' && (
+        <RevealPanel open docked={wide} anchor={anchor} onClose={closeCard}
+          kicker={card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : 'New in town'}
+          title={card.name} note={card.note}
+          body={(card.interact ?? card.desc) + (card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) ? ` ${avatarName} keeps it close.` : '')}
+          icon={<ItemIcon item={card} size={44} />} />
+      )}
+      {card && renderer !== '3d' && (
+        <Modal onClose={closeCard} align="center">
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={56} /></div>
             <div style={{ flex: 1 }}>
@@ -345,7 +353,7 @@ export default function GamePage() {
       </div>
 
       {/* desktop: the chat lives beside the town */}
-      <aside className="game-chat-desktop">
+      <aside className={`game-chat-desktop${card && renderer === '3d' ? ' collapsed' : ''}`} aria-hidden={!!card && renderer === '3d'}>
         <ChatPanel {...chatProps} />
       </aside>
     </div>

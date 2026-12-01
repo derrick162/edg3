@@ -124,6 +124,11 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-01 (late, 2)** — **Edg3 Game: rigged Vinyl + reveal polish.** `vinyl.glb` (humanoid
+  rig, Idle/Walk clips) replaces the procedural character in gameplay; feet at the existing ground
+  point, collision untouched; pack headphones fitted to its chest bone, verified front/side/back.
+  Reveal lowered to waist-up, chat rail collapses during the shot, particles softened, one
+  translucent panel beside him. Walk/turn/reveal clip + screenshots delivered. Spec §5f.
 - **2026-12-01 (late)** — **Edg3 Game: 3D starter pack integrated.** Derrick's `workshop.glb`,
   `fountain.glb`, `record-player.glb` and `headphones.glb` (`public/game/models`) replace the
   procedural placeholders at the same positions/scale (placeholders stay until each file loads or if

@@ -88,6 +88,12 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - **Metals:** a dim `RoomEnvironment` PMREM (`scene.environmentIntensity 0.16`) was added so the pack's brushed brass and teal enamel reflect instead of rendering black; blue hour still leads.
 - **Vinyl** stays the procedural rig this pass; `references/vinyl-turnaround.png` is the brief for the future `vinyl.glb`, which `loadVinylRig` already prefers when present.
 
+## 5f. Rigged Vinyl + reveal polish (2026-12-01, `public/game/models/vinyl.glb`)
+- `loadVinylRig` now binds the artist GLB: skinned mesh "Vinyl Body" (origin at the feet, +z front, 1.88 tall), skin of 14 joints, clips **Idle** (2 s) and **Walk** (1 s) crossfaded by the existing movement state. No sit clip in this file, so the bench prompt hides when the rig can't sit (`canSit`). The procedural rig remains the fallback and still carries its own sit pose.
+- The GLB has no headphones, so the pack's `headphones.glb` is fitted to the **chest** bone (offset to the neck, scale 1.75, tilted so the band sits behind the neck); they ride with the torso and toggle with `av_headphones`. Checked front, side (walking) and back.
+- Reveal: camera lowered to a waist-up shot (height-relative: eye line ≈ 0.7·H, look at the sternum, 1.35 units out, workshop or fountain behind him). During the reveal the desktop chat rail collapses (`.game-chat-desktop.collapsed`, width → 0), ambient particles drop to 22% and use soft round sprites (the fountain spray too), and the card is one translucent slate-blue `RevealPanel` docked beside him (flips to the left when there is no room; bottom sheet on phones).
+- Dev: `?fixeddt=0.1` steps the simulation a fixed amount per frame so clips can be captured frame by frame in a throttled tab; `window.__town.debug()` exposes the unlock ramp.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

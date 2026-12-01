@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TERRAIN_FILES } from '@/lib/game/art';
 import { MAP_W, MAP_H } from '@/lib/game/town';
 import { buildings3d, props3d, trees3d, tilesOf, FOUNTAIN, type Building3D } from '@/lib/game/layout3d';
-import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS } from './assets';
+import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS, softDotTexture } from './assets';
 
 export interface TownHandles {
   group: THREE.Group;
@@ -127,7 +127,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   const sprayPos = new Float32Array(N * 3), sprayLife = new Float32Array(N), sprayVel = new Float32Array(N * 3);
   const sprayGeo = track(new THREE.BufferGeometry());
   sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
-  const sprayMat = track(new THREE.PointsMaterial({ color: 0x9df3ff, size: 0.06, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const sprayMat = track(new THREE.PointsMaterial({ color: 0x9df3ff, map: softDotTexture(), size: 0.07, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
   const spray = new THREE.Points(sprayGeo, sprayMat); f.add(spray);
   const resetDrop = (i: number) => {
     const a = Math.random() * Math.PI * 2, r = Math.random() * 0.12, up = 2.3 + Math.random() * 1.2;

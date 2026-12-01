@@ -14,6 +14,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadGlb, cloneGlb, MODEL_URLS } from './assets';
+import { softDotTexture } from './assets';
+void softDotTexture;
 
 export type RigMode = 'idle' | 'walk' | 'sit';
 
@@ -22,6 +24,10 @@ export interface CharacterRig {
   root: THREE.Group;
   /** World-space height of the head top, for camera framing. */
   height: number;
+  /** Whether this rig has a seated pose (the bench prompt is hidden otherwise). */
+  canSit: boolean;
+  /** Added to the gameplay yaw so a model authored facing -z still faces where it walks. */
+  yawOffset: number;
   setHeadphones(on: boolean): void;
   setMode(mode: RigMode): void;
   update(dt: number): void;
@@ -186,7 +192,7 @@ export function buildVinylRig(): CharacterRig {
 }
 
 /** Shared driver: mixer, crossfades, headphone flag. Used by both the procedural rig and a GLB. */
-function wrapRig(root: THREE.Group, height: number, clips: { idle: THREE.AnimationClip; walk: THREE.AnimationClip; sit: THREE.AnimationClip | null }, headphones: THREE.Object3D | null): CharacterRig {
+function wrapRig(root: THREE.Group, height: number, clips: { idle: THREE.AnimationClip; walk: THREE.AnimationClip; sit: THREE.AnimationClip | null }, headphones: THREE.Object3D | null, yawOffset = 0): CharacterRig {
   const mixer = new THREE.AnimationMixer(root);
   const idle = mixer.clipAction(clips.idle); idle.play();
   const walk = mixer.clipAction(clips.walk); walk.play(); walk.setEffectiveWeight(0);
@@ -195,7 +201,7 @@ function wrapRig(root: THREE.Group, height: number, clips: { idle: THREE.Animati
   let mode: RigMode = 'idle';
   const weights = { idle: 1, walk: 0, sit: 0 };
   return {
-    root, height,
+    root, height, canSit: !!sit, yawOffset,
     setHeadphones(on) { if (headphones) headphones.visible = on; },
     setMode(m) { if (m === 'sit' && !sit) m = 'idle'; if (m !== mode) { mode = m; if (m === 'sit' && sit) { sit.reset(); sit.play(); } } },
     update(dt) {
@@ -208,22 +214,39 @@ function wrapRig(root: THREE.Group, height: number, clips: { idle: THREE.Animati
   };
 }
 
-/** Prefer an artist GLB when one is published; otherwise the procedural rig. Never throws. */
+/**
+ * Prefer the artist's rigged GLB (public/game/models/vinyl.glb: humanoid rig, in-place Idle + Walk
+ * clips, ground-level origin, front facing +z) when it is published; otherwise the procedural rig.
+ * The GLB carries no headphones, so the pack's headphones.glb is fitted to its chest bone (so they
+ * ride with the torso, not the head) and toggled by the same equip flag. Never throws.
+ */
 export async function loadVinylRig(): Promise<CharacterRig> {
-  const url = '/game/models/vinyl.glb';
+  const url = MODEL_URLS.vinyl;
   try {
     const head = await fetch(url, { method: 'HEAD' });
-    if (head.ok && (head.headers.get('content-type') ?? '').includes('model')) {
+    if (head.ok) {
       const gltf = await new GLTFLoader().loadAsync(url);
       const find = (re: RegExp) => gltf.animations.find(c => re.test(c.name));
       const idle = find(/idle/i), walk = find(/walk/i), sit = find(/sit/i) ?? null;
       if (idle && walk) {
         const root = new THREE.Group(); root.add(gltf.scene);
+        gltf.scene.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) m.frustumCulled = false; });
         const box = new THREE.Box3().setFromObject(gltf.scene);
         let headphones: THREE.Object3D | null = null;
         gltf.scene.traverse(o => { if (!headphones && /headphone/i.test(o.name)) headphones = o; });
+        if (!headphones) {
+          const chest = gltf.scene.getObjectByName('chest') ?? gltf.scene.getObjectByName('neck') ?? gltf.scene.getObjectByName('head');
+          if (chest) {
+            const hp = new THREE.Group(); hp.name = 'headphones';
+            hp.position.set(0, 0.36, 0.05); chest.add(hp); headphones = hp;
+            void loadGlb(MODEL_URLS.headphones).then(src => {
+              if (!src) return;
+              const m = cloneGlb(src); m.scale.setScalar(1.75); m.rotation.set(-Math.PI / 2 - 0.42, 0, 0); hp.add(m);
+            });
+          }
+        }
         if (headphones) (headphones as THREE.Object3D).visible = false;
-        return wrapRig(root, box.max.y, { idle, walk, sit }, headphones);
+        return wrapRig(root, box.max.y, { idle, walk, sit }, headphones, 0);
       }
     }
   } catch { /* fall through to the procedural rig */ }
@@ -238,7 +261,7 @@ export function buildSpriteCharacter(url: string): CharacterRig {
   sprite.center.set(0.5, 0.03125); sprite.scale.set(1.9, 1.9, 1); root.add(sprite);
   let mode: RigMode = 'idle', t = 0;
   return {
-    root, height: 1.76,
+    root, height: 1.76, canSit: false, yawOffset: 0,
     setHeadphones() { /* shown in the inventory until a fitted sprite exists */ },
     setMode(m) { mode = m; },
     update(dt) { t += dt; sprite.position.y = mode === 'walk' ? Math.abs(Math.sin(t * 9)) * 0.06 : Math.sin(t * 2) * 0.01; sprite.material.rotation = mode === 'walk' ? Math.sin(t * 9) * 0.04 : 0; },

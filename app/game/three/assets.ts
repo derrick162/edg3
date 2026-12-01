@@ -54,6 +54,19 @@ export function nodeByName(root: THREE.Object3D, name: string): THREE.Object3D |
   return found;
 }
 
+let softDot: THREE.CanvasTexture | null = null;
+/** A soft round dot for point sprites (instead of hard bright squares). Shared, never disposed. */
+export function softDotTexture(): THREE.CanvasTexture {
+  if (softDot) return softDot;
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 32, 32);
+  softDot = new THREE.CanvasTexture(c); softDot.colorSpace = THREE.SRGBColorSpace;
+  return softDot;
+}
+
 export function disposeObject(root: THREE.Object3D): void {
   root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach(x => x.dispose()); } });
 }

@@ -18,7 +18,7 @@ export interface MessagePanelProps {
   callTime: string;
   inFlight: boolean;
   /** Screen position of the character's head inside the stage, when docked beside them. */
-  anchor: { x: number; y: number } | null;
+  anchor: { x: number; y: number; w?: number; h?: number } | null;
   docked: boolean;
   onGoTo: (item: WorldStateItem) => void;
   onShow: (item: WorldStateItem) => void;
@@ -42,6 +42,57 @@ export function updateCopy(avatarName: string, pending: WorldStateItem[], callTi
   return { title: `${avatarName} · after the call`, body, action: { label: '✨ Show me', kind: 'ambient' }, target: ambient! };
 }
 
+const SURFACE: React.CSSProperties = {
+  background: 'rgba(48, 62, 104, 0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
+  border: '1px solid rgba(160, 176, 220, 0.38)', boxShadow: '0 12px 40px rgba(5, 8, 20, 0.45)', color: '#eef2ff',
+};
+
+/** Dock a 300px panel beside the character: to the right when there is room, else to the left; clamped vertically. */
+function dockedStyle(anchor: { x: number; y: number; w?: number; h?: number }, width = 300, height = 180, gap = 56): React.CSSProperties {
+  const w = anchor.w ?? 10_000, h = anchor.h ?? 10_000;
+  const right = anchor.x + gap + width <= w - 12;
+  const left = right ? anchor.x + gap : Math.max(12, anchor.x - gap - width);
+  const top = Math.min(Math.max(12, anchor.y - 24), Math.max(12, h - height - 12));
+  return { position: 'absolute', left, top, width, borderRadius: 16, padding: 14, zIndex: 8, transition: 'left 120ms linear, top 120ms linear' };
+}
+
+export interface RevealPanelProps {
+  open: boolean;
+  docked: boolean;
+  anchor: { x: number; y: number; w?: number; h?: number } | null;
+  kicker: string;
+  title: string;
+  note: string | null;
+  body: string;
+  icon: React.ReactNode;
+  onClose: () => void;
+}
+
+/** The post-call reveal card as one translucent panel beside Vinyl (desktop) or a bottom sheet (phone). */
+export function RevealPanel(p: RevealPanelProps) {
+  if (!p.open) return null;
+  const docked = p.docked && p.anchor;
+  const style: React.CSSProperties = docked
+    ? dockedStyle(p.anchor!, 300, 230, 150)
+    : { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: '18px 18px 0 0', padding: '14px 16px calc(16px + env(safe-area-inset-bottom))', zIndex: 8 };
+  return (
+    <div role="dialog" aria-label={p.title} style={{ ...SURFACE, ...style }} data-testid="reveal-panel">
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+        <div style={{ fontSize: 30, lineHeight: 1, flex: 'none' }}>{p.icon}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(227,233,255,0.65)' }}>{p.kicker}</div>
+          <h2 style={{ margin: '2px 0 6px', fontSize: 18 }}>{p.title}</h2>
+          {p.note && <p style={{ margin: '0 0 8px', color: '#ffd978', fontStyle: 'italic', fontSize: 13 }}>Because you said: “{p.note}”</p>}
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: '#e3e9ff' }}>{p.body}</p>
+        </div>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+        <button type="button" onClick={p.onClose} style={{ padding: '8px 16px', borderRadius: 12, border: '1px solid rgba(255, 214, 120, 0.55)', background: 'linear-gradient(180deg, rgba(255, 205, 100, 0.22), rgba(255, 180, 60, 0.12))', color: '#ffe3a3', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Nice</button>
+      </div>
+    </div>
+  );
+}
+
 export default function MessagePanel(p: MessagePanelProps) {
   if (!p.open) return null;
   const c = updateCopy(p.avatarName, p.pending, p.callTime, p.inFlight);
@@ -52,13 +103,10 @@ export default function MessagePanel(p: MessagePanelProps) {
     else if (c.target) p.onShow(c.target);
     p.onClose();
   };
-  const surface: React.CSSProperties = {
-    background: 'rgba(48, 62, 104, 0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
-    border: '1px solid rgba(160, 176, 220, 0.38)', boxShadow: '0 12px 40px rgba(5, 8, 20, 0.45)', color: '#eef2ff',
-  };
+  const surface = SURFACE;
   const docked = p.docked && p.anchor;
   const style: React.CSSProperties = docked
-    ? { position: 'absolute', left: Math.max(12, p.anchor!.x + 48), top: Math.max(12, p.anchor!.y - 20), width: 300, borderRadius: 16, padding: 14, zIndex: 8, transition: 'left 120ms linear, top 120ms linear' }
+    ? dockedStyle(p.anchor!, 300, 190)
     : { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: '18px 18px 0 0', padding: '14px 16px calc(16px + env(safe-area-inset-bottom))', zIndex: 8 };
   return (
     <div role="dialog" aria-label="Message" style={{ ...surface, ...style }} data-testid="message-panel">
