@@ -67,6 +67,7 @@ export default function GamePage() {
   const [doorNear, setDoorNear] = useState<string | null>(null);
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
+  const [homeInset, setHomeInset] = useState(0); // px of the screen bottom the Home sheet covers on phones (just its title bar when minimised; 0 on desktop)
   const [roomClean, setRoomClean] = useState(true);
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
   const [homePhotos, setHomePhotos] = useState<string[]>([]);
@@ -520,10 +521,10 @@ export default function GamePage() {
 
       {/* home: today's goals + energy (the camera lives here) */}
       {panel === 'home' && renderer === '3d' && (
-        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} onFrame={setFrameHit} /></div>
+        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} bottomInset={homeInset} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} onFrame={setFrameHit} /></div>
       )}
       {panel === 'home' && (
-        <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
+        <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} onInset={setHomeInset} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
           onClose={() => setPanel('none')}
           onCall={(goalId) => { void callNow(goalId); }}
           onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}

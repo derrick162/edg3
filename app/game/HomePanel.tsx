@@ -5,7 +5,7 @@
  * one action: 📞 a call from the avatar that asks that goal's question, 📷 a photo, or a simple Done.
  * Completing a goal earns energy once per day; the list resets at midnight in the player's timezone.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null }
 interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
@@ -13,31 +13,49 @@ interface GoalCategory { id: string; label: string; emoji: string }
 interface Companion { id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number; answeredCalls: number; goalsDone: number; energy: number; voice: { own: boolean; label: string }; renameable: boolean }
 interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number; suggested: string[]; categories: GoalCategory[] }
 
-function Sheet({ children, onClose, title, docked }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean }) {
-  // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop
+function Sheet({ children, onClose, title, docked, onInset }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean; onInset?: (px: number) => void }) {
+  // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop.
+  // A docked sheet can be minimised to its title bar so the whole room and the companion are visible.
+  const [min, setMin] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const insetRef = useRef(onInset); insetRef.current = onInset;
+  useEffect(() => {
+    // tell the room how much of the bottom of the screen this sheet covers (phones only: on desktop it sits on the right)
+    const el = ref.current; if (!docked || !el) return;
+    const report = () => insetRef.current?.(window.matchMedia('(max-width: 899px)').matches ? el.offsetHeight : 0);
+    report();
+    const ro = new ResizeObserver(report); ro.observe(el); window.addEventListener('resize', report);
+    return () => { ro.disconnect(); window.removeEventListener('resize', report); insetRef.current?.(0); };
+  }, [docked]);
   const outer: React.CSSProperties = docked
     ? { position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 12 }
     : { position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', padding: 12, zIndex: 12 };
   const inner: React.CSSProperties = docked
-    ? { position: 'absolute', pointerEvents: 'auto', right: 12, top: 64, bottom: 12, width: 'min(460px, calc(100% - 24px))', overflowY: 'auto', padding: 14, color: 'var(--foreground)', background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }
+    ? { position: 'absolute', pointerEvents: 'auto', right: 12, top: 64, bottom: min ? 'auto' : 12, width: 'min(460px, calc(100% - 24px))', overflowY: min ? 'hidden' : 'auto', padding: min ? '10px 14px' : 14, color: 'var(--foreground)', background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }
     : { width: 'min(560px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' };
+  const iconBtn: React.CSSProperties = { background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer', padding: '2px 8px', lineHeight: 1 };
   return (
     <div onClick={docked ? undefined : onClose} style={outer}>
-      <div onClick={e => e.stopPropagation()} className="glass-card zo-home-sheet" style={inner}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
-          <button type="button" aria-label="Close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer' }}>×</button>
+      <div ref={ref} onClick={e => e.stopPropagation()} className={`glass-card zo-home-sheet${min ? ' zo-home-sheet-min' : ''}`} style={inner}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: min ? 0 : 10, gap: 4 }}>
+          <h2 onClick={min ? () => setMin(false) : undefined} style={{ margin: 0, fontSize: 18, flex: 1, cursor: min ? 'pointer' : 'default' }}>{title}</h2>
+          {docked && (
+            <button type="button" aria-label={min ? 'Show panel' : 'Minimize panel'} title={min ? 'Show' : 'Minimize'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, fontSize: 15 }}>
+              {min ? '▴ Show' : '▾'}
+            </button>
+          )}
+          <button type="button" aria-label="Close" onClick={onClose} style={iconBtn}>×</button>
         </div>
-        {children}
+        {!min && children}
       </div>
     </div>
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onCalls, onReflections, onEnergy, docked, onRoom }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onCalls, onReflections, onEnergy, docked, onRoom, onInset }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
   onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onCalls: () => void; onReflections: () => void; onEnergy: () => void;
-  docked?: boolean; onRoom?: (clean: boolean) => void;
+  docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the bottom of the screen the sheet covers (phones), so the room can frame around it */ onInset?: (px: number) => void;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
   const [energy, setEnergy] = useState<number | null>(null);
@@ -102,7 +120,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const bigBtn: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', fontSize: 15, fontWeight: 600, marginTop: 8 };
 
   if (profile) return (
-    <Sheet onClose={onClose} title={<span>Companion</span>} docked={docked}>
+    <Sheet onClose={onClose} title={<span>Companion</span>} docked={docked} onInset={onInset}>
       {profile === 'loading' ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>Loading…</p> : (
         <>
           <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
@@ -131,7 +149,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   );
 
   if (inventory) return (
-    <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked}>
+    <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked} onInset={onInset}>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Pick up to {max} for your day. {planIds.length} of {max} on your list.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 8 }}>
@@ -157,7 +175,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   );
 
   return (
-    <Sheet onClose={onClose} title={<span>🏠 Home</span>} docked={docked}>
+    <Sheet onClose={onClose} title={<span>🏠 Home</span>} docked={docked} onInset={onInset}>
       <div className="glass-card" role="button" tabIndex={0} title={`About ${avatarName}`} onClick={() => void openProfile()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') void openProfile(); }} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12, cursor: 'pointer' }}>
         <img src={`/game/avatars/h${avatarId.slice(1)}.webp`} alt="" width={56} height={56} style={{ width: 56, height: 56, borderRadius: 28, objectFit: 'cover' }} />
         <div style={{ flex: 1 }}>
