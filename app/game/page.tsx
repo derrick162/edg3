@@ -25,8 +25,11 @@ import { ReflectionsPanel } from './ReflectionsPanel';
 import { MilestonesPanel } from './MilestonesPanel';
 import { HARBOUR, doorGreeting } from '@/lib/game/harbour';
 import type { TownDef } from '@/lib/game/layout3d';
+import type { FrameHit } from './HomeScene';
 import { avatarById } from '@/lib/game/catalog';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
+/** Days with the companion, 1 on the set-up day (the bunny and the birds arrive on day 2). */
+function daysWith(createdAt: string): number { const d = new Date(createdAt.replace(' ', 'T') + (createdAt.endsWith('Z') ? '' : 'Z')); return Number.isNaN(d.getTime()) ? 1 : Math.max(1, Math.floor((Date.now() - d.getTime()) / 86_400_000) + 1); }
 import { photoItemId } from './three/objects';
 
 /** 3D unless the URL asks for 2D or the device has no WebGL. */
@@ -58,6 +61,7 @@ export default function GamePage() {
   // visiting another town (Milestones → Visit another town): the plaza's items stay home; residents' doors can be knocked
   const [visiting, setVisiting] = useState<TownDef | null>(() => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visit') === 'harbour' ? HARBOUR : null);   // dev: ?visit=harbour starts in the Harbour
   const [knock, setKnock] = useState<string | null>(null);
+  const [frameHit, setFrameHit] = useState<FrameHit | null>(null);   // a wall frame tapped in Home
   const [doorNear, setDoorNear] = useState<string | null>(null);
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
@@ -281,7 +285,7 @@ export default function GamePage() {
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
-        <Town3D key={visiting?.id ?? 'plaza'} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
+        <Town3D key={visiting?.id ?? 'plaza'} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critters={!visiting && daysWith(state.player.createdAt) >= 2} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -419,6 +423,19 @@ export default function GamePage() {
           }} />
       )}
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
+      {frameHit && (
+        <div onClick={() => setFrameHit(null)} style={{ position: 'absolute', inset: 0, zIndex: 30, background: 'rgba(0,0,0,0.82)', display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ maxWidth: 'min(92vw, 900px)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
+            {frameHit.kind === 'photo'
+              ? <img src={frameHit.url} alt="" style={{ maxWidth: '100%', maxHeight: '78vh', borderRadius: 10, boxShadow: '0 20px 60px rgba(0,0,0,0.6)', border: '10px solid #f2ead8' }} />
+              : frameHit.artUrl
+                ? <img src={frameHit.artUrl} alt={frameHit.memento.name} style={{ maxWidth: '100%', maxHeight: '70vh', borderRadius: 10, border: '10px solid #f2ead8', background: '#f6efe2' }} />
+                : <div className="glass-card" style={{ padding: 24, maxWidth: 520, background: '#f6efe2', color: '#3a2a1c', borderRadius: 10, fontFamily: 'Georgia, serif' }}><div style={{ fontWeight: 700, fontSize: 26 }}>{frameHit.memento.name}</div>{frameHit.memento.note && <p style={{ fontStyle: 'italic', fontSize: 17, color: '#6b5440', margin: '10px 0 0' }}>&ldquo;{frameHit.memento.note}&rdquo;</p>}<div style={{ fontSize: 13, color: '#8a7560', marginTop: 12 }}>from one of our calls</div></div>}
+            {frameHit.kind === 'memento' && frameHit.artUrl && <div style={{ color: '#fff', fontSize: 14, textAlign: 'center' }}><b>{frameHit.memento.name}</b>{frameHit.memento.note ? <span style={{ color: 'rgba(255,255,255,0.75)' }}> · &ldquo;{frameHit.memento.note}&rdquo;</span> : null}</div>}
+            <button type="button" className="btn-secondary" style={{ padding: '8px 14px', fontSize: 13 }} onClick={() => setFrameHit(null)}>Close</button>
+          </div>
+        </div>
+      )}
       {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onEnergy={() => { void load(false); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
       {knock && (() => { const av = avatarById(knock); return (
         <Modal onClose={() => setKnock(null)} title={av?.name ?? 'A neighbour'}>
@@ -438,7 +455,7 @@ export default function GamePage() {
 
       {/* home: today's goals + energy (the camera lives here) */}
       {panel === 'home' && renderer === '3d' && (
-        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} /></div>
+        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} onFrame={setFrameHit} /></div>
       )}
       {panel === 'home' && (
         <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}

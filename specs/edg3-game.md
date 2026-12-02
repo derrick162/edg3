@@ -224,6 +224,16 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **House kit:** the door step is a 4 cm threshold slab (the 12 cm step hid a visitor's shins on the door tile).
 - Next towns can be added as another `TownDef` + residents; real players' towns can use the same visit mechanic later.
 
+### 5z. Day-2 review (2026-12-02): gratitude tree placed, companion card legibility, memory wall zoom, critters, editable goal list, handoff
+
+- **Gratitude tree:** Derrick's art (`gratitude-tree.png`, the file's own alpha) now stands on the open west lawn above the east-west path at tile (6,8), 4.2 m tall; it was first dropped in front of the workshop door. The interaction zone moved with it.
+- **Companion card:** sheet title is "Companion" (the name was shown twice); secondary text is near-white instead of the muted grey Derrick could not read.
+- **Memory wall:** the player's photos hang at the middle of the left wall where the camera looks (z ≈ -0.9), in 0.8 m frames; mementos take the edges. Tap any frame → lightbox (photo, or the item's art / card with what they said). Raycast on pointerup with an 8 px drag tolerance.
+- **Day 2 critters** (`app/game/three/critters.ts`): a procedural bunny hops between rest spots near the companion (never onto blocked tiles or into the player) and three birds wheel overhead; on from day 2 with the companion (`daysWith(createdAt) >= 2`), only in the home town. Dev: `?critters=1`.
+- **Today's goals → Edit list:** ▲ ▼ reorder and ✕ remove (at least one stays); the order is the plan order (`PUT /api/game/goals`). Add replacements from All goals.
+- **`specs/zone3-handoff.md`:** the brief for any new session (mobile or cloud) joining this work.
+- Furniture realism: a furniture pack (GLB) from Derrick's generator is the next real step; images alone do not give geometry.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

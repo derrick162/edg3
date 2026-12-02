@@ -21,7 +21,8 @@ import { loadGlb, cloneGlb, nodeByName, softDotTexture, disposeObject, MODEL_URL
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
 export interface Memento { itemId: string; name: string; note: string | null }
-export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; onReady?: () => void }
+export type FrameHit = { kind: 'photo'; url: string } | { kind: 'memento'; memento: Memento; artUrl: string | null };
+export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void }
 
 // ── canvas textures ────────────────────────────────────────────────────────────────────────────
 function noiseTex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
@@ -148,7 +149,7 @@ function roundedBox(w: number, h: number, d: number, r: number, m: THREE.Materia
   g.center(); const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); return mesh;
 }
 
-export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onReady }: HomeSceneProps) {
+export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady }: HomeSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cleanRef = useRef(roomClean); cleanRef.current = roomClean;
   // rebuild the room only when the wall's contents change, not when the page hands over a fresh array with the same things
@@ -156,6 +157,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
   const photosKey = photos.join('|'); const mementosKey = mementos.map(m => `${m.itemId}:${m.name}:${m.note ?? ''}`).join('|');
   const photosRef = useRef(photos); photosRef.current = photos; const mementosRef = useRef(mementos); mementosRef.current = mementos;
   const readyRef = useRef(onReady); readyRef.current = onReady;
+  const frameRef = useRef(onFrame); frameRef.current = onFrame;
 
   useEffect(() => {
     const host = hostRef.current; if (!host) return;
@@ -263,26 +265,34 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     for (let i = 0; i < 9; i++) { const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.045, 8), ivy); leaf.position.set(0.14 + Math.sin(i * 1.7) * 0.08, 2.6 - i * 0.14, 0.2 + Math.cos(i * 1.3) * 0.04); leaf.rotation.set(-0.3, i * 0.6, 0); shelving.add(leaf); }
     // the memory wall: the bare left wall carries the first photos the player took, then mementos of what the game has
     // learned on calls (the server's art for the item when it exists, otherwise a card with the item and what they said)
-    const WALL_X = -W / 2 + 0.07, WALL_ROWS = [2.05, 1.5], WALL_Z = [-1.7, -1.0, -0.3, 0.4];
-    const spots: Array<[number, number]> = []; for (const y of WALL_ROWS) for (const z of WALL_Z) spots.push([y, z]);
+    // the player's own photos hang nearest the camera (front of the left wall) in larger frames; mementos fill in behind
+    const WALL_X = -W / 2 + 0.07;
+    // the camera looks at the middle of the left wall (z ≈ -0.9), so the player's photos go there, big; mementos take the edges
+    const PHOTO_SPOTS: Array<[number, number, number]> = [[1.95, -0.9, 0.8], [1.25, -0.9, 0.8], [1.95, -1.75, 0.7]];           // y, z, frame width
+    const MEMENTO_SPOTS: Array<[number, number, number]> = [[1.3, -1.75, 0.5], [2.05, -0.15, 0.5], [1.5, -0.15, 0.5], [2.05, 0.5, 0.5], [1.5, 0.5, 0.5]];
     const texLoader = new THREE.TextureLoader();
-    const hang = (i: number, build: (mat: THREE.MeshStandardMaterial) => void) => {
-      if (i >= spots.length) return;
-      const [fy, fz] = spots[i];
+    const frames: THREE.Mesh[] = [];
+    const hang = (spot: [number, number, number] | undefined, hit: FrameHit, build: (mat: THREE.MeshStandardMaterial) => void) => {
+      if (!spot) return;
+      const [fy, fz, fw] = spot; const fh = fw * 0.78;
       const frame = new THREE.Group(); frame.position.set(WALL_X, fy, fz); frame.rotation.y = Math.PI / 2; scene.add(frame);
-      frame.add(box(0.5, 0.4, 0.03, walnut, 0, 0, 0));
-      frame.add(box(0.46, 0.36, 0.034, track(new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.9 })), 0, 0, 0.001));   // mat
+      frame.add(box(fw, fh, 0.03, walnut, 0, 0, 0));
+      frame.add(box(fw - 0.04, fh - 0.04, 0.034, track(new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.9 })), 0, 0, 0.001));   // mat
       const mat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }));
-      const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), mat); pic.position.set(0, 0, 0.02); frame.add(pic);
+      const pic = new THREE.Mesh(new THREE.PlaneGeometry(fw - 0.1, fh - 0.1), mat); pic.position.set(0, 0, 0.02); frame.add(pic);
+      pic.userData.hit = hit; frames.push(pic);
       frame.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
       build(mat);
     };
-    let slot = 0;
-    for (const url of photosRef.current) hang(slot++, mat => texLoader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* keep the blank mat */ }));
-    for (const m of mementosRef.current) hang(slot++, mat => {
-      const card = track(mementoTex(m.name, m.note)); mat.map = card; mat.needsUpdate = true;
-      texLoader.load(`/api/game/art/${encodeURIComponent(m.itemId)}`, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* no art on this server: the card stays */ });
+    photosRef.current.forEach((url, i) => hang(PHOTO_SPOTS[i], { kind: 'photo', url }, mat => texLoader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* keep the blank mat */ })));
+    mementosRef.current.forEach((m, i) => {
+      const artUrl = `/api/game/art/${encodeURIComponent(m.itemId)}`; const hit: FrameHit = { kind: 'memento', memento: m, artUrl: null };
+      hang(MEMENTO_SPOTS[i], hit, mat => {
+        const card = track(mementoTex(m.name, m.note)); mat.map = card; mat.needsUpdate = true;
+        texLoader.load(artUrl, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; hit.artUrl = artUrl; }, undefined, () => { /* no art on this server: the card stays */ });
+      });
     });
+
 
     // framed painting + wall sconce
     const painting = new THREE.Group(); painting.position.set(1.45, 1.95, -D / 2 + 0.07); scene.add(painting);
@@ -364,6 +374,21 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const draw = () => { if (composer) composer.render(); else renderer.render(scene, camera); };
     place();
     const ro = new ResizeObserver(place); ro.observe(host);
+    // tap a frame to look closer
+    const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+    let downAt: [number, number] | null = null;
+    const onDown = (e: PointerEvent) => { downAt = [e.clientX, e.clientY]; };
+    const onUp = (e: PointerEvent) => {
+      if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) { downAt = null; return; }
+      downAt = null;
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const hit = ray.intersectObjects(frames, false)[0];
+      if (hit) frameRef.current?.(hit.object.userData.hit as FrameHit);
+    };
+    renderer.domElement.addEventListener('pointerdown', onDown); renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.style.cursor = 'pointer';
 
     const clock = new THREE.Clock(); let raf = 0; let t = 0;
     const loop = () => {
@@ -380,6 +405,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
 
     return () => {
       cancelled = true; disposed = true; cancelAnimationFrame(raf); ro.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onDown); renderer.domElement.removeEventListener('pointerup', onUp);
       rig?.dispose(); scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry?.dispose(); });
       disposables.forEach(d => d.dispose()); disposeObject(clutter); env.dispose(); pm.dispose(); composer?.dispose(); renderer.dispose(); renderer.domElement.remove();
       delete (window as unknown as { __home?: unknown }).__home;

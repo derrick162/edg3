@@ -54,6 +54,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const [categories, setCategories] = useState<GoalCategory[]>([]);
   const [profile, setProfile] = useState<Companion | null | 'loading'>(null);   // the companion card (tap the header)
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);   // Today's goals: reorder / remove
   const withAvatar = (t: string) => t.replace(/\{avatar\}/g, avatarName);
 
   const load = useCallback(async () => {
@@ -101,28 +102,28 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const bigBtn: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', fontSize: 15, fontWeight: 600, marginTop: 8 };
 
   if (profile) return (
-    <Sheet onClose={onClose} title={<span>{profile === 'loading' ? '…' : profile.name}</span>} docked={docked}>
+    <Sheet onClose={onClose} title={<span>Companion</span>} docked={docked}>
       {profile === 'loading' ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>Loading…</p> : (
         <>
           <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
             <img src={`/game/avatars/${profile.id}.webp`} alt="" width={96} height={96} style={{ width: 96, height: 96, borderRadius: 16, objectFit: 'cover', objectPosition: 'top', background: '#0b0b12' }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 22, lineHeight: 1.1 }}>{profile.name}</div>
-              <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>{profile.tagline}</div>
-              <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>Age {profile.age} · {profile.daysTogether} {profile.daysTogether === 1 ? 'day' : 'days'} with {firstName}</div>
+              <div style={{ color: 'rgba(255,255,255,0.78)', fontSize: 14, marginTop: 4 }}>{profile.tagline}</div>
+              <div style={{ color: 'rgba(255,255,255,0.78)', fontSize: 14, marginTop: 6 }}>Age {profile.age} · {profile.daysTogether} {profile.daysTogether === 1 ? 'day' : 'days'} with {firstName}</div>
             </div>
           </div>
-          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Traits</div>
+          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.65)', marginBottom: 6 }}>Traits</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
             {profile.traits.map(t => <span key={t} className="glass-card" style={{ padding: '6px 12px', fontSize: 13, borderRadius: 999, textTransform: 'capitalize' }}>{t}</span>)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
             {[[`⚡ ${profile.energy}`, 'energy'], [`${profile.answeredCalls}`, profile.answeredCalls === 1 ? 'call answered' : 'calls answered'], [`${profile.goalsDone}`, profile.goalsDone === 1 ? 'goal done' : 'goals done']].map(([v, l]) => (
-              <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{v}</div><div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
+              <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{v}</div><div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
             ))}
           </div>
           <div className="glass-card" style={{ padding: '10px 12px', marginBottom: 8, fontSize: 13 }}>🎙️ {profile.voice.label}</div>
-          <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 10px' }}>{profile.name} keeps this name; renaming is not open yet.</p>
+          <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 10px' }}>{profile.name} keeps this name; renaming is not open yet.</p>
         </>
       )}
       <button type="button" className="btn-primary" style={bigBtn} onClick={() => setProfile(null)}><span>← Back to today</span></button>
@@ -170,7 +171,10 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
         <span style={{ color: 'var(--muted)', fontSize: 18, marginLeft: 2 }}>›</span>
       </div>
 
-      <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Today&apos;s goals</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+        <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Today&apos;s goals</div>
+        {goals && goals.length > 0 && <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setEditing(e => !e)}>{editing ? 'Done editing' : 'Edit list'}</button>}
+      </div>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       {goals?.map(g => (
         <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8, opacity: g.done ? 0.6 : 1 }}>
@@ -179,7 +183,13 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
             <div style={{ fontWeight: 600, fontSize: 15, textDecoration: g.done ? 'line-through' : 'none' }}>{withAvatar(g.text)}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.done ? `Done · +${g.energy} ⚡` : `+${g.energy} ⚡ · ${g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}`}</div>
           </div>
-          {g.done ? <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>
+          {editing ? (() => { const i = planIds.indexOf(g.id); const sw = (j: number) => { const ids = [...planIds]; [ids[i], ids[j]] = [ids[j], ids[i]]; void savePlan(ids); }; return (
+            <span style={{ display: 'flex', gap: 4 }}>
+              <button type="button" className="btn-secondary" aria-label="Move up" style={{ padding: '6px 9px', fontSize: 13 }} disabled={saving || i <= 0} onClick={() => sw(i - 1)}>▲</button>
+              <button type="button" className="btn-secondary" aria-label="Move down" style={{ padding: '6px 9px', fontSize: 13 }} disabled={saving || i >= planIds.length - 1} onClick={() => sw(i + 1)}>▼</button>
+              <button type="button" className="btn-secondary" aria-label="Remove from today" title={planIds.length <= 1 ? 'Keep at least one goal' : 'Remove'} style={{ padding: '6px 10px', fontSize: 13, color: 'var(--warning)' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>✕</button>
+            </span>); })()
+          : g.done ? <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>
             : g.kind === 'call' ? <button type="button" className={callingGoal === g.id ? 'btn-primary' : inFlight ? 'btn-secondary' : 'btn-primary'} style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} title={inFlight && callingGoal !== g.id ? 'One call at a time' : undefined} onClick={() => { setCallingGoal(g.id); onCall(g.id); }}>{callingGoal === g.id && inFlight ? 'Calling…' : inFlight ? 'Line busy' : '📞 Call me'}</button>
             : g.kind === 'photo' ? <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => onPhoto({ id: g.id, text: withAvatar(g.text) })}>📷 Photo</button>
             : <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={checking === g.id} onClick={() => void check(g)}>{checking === g.id ? '…' : 'Done'}</button>}

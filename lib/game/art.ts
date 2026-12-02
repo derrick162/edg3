@@ -91,7 +91,7 @@ export const DECOR: Decor[] = [
   { sprite: 'bench', x: 13, y: 9, w: 1.7, solid: true },
   { sprite: 'bench', x: 18, y: 12, w: 1.7, solid: true },
   // the gratitude tree: on the lawn just north-east of the square, facing the plaza. One solid tile at the trunk.
-  { sprite: 'gratitudeTree', x: 20, y: 5, w: 5.2, solid: true },
+  { sprite: 'gratitudeTree', x: 6, y: 8, w: 4.8, solid: true },   // the open west lawn above the path (Derrick's pick)
   // café frontage + a bench alcove accent
   { sprite: 'planterBlue', x: 8, y: 5, w: 1.4, solid: true },
   { sprite: 'planterBlue', x: 27, y: 6, w: 1.4, solid: true },

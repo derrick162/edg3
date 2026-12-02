@@ -21,6 +21,7 @@ import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 import { isTypingTarget, MOVE_KEYS, ACT_KEYS } from '@/lib/game/input';
 import { playFootstep } from '@/lib/game/sfx';
 import { buildTown, type TownHandles } from './three/town';
+import { buildCritters, type Critters } from './three/critters';
 import { buildItem, type ItemHandle } from './three/objects';
 import { softDotTexture } from './three/assets';
 import { loadAvatarRig, type CharacterRig, type RigMode } from './three/vinyl';
@@ -38,6 +39,8 @@ export interface Town3DProps {
   /** the town to render (default: the player's plaza); a visitable town has residents */
   town?: TownDef;
   onKnock?: (avatarId: string) => void;
+  /** day 2+: a bunny near the companion and birds overhead */
+  critters?: boolean;
   onDoorNear?: (avatarId: string | null) => void;
   /** The item whose card is open: switches to the reveal shot and makes the record player play. */
   activeItemId: number | null;
@@ -148,6 +151,8 @@ export default function Town3D(props: Town3DProps) {
       const fd = /[?&]fixeddt=([\d.]+)/.exec(window.location.search);
       if (fd) fixedDt = Number(fd[1]) || 0;
     }
+    let critters: Critters | null = null;
+    if (propsRef.current.critters || /[?&]critters=1/.test(window.location.search)) { critters = buildCritters({ x: SPAWN_3D.x, z: SPAWN_3D.z }); scene.add(critters.group); }
     let rig: CharacterRig | null = null;
     let rigMode: RigMode = 'idle';
     const avatarId = props.avatarId;
@@ -320,6 +325,7 @@ export default function Town3D(props: Town3DProps) {
         rig.update(fdt);
       }
       shadow.position.set(player.x, 0.035, player.z);
+      critters?.update(fdt, player.x, player.z, blocked);
 
       // items
       for (const h of items.values()) h.update(t, fdt, { isNew: !h.item.discovered, near: h.item.id === nearId, playing: h.item.id === p.activeItemId });
@@ -390,6 +396,7 @@ export default function Town3D(props: Town3DProps) {
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf); ro.disconnect();
+      if (critters) { scene.remove(critters.group); critters.dispose(); }
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur); renderer.domElement.removeEventListener('wheel', onWheel);
       for (const h of items.values()) { scene.remove(h.group); h.dispose(); }
       rig?.dispose(); town.dispose();

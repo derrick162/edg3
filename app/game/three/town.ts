@@ -453,7 +453,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.025, 0.25); shadow.scale.set(2.6, 1.3, 1); g.add(shadow);
         const zone = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.32, 48), track(new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
         zone.rotation.x = -Math.PI / 2; zone.position.y = 0.035; g.add(zone);
-        const TREE_H = 4.6; // metres; width follows the image's aspect ratio
+        const TREE_H = 4.2; // metres; width follows the image's aspect ratio
         new THREE.TextureLoader().load(SPRITE_FILES.gratitudeTree, (tex) => {
           if (disposed) { tex.dispose(); return; }
           tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; track(tex);
