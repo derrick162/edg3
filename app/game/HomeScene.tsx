@@ -151,11 +151,16 @@ function roundedBox(w: number, h: number, d: number, r: number, m: THREE.Materia
 export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onReady }: HomeSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cleanRef = useRef(roomClean); cleanRef.current = roomClean;
+  // rebuild the room only when the wall's contents change, not when the page hands over a fresh array with the same things
+  // (the page refreshes its state every few seconds; rebuilding reloaded the companion and made it blink out of the chair)
+  const photosKey = photos.join('|'); const mementosKey = mementos.map(m => `${m.itemId}:${m.name}:${m.note ?? ''}`).join('|');
+  const photosRef = useRef(photos); photosRef.current = photos; const mementosRef = useRef(mementos); mementosRef.current = mementos;
+  const readyRef = useRef(onReady); readyRef.current = onReady;
 
   useEffect(() => {
     const host = hostRef.current; if (!host) return;
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.appendChild(renderer.domElement);
@@ -273,8 +278,8 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
       build(mat);
     };
     let slot = 0;
-    for (const url of photos) hang(slot++, mat => texLoader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* keep the blank mat */ }));
-    for (const m of mementos) hang(slot++, mat => {
+    for (const url of photosRef.current) hang(slot++, mat => texLoader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* keep the blank mat */ }));
+    for (const m of mementosRef.current) hang(slot++, mat => {
       const card = track(mementoTex(m.name, m.note)); mat.map = card; mat.needsUpdate = true;
       texLoader.load(`/api/game/art/${encodeURIComponent(m.itemId)}`, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* no art on this server: the card stays */ });
     });
@@ -330,7 +335,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
       // contact shadow on the rug under the feet
       const feet = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false })));
       feet.rotation.x = -Math.PI / 2; feet.position.set(a.x, 0.015, a.z + 0.42); feet.scale.set(1, 0.6, 1); scene.add(feet);
-      onReady?.();
+      readyRef.current?.();
     });
 
     // ── camera: fixed, seated eye level, slight three-quarter from the right; room for the controls on the right ──
@@ -348,12 +353,12 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const wantAO = aoParam ? aoParam === '1' : (host.clientWidth || 0) >= 900 && (window.devicePixelRatio || 1) <= 2;
     let composer: EffectComposer | null = null;
     if (wantAO) {
-      composer = new EffectComposer(renderer); composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      composer = new EffectComposer(renderer); composer.setPixelRatio(1);   // AO at 1× is plenty and halves the fill cost on 2× screens
       composer.addPass(new RenderPass(scene, camera));
       const gtao = new GTAOPass(scene, camera, host.clientWidth || 1, host.clientHeight || 1);
       gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = 0.85;
-      gtao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
-      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 });
+      gtao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1, thickness: 1, scale: 1, samples: 8, distanceFallOff: 1, screenSpaceRadius: false });
+      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 8 });
       composer.addPass(gtao); composer.addPass(new OutputPass());
     }
     const draw = () => { if (composer) composer.render(); else renderer.render(scene, camera); };
@@ -379,7 +384,8 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
       disposables.forEach(d => d.dispose()); disposeObject(clutter); env.dispose(); pm.dispose(); composer?.dispose(); renderer.dispose(); renderer.domElement.remove();
       delete (window as unknown as { __home?: unknown }).__home;
     };
-  }, [avatarId, photos, mementos, onReady]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avatarId, photosKey, mementosKey]);
 
   return <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />;
 }

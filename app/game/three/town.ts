@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TERRAIN_FILES, SPRITE_FILES } from '@/lib/game/art';
-import { MAP_W, MAP_H, BASE_MAP, isWalkableTile } from '@/lib/game/town';
-import { buildings3d, props3d, trees3d, tilesOf, FOUNTAIN, type Building3D } from '@/lib/game/layout3d';
+import { MAP_W, MAP_H, isWalkableTile } from '@/lib/game/town';
+import { buildings3d, props3d, trees3d, tilesOf, PLAZA, type Building3D, type TownDef } from '@/lib/game/layout3d';
 import { loadGlb, cloneGlb, meshesWithMaterial, disposeObject, MODEL_URLS, PAVING_MAPS, GRASS_MAPS, softDotTexture, flattenByMaterial, instanceOf, hash01 } from './assets';
 
 export interface TownHandles {
@@ -72,7 +72,8 @@ function tileLayer(tiles: Array<{ x: number; y: number }>, y: number, mat: THREE
   return merged ? new THREE.Mesh(merged, mat) : null;
 }
 
-export function buildTown(scene: THREE.Scene): TownHandles {
+export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles {
+  const FOUNTAIN = def.fountain ?? { x: def.lookAt.x, z: def.lookAt.z, radius: 1.28 };
   const group = new THREE.Group(); group.name = 'town';
   const disposables: Array<{ dispose(): void }> = [];
   const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
@@ -125,11 +126,11 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   const waterMat = track(MAT.water(waterTex));
   // pond ('~' tiles, bottom-right lawn): was a flat bright-cyan slab at lawn level ("a blue patch that glimmers").
   // Now dark, reflective water sunk 7 cm below the turf, a sloped earth bank all round, lily pads, reeds on the bank.
-  const pondTiles = tilesOf('~');
+  const pondTiles = tilesOf('~', def);
   const pondMat = track(new THREE.MeshStandardMaterial({ map: waterTex, color: 0x24506a, emissive: 0x06202c, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.94, envMapIntensity: 1.6 }));
   const water = tileLayer(pondTiles, -0.07, pondMat); if (water) group.add(water);
-  const isPond = (x: number, y: number) => BASE_MAP[y]?.[x] === '~';
-  { const bankMat = track(new THREE.MeshStandardMaterial({ color: 0x3b3328, roughness: 1 }));
+  const isPond = (x: number, y: number) => def.rows[y]?.[x] === '~';
+  if (def.water === 'pond') { const bankMat = track(new THREE.MeshStandardMaterial({ color: 0x3b3328, roughness: 1 }));
     const quads: THREE.BufferGeometry[] = [];
     const quad = (a: number[], b: number[], c: number[], d: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); g.computeVertexNormals(); return g; };
     const BW = 0.38, YT = 0.005, YB = -0.075; // bank width on the lawn, top (turf) and bottom (water) heights
@@ -161,11 +162,12 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       group.add(pad);
     });
   }
-  for (const t of tilesOf('~')) { const rim = box(1.04, 0.1, 1.04, track(MAT.stone()), t.x + 0.5, -0.06, t.y + 0.5); group.add(rim); }
+  if (def.water === 'pond') for (const t of tilesOf('~', def)) { const rim = box(1.04, 0.1, 1.04, track(MAT.stone()), t.x + 0.5, -0.06, t.y + 0.5); group.add(rim); }
 
   // ── fountain ──
   const stone = track(MAT.stone()), brass = track(MAT.brass());
   const f = new THREE.Group(); f.position.set(FOUNTAIN.x, 0, FOUNTAIN.z);
+  if (!def.fountain) f.visible = false;   // towns without a fountain keep the basin out of sight (benches face the water instead)
   const glbs: THREE.Object3D[] = [];
   let disposed = false;
   const fountainPlaceholder = new THREE.Group(); f.add(fountainPlaceholder);
@@ -294,7 +296,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   /** Pack window materials (one per instance) that ramp to amber on the unlock. */
   const workshopWindowMats: THREE.MeshStandardMaterial[] = [];
 
-  for (const b of buildings3d()) {
+  for (const b of buildings3d(def)) {
     const g = new THREE.Group(); g.position.set(b.cx, 0, b.cz);
     const dir = b.faces === 'south' ? 1 : -1; // door side on z
     if (b.faces === 'north') g.rotation.y = Math.PI;
@@ -317,7 +319,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       // quoins at the corners + a paved apron and stone step at the door
       for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) g.add(box(0.18, 0.28, 0.18, stoneMat, sx * 1.42, 0.32 + i * 0.6, 1.42 * dir));
       const apron = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), pavingMat); apron.rotation.x = -Math.PI / 2; apron.position.set(0, 0.035, 2.1 * dir); g.add(apron);
-      g.add(box(1.2, 0.12, 0.5, stoneMat, 0, 0.12, 1.7 * dir)); // step
+      g.add(box(1.2, 0.04, 0.5, stoneMat, 0, 0.055, 1.7 * dir)); // threshold slab: low enough that a visitor standing on the door tile keeps their shins
       // brass wall lantern beside the door (warm glass), matching the plaza lampposts
       const lantern = new THREE.Group(); lantern.position.set(0.72, 1.75, 1.5 * dir);
       lantern.add(box(0.06, 0.06, 0.18, brass, 0, 0, -0.05 * dir), box(0.16, 0.22, 0.16, track(MAT.lampGlass()), 0, -0.14, 0.08 * dir), box(0.2, 0.04, 0.2, brass, 0, -0.01, 0.08 * dir), box(0.2, 0.03, 0.2, brass, 0, -0.27, 0.08 * dir));
@@ -398,7 +400,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     g.add(mesh(new THREE.SphereGeometry(0.55, 12, 10), leafGold, 0, 1.3, 0), mesh(new THREE.SphereGeometry(0.42, 12, 10), leafGoldDark, 0.3, 1.0, 0.2), mesh(new THREE.SphereGeometry(0.4, 12, 10), leafGold, -0.3, 1.05, -0.15));
     return g;
   };
-  for (const p of props3d()) {
+  for (const p of props3d(def)) {
     switch (p.sprite) {
       case 'lamp': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
@@ -480,8 +482,8 @@ export function buildTown(scene: THREE.Scene): TownHandles {
   // map trees: teal hedge on the border, gold inside — procedural until the pack trees load
   const placeholderTrees = new THREE.Group(); group.add(placeholderTrees);
   const goldSpots: Array<{ x: number; z: number; s: number }> = [];
-  for (const p of props3d()) if (p.sprite === 'treeGold') goldSpots.push({ x: p.x, z: p.z, s: 1.15 });
-  for (const t of trees3d()) {
+  for (const p of props3d(def)) if (p.sprite === 'treeGold') goldSpots.push({ x: p.x, z: p.z, s: 1.15 });
+  for (const t of trees3d(def)) {
     if (t.kind === 'gold') { placeholderTrees.add(goldTree(t.x, t.z)); goldSpots.push({ x: t.x, z: t.z, s: 1 }); continue; }
     const g = new THREE.Group(); g.position.set(t.x, 0, t.z);
     g.add(cyl(0.08, 0.12, 0.9, trunk, 0, 0.45, 0, 8));
@@ -497,7 +499,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     if (greenT) foliage.push(greenT); if (goldT) foliage.push(goldT);
     const packTrees = new THREE.Group();
     // border hedge: every other hedge spot, bigger, so the skyline stays closed with half the draw calls
-    const hedge = trees3d().filter(t => t.kind === 'teal');
+    const hedge = trees3d(def).filter(t => t.kind === 'teal');
     hedge.forEach((t, i) => {
       if (i % 2 === 1 || !greenT) return;
       const s = 0.55 + hash01(t.x, t.z, 1) * 0.2;
@@ -523,10 +525,10 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       for (const fb of flowerBoxes) { const inst = instanceOf(shrubT, fb.x, fb.z, 0.28, 0.4); inst.position.y = fb.y; fb.g.add(inst); }
     }
     const clusters = new THREE.Group();
-    const taken = new Set<string>([...props3d().map(p => `${Math.floor(p.x)},${Math.floor(p.z)}`), '24,5', '23,5', '24,6', '15,12']);
-    const isPath = (x: number, y: number) => BASE_MAP[y]?.[x] === '=' || BASE_MAP[y]?.[x] === 'P';
+    const taken = new Set<string>([...props3d(def).map(p => `${Math.floor(p.x)},${Math.floor(p.z)}`), '24,5', '23,5', '24,6', '15,12']);
+    const isPath = (x: number, y: number) => def.rows[y]?.[x] === '=' || def.rows[y]?.[x] === 'P';
     for (let y = 1; y < MAP_H - 1; y++) for (let x = 1; x < MAP_W - 1; x++) {
-      if (BASE_MAP[y][x] !== '.' || taken.has(`${x},${y}`)) continue;
+      if (def.rows[y][x] !== '.' || taken.has(`${x},${y}`)) continue;
       const nearPath = isPath(x - 1, y) || isPath(x + 1, y) || isPath(x, y - 1) || isPath(x, y + 1);
       const nearWorkshop = y === 5 && (x === 21 || x === 25 || x === 20);
       const nearPond = isPond(x - 1, y) || isPond(x + 1, y) || isPond(x, y - 1) || isPond(x, y + 1);
@@ -546,7 +548,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
       const ox = isPath(x - 1, y) ? -0.3 : isPath(x + 1, y) ? 0.3 : (hash01(x, y, 8) - 0.5) * 0.4;
       const oz = isPath(x, y - 1) ? -0.3 : isPath(x, y + 1) ? 0.3 : (hash01(x, y, 9) - 0.5) * 0.4;
       clusters.add(instanceOf(tpl, x + 0.5 + ox, y + 0.5 + oz, 0.75 + hash01(x, y, 10) * 0.5, hash01(x, y, 11) * Math.PI * 2));
-      if (isWalkableTile(x, y) && tpl === tuftT && hash01(x, y, 12) > 0.5) clusters.add(instanceOf(tpl, x + 0.5 - ox * 0.5, y + 0.5 - oz * 0.5, 0.6, hash01(x, y, 13) * Math.PI * 2));
+      if (isWalkableTile(x, y, def.rows) && tpl === tuftT && hash01(x, y, 12) > 0.5) clusters.add(instanceOf(tpl, x + 0.5 - ox * 0.5, y + 0.5 - oz * 0.5, 0.6, hash01(x, y, 13) * Math.PI * 2));
     }
     group.add(clusters); foliage.push(clusters);
   });
@@ -560,10 +562,10 @@ export function buildTown(scene: THREE.Scene): TownHandles {
     const phone = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
     const keep = phone ? 0.5 : 1;
     const tufts = new THREE.Group();
-    const isPaving = (x: number, y: number) => BASE_MAP[y]?.[x] === '=' || BASE_MAP[y]?.[x] === 'P';
+    const isPaving = (x: number, y: number) => def.rows[y]?.[x] === '=' || def.rows[y]?.[x] === 'P';
     const put = (x: number, z: number, salt: number) => tufts.add(instanceOf(tpl, x, z, 1.0 + hash01(x, z, salt) * 0.7, hash01(x, z, salt + 1) * Math.PI * 2));
     for (let y = 1; y < MAP_H - 1; y++) for (let x = 1; x < MAP_W - 1; x++) {
-      if (BASE_MAP[y][x] !== '.') continue;
+      if (def.rows[y][x] !== '.') continue;
       const edges: Array<[number, number]> = [];
       if (isPaving(x - 1, y)) edges.push([-1, 0]); if (isPaving(x + 1, y)) edges.push([1, 0]);
       if (isPaving(x, y - 1)) edges.push([0, -1]); if (isPaving(x, y + 1)) edges.push([0, 1]);
@@ -578,7 +580,7 @@ export function buildTown(scene: THREE.Scene): TownHandles {
         }
       }
     }
-    for (const p of props3d()) {
+    for (const p of props3d(def)) {
       if (p.sprite !== 'planterGrass' && p.sprite !== 'planterBlue') continue;
       const n = phone ? 3 : 5;
       for (let i = 0; i < n; i++) {

@@ -42,7 +42,7 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall }
     <Sheet onClose={onClose} title="🎙️ Reflections">
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Guided calls with {avatarName}. Pick one and {avatarName} phones you, opens with the question and takes it from there. A few minutes each.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
-      <div className="no-scrollbar" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 4 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 4 }}>
         {cats.map(c => <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}>{c.emoji} {c.label}</button>)}
       </div>
       {current && <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 12 }}>{current.blurb}</p>}

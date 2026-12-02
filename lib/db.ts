@@ -745,6 +745,15 @@ export function initSchema(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_game_captures_user ON game_captures(user_id, id);
     -- Zone3 Home: one row per goal completed per day (idempotent; energy is awarded on insert)
+    -- Zone3 Home → Milestones: which steps of the first-month path the player has opened (free by day, early for energy)
+    CREATE TABLE IF NOT EXISTS game_milestones (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id),
+      milestone_id TEXT NOT NULL,
+      via          TEXT NOT NULL CHECK(via IN ('days','energy','call')),
+      unlocked_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, milestone_id)
+    );
     CREATE TABLE IF NOT EXISTS game_goal_log (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id    INTEGER NOT NULL REFERENCES users(id),
@@ -1902,6 +1911,7 @@ export const schedulerLockQueries = {
 // both read this, so adding a user-scoped table without adding it here fails the test.
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
+  'game_milestones',
   'game_goal_log',
   'game_photo_items',  // FK capture_id → game_captures; delete first
   'game_captures',
@@ -3832,6 +3842,10 @@ export const gameQueries = {
   logGoal: (userId: number, date: string, goalId: string, source: string, refId: number | null): boolean =>
     getDb().prepare('INSERT OR IGNORE INTO game_goal_log (user_id, date, goal_id, source, ref_id) VALUES (?, ?, ?, ?, ?)').run(userId, date, goalId, source, refId).changes > 0,
   /** For the companion card: calls answered, goals done, and when the companion was set up. */
+  milestonesUnlocked: (userId: number): Array<{ milestone_id: string; via: string; unlocked_at: string }> =>
+    getDb().prepare('SELECT milestone_id, via, unlocked_at FROM game_milestones WHERE user_id = ? ORDER BY id').all(userId) as Array<{ milestone_id: string; via: string; unlocked_at: string }>,
+  unlockMilestone: (userId: number, milestoneId: string, via: 'days' | 'energy' | 'call'): boolean =>
+    getDb().prepare('INSERT OR IGNORE INTO game_milestones (user_id, milestone_id, via) VALUES (?, ?, ?)').run(userId, milestoneId, via).changes > 0,
   companionStats: (userId: number): { answeredCalls: number; goalsDone: number; since: string | null } => {
     const db = getDb();
     const a = db.prepare("SELECT COUNT(*) n FROM game_calls WHERE user_id = ? AND status = 'answered'").get(userId) as { n: number };

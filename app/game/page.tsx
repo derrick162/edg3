@@ -22,6 +22,10 @@ import Onboarding from './Onboarding';
 import HomePanel from './HomePanel';
 import { CallsPanel } from './CallsPanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
+import { MilestonesPanel } from './MilestonesPanel';
+import { HARBOUR, doorGreeting } from '@/lib/game/harbour';
+import type { TownDef } from '@/lib/game/layout3d';
+import { avatarById } from '@/lib/game/catalog';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 import { photoItemId } from './three/objects';
 
@@ -50,7 +54,11 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones'>('none');
+  // visiting another town (Milestones → Visit another town): the plaza's items stay home; residents' doors can be knocked
+  const [visiting, setVisiting] = useState<TownDef | null>(() => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visit') === 'harbour' ? HARBOUR : null);   // dev: ?visit=harbour starts in the Harbour
+  const [knock, setKnock] = useState<string | null>(null);
+  const [doorNear, setDoorNear] = useState<string | null>(null);
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
   const [roomClean, setRoomClean] = useState(true);
@@ -273,7 +281,7 @@ export default function GamePage() {
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
-        <Town3D avatarId={state.player.avatarId} equipped={equipped} townItems={allTownItems}
+        <Town3D key={visiting?.id ?? 'plaza'} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -300,7 +308,7 @@ export default function GamePage() {
         <Chip>
           <img src={`/game/avatars/h${state.player.avatarId.slice(1)}.webp`} alt="" width={26} height={26} style={{ borderRadius: 13, objectFit: 'cover' }} />
           <span style={{ fontWeight: 600 }}>{avatarName}</span>
-          <span style={{ color: 'var(--muted)' }}>· {state.firstName}&apos;s town</span>
+          <span style={{ color: 'var(--muted)' }}>· {visiting ? visiting.name : `${state.firstName}'s town`}</span>
         </Chip>
         <Chip><span title="Energy">⚡ <b>{state.player.energy}</b></span></Chip>
         <Chip>
@@ -310,7 +318,9 @@ export default function GamePage() {
         </Chip>
         <div style={{ flex: 1 }} />
         <div style={{ display: 'flex', gap: 6, pointerEvents: 'auto' }}>
+          {visiting && <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => { setVisiting(null); setKnock(null); showToast('Back in your own town.'); }}>🏡 Back home</button>}
           <IconBtn label="Home" onClick={() => { setPanel(p => p === 'home' ? 'none' : 'home'); if (soundOn) playUi('blip'); }}>🏠</IconBtn>
+          <IconBtn label="Milestones" onClick={() => { setPanel(p => p === 'milestones' ? 'none' : 'milestones'); if (soundOn) playUi('blip'); }}>🗺️</IconBtn>
           {pending.length > 0 && (
             <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13 }} onClick={() => { setPanel(p => p === 'new' ? 'none' : 'new'); if (soundOn) playUi('blip'); }}>
               ✨ {pending.length} new
@@ -334,6 +344,11 @@ export default function GamePage() {
       )}
 
       {/* near prompt */}
+      {doorNear && !knock && !card && panel === 'none' && (
+        <div style={{ position: 'absolute', left: '50%', bottom: 76, transform: 'translateX(-50%)', zIndex: 8, pointerEvents: 'none' }}>
+          <div className="glass-card" style={{ padding: '8px 12px', fontSize: 13 }}><b>{avatarById(doorNear)?.name ?? 'Someone'}&apos;s door</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦ to knock</span></div>
+        </div>
+      )}
       {(near || benchNear || landmarkNear) && !card && panel === 'none' && (
         <div className="game-near" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
           <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13 }}>
@@ -404,6 +419,18 @@ export default function GamePage() {
           }} />
       )}
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
+      {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onEnergy={() => { void load(false); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
+      {knock && (() => { const av = avatarById(knock); return (
+        <Modal onClose={() => setKnock(null)} title={av?.name ?? 'A neighbour'}>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+            <img src={`/game/avatars/${knock}.webp`} alt="" width={96} height={96} style={{ width: 96, height: 96, borderRadius: 16, objectFit: 'cover', objectPosition: 'top', background: '#0b0b12', flex: 'none' }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 8 }}>{av?.tagline}</div>
+              <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{doorGreeting(av?.name ?? 'Someone', av?.traits ?? [], state.firstName)}</p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}><button type="button" className="btn-primary" onClick={() => setKnock(null)}>Wave and walk on</button></div>
+        </Modal>); })()}
       {panel === 'reflections' && state.player && <ReflectionsPanel onClose={() => setPanel('none')} avatarName={avatarName} inFlight={state.inFlight} busy={busy} onCall={(id) => { void callNow(undefined, id); }} />}
       {panel === 'captures' && <CapturesPanel onClose={() => setPanel('none')} onCapture={() => setPanel('capture')}
         onVisit={(townId) => { setPanel('none'); setNavTarget({ id: townId }); if (soundOn) playUi('blip'); }}

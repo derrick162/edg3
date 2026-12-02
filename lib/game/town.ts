@@ -43,25 +43,25 @@ export const SPAWN = { x: 15, y: 12 };
 
 export type TileChar = '#' | 'H' | '~' | '.' | '=' | 'P' | 'F';
 
-export function tileAt(x: number, y: number): TileChar {
+export function tileAt(x: number, y: number, rows: readonly string[] = BASE_MAP): TileChar {
   if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return '#';
-  return BASE_MAP[y][x] as TileChar;
+  return rows[y][x] as TileChar;
 }
 
 export function isOpenGround(ch: string): boolean {
   return ch === '.' || ch === '=' || ch === 'P';
 }
 
-export function isWalkableTile(x: number, y: number): boolean {
-  return isOpenGround(tileAt(x, y));
+export function isWalkableTile(x: number, y: number, rows: readonly string[] = BASE_MAP): boolean {
+  return isOpenGround(tileAt(x, y, rows));
 }
 
 /** Top-left tiles of each 3×3 house, derived from the map (used by the renderer for roofs/doors). */
-export function houseOrigins(): Array<{ x: number; y: number }> {
+export function houseOrigins(rows: readonly string[] = BASE_MAP): Array<{ x: number; y: number }> {
   const out: Array<{ x: number; y: number }> = [];
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
-      if (tileAt(x, y) === 'H' && tileAt(x - 1, y) !== 'H' && tileAt(x, y - 1) !== 'H') out.push({ x, y });
+      if (tileAt(x, y, rows) === 'H' && tileAt(x - 1, y, rows) !== 'H' && tileAt(x, y - 1, rows) !== 'H') out.push({ x, y });
     }
   }
   return out;

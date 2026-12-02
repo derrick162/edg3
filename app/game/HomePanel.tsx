@@ -19,7 +19,7 @@ function Sheet({ children, onClose, title, docked }: { children: React.ReactNode
     ? { position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 12 }
     : { position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', padding: 12, zIndex: 12 };
   const inner: React.CSSProperties = docked
-    ? { position: 'absolute', pointerEvents: 'auto', right: 12, top: 64, bottom: 12, width: 'min(380px, calc(100% - 24px))', overflowY: 'auto', padding: 14, color: 'var(--foreground)', background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }
+    ? { position: 'absolute', pointerEvents: 'auto', right: 12, top: 64, bottom: 12, width: 'min(460px, calc(100% - 24px))', overflowY: 'auto', padding: 14, color: 'var(--foreground)', background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }
     : { width: 'min(560px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' };
   return (
     <div onClick={docked ? undefined : onClose} style={outer}>
@@ -133,7 +133,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
     <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked}>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Pick up to {max} for your day. {planIds.length} of {max} on your list.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
-      <div className="no-scrollbar" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 8 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 8 }}>
         {[{ id: 'suggested', label: 'Suggested', emoji: '💡' }, ...categories].map(c => (
           <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}>{c.emoji} {c.label}</button>
         ))}
@@ -203,13 +203,13 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
         </div>
       )}
       <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
-      <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '16px 0 6px' }}>Reflections</div>
-      <button type="button" className="btn-secondary" style={{ ...bigBtn, marginTop: 0 }} onClick={onReflections}><span>🎙️ Guided calls with {avatarName}</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
-      <button type="button" className="btn-secondary" style={{ ...bigBtn, display: 'none' }} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
       <p style={{ color: 'var(--muted)', fontSize: 12, margin: '12px 0 4px' }}>Goals reset every day. Energy stays with {avatarName}.</p>
+      <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '16px 0 2px' }}>Activities</div>
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={onReflections}><span>🎙️ Reflections</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>guided calls with {avatarName} ›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onCaptures}><span>📸 Photo album</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onCalls}><span>📞 Calls with {avatarName}</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onStorage}><span>🗃️ Your storage</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{storedCount > 0 ? `${storedCount} ${storedCount === 1 ? 'thing' : 'things'} ›` : 'empty ›'}</span></button>
+
     </Sheet>
   );
 }

@@ -216,6 +216,14 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **Time of day:** `lib/game/daylight.ts` blends sky, fog, hemisphere, sun/moon, stars and lamp strength between keyframes (night / dawn 6:30 / day 9–16:30 / golden 18 / dusk 20 / night 22) from the device clock (the player's location); the town re-applies every minute; the Home window backdrop and window light use the same palette. `?hour=14` overrides for checks.
 - **Memory wall:** frames moved from behind the curtain to the bare left wall (2 rows × 4): the first photos the player took, then mementos of what the game learned on calls (found town/ambient items, newest first): the server's art for the item when it exists, otherwise a cream card with the item name and what they said. For Derrick that means the music items from his calls.
 
+### 5y. Milestones, the Harbour (first visitable town), Activities, Home fixes (2026-12-01 late)
+
+- **Milestones** (🗺️ icon beside Home): the first-month path from Derrick's table (`lib/game/milestones.ts`): first leaf (day 1, opens with the first answered call), garden (5, 12 ⚡), a friend's letter (10, 18 ⚡), **visit another town (14, 30 ⚡)**, overlook trail (16, 24 ⚡), pet or first record (23, 36 ⚡), a walk through the first month (30, 45 ⚡). Each opens free on its day or early for ⚡ (`game_milestones`, `GET/POST /api/game/milestones`, idempotent, no double charge). Only travel is built; the others say so when opened.
+- **The Harbour** (`lib/game/harbour.ts`): a seaside town on the same 32×22 grid (lane of three homes above a boardwalk, the sea below, lamps + benches facing the water). `TownDef` threads through `layout3d.ts`, `three/town.ts` and `Town3D` (every helper defaults to `PLAZA`, so the plaza is unchanged). Residents Tide (a10), Biscuit (a12, the café) and Breeze (a19): stand on a door tile, press E → a greeting in their manner (`doorGreeting`, keyed on the first trait). 🏡 Back home returns; the plaza's items stay home while away. Dev: `?visit=harbour`.
+- **Home:** Activities section (Reflections, Photo album, Calls, Your storage); docked panel 460 px; tab rows wrap (Big picture was clipped). The room no longer rebuilds on every state refresh (the companion blinked out of the chair every ~15 s and it felt laggy): the effect keys on the wall's contents, not the arrays. AO at 1×, 8 samples; renderer pixel ratio ≤ 1.25.
+- **House kit:** the door step is a 4 cm threshold slab (the 12 cm step hid a visitor's shins on the door tile).
+- Next towns can be added as another `TownDef` + residents; real players' towns can use the same visit mechanic later.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

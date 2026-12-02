@@ -1,18 +1,44 @@
 /**
- * Edg3 Game — the 3D town's layout, derived from the same 32×22 tile map the 2D town uses.
- * Pure data + pathfinding, no Three.js, so it is unit-testable and the two renderers can never
- * disagree about where things are. World units: 1 tile = 1 unit; x = tile x, z = tile y
- * (so "north" on the map is -z). A tile's centre is (x + 0.5, y + 0.5).
+ * Edg3 Game — a town's 3D layout, derived from its 32×22 tile map (the same map the 2D plaza uses).
+ * Pure data + pathfinding, no Three.js, so it is unit-testable and the renderers can never disagree
+ * about where things are. World units: 1 tile = 1 unit; x = tile x, z = tile y (so "north" on the
+ * map is -z). A tile's centre is (x + 0.5, y + 0.5).
+ *
+ * Every helper takes a `TownDef` and defaults to the plaza, so the plaza code is unchanged and a
+ * visitable town (lib/game/harbour.ts) reuses all of it.
  */
 import { BASE_MAP, MAP_W, MAP_H, SPAWN, isWalkableTile, houseOrigins } from './town';
-import { DECOR, BUILDING_SPRITES, WORKSHOP_HOUSE_INDEX, type SpriteKey } from './art';
+import { DECOR, BUILDING_SPRITES, WORKSHOP_HOUSE_INDEX, type SpriteKey, type Decor } from './art';
 
 export interface Vec2 { x: number; z: number }
 
 export const tileCentre = (tx: number, ty: number): Vec2 => ({ x: tx + 0.5, z: ty + 0.5 });
 
+/** A town: its tile map and dressing. The plaza is the player's own town; others can be visited. */
+export interface TownDef {
+  id: string; name: string;
+  rows: readonly string[];
+  spawn: { x: number; y: number };
+  decor: Decor[];
+  /** building kind per house, in houseOrigins order (wraps) */
+  buildingSprites: SpriteKey[];
+  workshopIndex: number; playersHomeIndex: number;
+  /** the fountain, if the town has one (benches face it) */
+  fountain: { x: number; z: number; radius: number } | null;
+  /** what benches face when there is no fountain */
+  lookAt: Vec2;
+  water: 'pond' | 'sea';
+  /** house index → roster id of the companion who lives there (visitable towns) */
+  residents: Record<number, string>;
+}
+
 /** The fountain fills the 2×3 'F' block; its basin is centred on it. */
 export const FOUNTAIN = { x: 16, z: 10.5, radius: 1.28 };
+
+export const PLAZA: TownDef = {
+  id: 'plaza', name: 'Your town', rows: BASE_MAP, spawn: SPAWN, decor: DECOR, buildingSprites: BUILDING_SPRITES,
+  workshopIndex: WORKSHOP_HOUSE_INDEX, playersHomeIndex: 0, fountain: FOUNTAIN, lookAt: { x: FOUNTAIN.x, z: FOUNTAIN.z }, water: 'pond', residents: {},
+};
 
 export type BuildingKind = 'home' | 'cafe' | 'workshop';
 
@@ -25,44 +51,50 @@ export interface Building3D {
   isPlayersHome: boolean;
   /** Which way the door faces: toward the nearest cross-path. */
   faces: 'south' | 'north';
+  /** roster id of the companion living here (visitable towns) */
+  resident: string | null;
 }
 
-export function buildings3d(): Building3D[] {
-  return houseOrigins().map((h, i) => {
-    const kind = BUILDING_SPRITES[i % BUILDING_SPRITES.length] as BuildingKind;
-    return { kind, tx: h.x, ty: h.y, cx: h.x + 1.5, cz: h.y + 1.5, isWorkshop: i === WORKSHOP_HOUSE_INDEX, isPlayersHome: i === 0, faces: h.y < MAP_H / 2 ? 'south' : 'north' };
+export function buildings3d(def: TownDef = PLAZA): Building3D[] {
+  return houseOrigins(def.rows).map((h, i) => {
+    const kind = def.buildingSprites[i % def.buildingSprites.length] as BuildingKind;
+    return { kind, tx: h.x, ty: h.y, cx: h.x + 1.5, cz: h.y + 1.5, isWorkshop: i === def.workshopIndex, isPlayersHome: i === def.playersHomeIndex, faces: h.y < MAP_H / 2 ? 'south' : 'north', resident: def.residents[i] ?? null };
   });
 }
 
-export function workshop3d(): Building3D { return buildings3d().find(b => b.isWorkshop)!; }
+export function workshop3d(def: TownDef = PLAZA): Building3D | undefined { return buildings3d(def).find(b => b.isWorkshop); }
+
+/** The tile in front of a building's door (where a visitor stands to knock). */
+export function doorTile(b: Building3D): { x: number; y: number } { return { x: b.tx + 1, y: b.faces === 'south' ? b.ty + 3 : b.ty - 1 }; }
 
 export interface Prop3D { sprite: SpriteKey; x: number; z: number; solid: boolean; glow: boolean }
 
 /** Decor from the art pack list, at tile centres (puddle decals skipped: they are flat 2D art). */
-export function props3d(): Prop3D[] {
-  return DECOR.filter(d => !d.decal).map(d => ({ sprite: d.sprite, x: d.x + 0.5, z: d.y + 0.5, solid: !!d.solid, glow: !!d.glow }));
+export function props3d(def: TownDef = PLAZA): Prop3D[] {
+  return def.decor.filter(d => !d.decal).map(d => ({ sprite: d.sprite, x: d.x + 0.5, z: d.y + 0.5, solid: !!d.solid, glow: !!d.glow }));
 }
 
-export function lamps3d(): Vec2[] { return props3d().filter(p => p.sprite === 'lamp').map(p => ({ x: p.x, z: p.z })); }
+export function lamps3d(def: TownDef = PLAZA): Vec2[] { return props3d(def).filter(p => p.sprite === 'lamp').map(p => ({ x: p.x, z: p.z })); }
 
 /** Landmarks with a small interaction zone around them (the gratitude tree's trunk). */
-export function landmarks3d(): Array<Vec2 & { id: string; name: string; radius: number }> {
-  return DECOR.filter(d => d.sprite === 'gratitudeTree').map(d => ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
+export function landmarks3d(def: TownDef = PLAZA): Array<Vec2 & { id: string; name: string; radius: number }> {
+  return def.decor.filter(d => d.sprite === 'gratitudeTree').map(d => ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
 }
 
-/** Benches you can sit on: the seat faces the fountain. */
-export function benches3d(): Array<Vec2 & { tx: number; ty: number; facing: number }> {
-  return DECOR.filter(d => d.sprite === 'bench').map(d => {
+/** Benches you can sit on: the seat faces the fountain (or the water, where there is none). */
+export function benches3d(def: TownDef = PLAZA): Array<Vec2 & { tx: number; ty: number; facing: number }> {
+  const at = def.fountain ?? def.lookAt;
+  return def.decor.filter(d => d.sprite === 'bench').map(d => {
     const c = tileCentre(d.x, d.y);
-    return { ...c, tx: d.x, ty: d.y, facing: Math.atan2(FOUNTAIN.x - c.x, FOUNTAIN.z - c.z) };
+    return { ...c, tx: d.x, ty: d.y, facing: Math.atan2(at.x - c.x, at.z - c.z) };
   });
 }
 
 /** Trees on '#' tiles: teal hedge along the border (every other tile), gold inside. */
-export function trees3d(): Array<Vec2 & { kind: 'teal' | 'gold' }> {
+export function trees3d(def: TownDef = PLAZA): Array<Vec2 & { kind: 'teal' | 'gold' }> {
   const out: Array<Vec2 & { kind: 'teal' | 'gold' }> = [];
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-    if (BASE_MAP[y][x] !== '#') continue;
+    if (def.rows[y][x] !== '#') continue;
     const border = x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1;
     if (border) { if (((x === 0 || x === MAP_W - 1) ? y : x) % 2 === 1) continue; out.push({ ...tileCentre(x, y), kind: 'teal' }); }
     else out.push({ ...tileCentre(x, y), kind: 'gold' });
@@ -71,27 +103,32 @@ export function trees3d(): Array<Vec2 & { kind: 'teal' | 'gold' }> {
 }
 
 /** Tiles by ground type, for the merged ground meshes. */
-export function tilesOf(ch: string): Array<{ x: number; y: number }> {
+export function tilesOf(ch: string, def: TownDef = PLAZA): Array<{ x: number; y: number }> {
   const out: Array<{ x: number; y: number }> = [];
-  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (BASE_MAP[y][x] === ch) out.push({ x, y });
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (def.rows[y][x] === ch) out.push({ x, y });
   return out;
 }
 
-const SOLID_DECOR = new Set(DECOR.filter(d => d.solid).map(d => `${d.x},${d.y}`));
+const solidCache = new WeakMap<TownDef, Set<string>>();
+function solidDecor(def: TownDef): Set<string> {
+  let s = solidCache.get(def);
+  if (!s) { s = new Set(def.decor.filter(d => d.solid).map(d => `${d.x},${d.y}`)); solidCache.set(def, s); }
+  return s;
+}
 
 /** Walkable for the player: open ground, no solid decor, no town object (unless it is the one we may stand on). */
-export function walkable(tx: number, ty: number, objectTiles: ReadonlySet<string>): boolean {
-  if (!isWalkableTile(tx, ty)) return false;
+export function walkable(tx: number, ty: number, objectTiles: ReadonlySet<string>, def: TownDef = PLAZA): boolean {
+  if (!isWalkableTile(tx, ty, def.rows)) return false;
   const key = `${tx},${ty}`;
-  return !SOLID_DECOR.has(key) && !objectTiles.has(key);
+  return !solidDecor(def).has(key) && !objectTiles.has(key);
 }
 
 export const objectTileSet = (items: ReadonlyArray<{ x: number; y: number }>): Set<string> => new Set(items.map(i => `${i.x},${i.y}`));
 
 /** Breadth-first path between tiles (4-neighbour). Returns tile steps after `from`, or null. */
-export function findPath(from: { x: number; y: number }, to: { x: number; y: number }, objectTiles: ReadonlySet<string>, maxNodes = MAP_W * MAP_H): Array<{ x: number; y: number }> | null {
+export function findPath(from: { x: number; y: number }, to: { x: number; y: number }, objectTiles: ReadonlySet<string>, maxNodes = MAP_W * MAP_H, def: TownDef = PLAZA): Array<{ x: number; y: number }> | null {
   if (from.x === to.x && from.y === to.y) return [];
-  if (!walkable(to.x, to.y, objectTiles)) return null;
+  if (!walkable(to.x, to.y, objectTiles, def)) return null;
   const key = (x: number, y: number) => y * MAP_W + x;
   const prev = new Map<number, number>();
   const queue: Array<{ x: number; y: number }> = [from];
@@ -101,7 +138,7 @@ export function findPath(from: { x: number; y: number }, to: { x: number; y: num
     const cur = queue.shift()!;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const nx = cur.x + dx, ny = cur.y + dy, k = key(nx, ny);
-      if (prev.has(k) || !walkable(nx, ny, objectTiles)) continue;
+      if (prev.has(k) || !walkable(nx, ny, objectTiles, def)) continue;
       prev.set(k, key(cur.x, cur.y));
       if (nx === to.x && ny === to.y) {
         const path: Array<{ x: number; y: number }> = [];
@@ -116,12 +153,13 @@ export function findPath(from: { x: number; y: number }, to: { x: number; y: num
 }
 
 /** The walkable tile next to an object that is closest to `from` (where "Take me there" ends). */
-export function standTileFor(target: { x: number; y: number }, from: { x: number; y: number }, objectTiles: ReadonlySet<string>): { x: number; y: number } | null {
+export function standTileFor(target: { x: number; y: number }, from: { x: number; y: number }, objectTiles: ReadonlySet<string>, def: TownDef = PLAZA): { x: number; y: number } | null {
   const candidates = ([[0, 1], [0, -1], [1, 0], [-1, 0]] as const)
     .map(([dx, dy]) => ({ x: target.x + dx, y: target.y + dy }))
-    .filter(t => walkable(t.x, t.y, objectTiles))
+    .filter(t => walkable(t.x, t.y, objectTiles, def))
     .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
   return candidates[0] ?? null;
 }
 
-export const SPAWN_3D: Vec2 = tileCentre(SPAWN.x, SPAWN.y);
+export const spawn3d = (def: TownDef = PLAZA): Vec2 => tileCentre(def.spawn.x, def.spawn.y);
+export const SPAWN_3D: Vec2 = spawn3d(PLAZA);

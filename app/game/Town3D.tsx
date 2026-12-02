@@ -16,7 +16,7 @@ import { daylight, localHour } from '../../lib/game/daylight';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { MAP_W, MAP_H } from '@/lib/game/town';
-import { walkable, objectTileSet, findPath, standTileFor, benches3d, workshop3d, landmarks3d, FOUNTAIN, SPAWN_3D } from '@/lib/game/layout3d';
+import { walkable, objectTileSet, findPath, standTileFor, benches3d, workshop3d, landmarks3d, buildings3d, doorTile, spawn3d, PLAZA, type TownDef } from '@/lib/game/layout3d';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 import { isTypingTarget, MOVE_KEYS, ACT_KEYS } from '@/lib/game/input';
 import { playFootstep } from '@/lib/game/sfx';
@@ -35,6 +35,10 @@ export interface Town3DProps {
   paused: boolean;
   soundOn: boolean;
   workshopActive: boolean;
+  /** the town to render (default: the player's plaza); a visitable town has residents */
+  town?: TownDef;
+  onKnock?: (avatarId: string) => void;
+  onDoorNear?: (avatarId: string | null) => void;
   /** The item whose card is open: switches to the reveal shot and makes the record player play. */
   activeItemId: number | null;
   /** "Take me there": auto-walk to a tile beside this item, then report done. */
@@ -101,7 +105,10 @@ export default function Town3D(props: Town3DProps) {
     let lastDaylightMinute = -1;
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 90);
-    const town: TownHandles = buildTown(scene);
+    const def = propsRef.current.town ?? PLAZA;
+    const FOUNTAIN = def.fountain ?? { x: def.lookAt.x, z: def.lookAt.z, radius: 0 };
+    const SPAWN_3D = spawn3d(def);
+    const town: TownHandles = buildTown(scene, def);
     scene.traverse(o => { const l = o as THREE.PointLight; if (l.isPointLight && l.intensity > 0) l.intensity *= 0.3 + 0.7 * dl.lamps; });
     if (process.env.NODE_ENV !== 'production') {
       (window as unknown as { __town?: TownHandles }).__town = town;
@@ -176,7 +183,7 @@ export default function Town3D(props: Town3DProps) {
 
     // ── collision (same tile rules as the 2D town) ──
     let objectTiles = objectTileSet(propsRef.current.townItems);
-    const blocked = (x: number, z: number) => !walkable(Math.floor(x), Math.floor(z), objectTiles);
+    const blocked = (x: number, z: number) => !walkable(Math.floor(x), Math.floor(z), objectTiles, def);
     // Tiles decide (same as the pathfinder); the round basin only trims the corners of the F block.
     const canStand = (x: number, z: number) => {
       const r = PLAYER_RADIUS;
@@ -188,9 +195,12 @@ export default function Town3D(props: Town3DProps) {
     let navPath: Array<{ x: number; z: number }> = [];
     let navFor: number | null = null;
     let navStuck = 0, navLastD = -1;
-    const benches = benches3d();
-    const landmarks = landmarks3d();
-    const workshop = workshop3d();
+    const benches = benches3d(def);
+    const landmarks = landmarks3d(def);
+    const workshop = workshop3d(def);
+    // doors with a companion behind them (visitable towns): stand on the door tile and press E to knock
+    const residentDoors = buildings3d(def).filter(b => b.resident).map(b => { const t = doorTile(b); return { x: t.x + 0.5, z: t.y + 0.5, avatarId: b.resident! }; });
+    let doorNear: string | null = null;
 
     // ── camera state ──
     let reveal = 0; // 0 follow … 1 reveal shot
@@ -228,8 +238,8 @@ export default function Town3D(props: Town3DProps) {
         navFor = p.navTarget.id;
         const target = p.townItems.find(i => i.id === navFor);
         const from = { x: Math.floor(player.x), y: Math.floor(player.z) };
-        const stand = target ? standTileFor(target, from, objectTiles) : null;
-        const path = stand ? findPath(from, stand, objectTiles) : null;
+        const stand = target ? standTileFor(target, from, objectTiles, def) : null;
+        const path = stand ? findPath(from, stand, objectTiles, undefined, def) : null;
         navPath = path ? path.map(s => ({ x: s.x + 0.5, z: s.y + 0.5 })) : [];
         if (!navPath.length) { navFor = null; p.onNavDone(); }
         if (player.sitting) standUp();
@@ -280,6 +290,9 @@ export default function Town3D(props: Town3DProps) {
       let bench = null as (typeof benches)[number] | null;
       if (!best && (rig?.canSit ?? true)) for (const b of benches) if (Math.hypot(b.x - player.x, b.z - player.z) < 1.1) bench = b;
       if (!!bench !== benchNear) { benchNear = !!bench; p.onBenchNear?.(benchNear); }
+      let door: (typeof residentDoors)[number] | null = null;
+      if (!best && !bench) for (const d of residentDoors) if (Math.hypot(d.x - player.x, d.z - player.z) < 1.2) door = d;
+      if ((door?.avatarId ?? null) !== doorNear) { doorNear = door?.avatarId ?? null; p.onDoorNear?.(doorNear); }
       let landmark = null as (typeof landmarks)[number] | null;
       if (!best && !bench) for (const l of landmarks) if (Math.hypot(l.x - player.x, l.z - player.z) < l.radius) landmark = l;
       if ((landmark?.id ?? null) !== landmarkNear) { landmarkNear = landmark?.id ?? null; p.onLandmarkNear?.(landmark ? { id: landmark.id, name: landmark.name } : null); }
@@ -290,6 +303,7 @@ export default function Town3D(props: Town3DProps) {
         if (!p.paused) {
           if (best) p.onInteract(best);
           else if (bench && !player.sitting) { player.sitting = true; seat = bench; player.x = bench.x; player.z = bench.z; player.yaw = bench.facing; }
+          else if (door) { player.yaw = Math.atan2(door.x - player.x, door.z - 2 - player.z); p.onKnock?.(door.avatarId); }
           else if (landmark) { player.yaw = Math.atan2(landmark.x - player.x, landmark.z - player.z); p.onLandmark?.(landmark.id); }
           else if (player.sitting) standUp();
         }
@@ -341,8 +355,8 @@ export default function Town3D(props: Town3DProps) {
       const minuteNow = Math.floor(Date.now() / 60000); if (minuteNow !== lastDaylightMinute) { lastDaylightMinute = minuteNow; applyDaylight(daylight(localHour())); }
       fog.near = dl.fogNear + zk * 30; fog.far = dl.fogFar + zk * 50; hemi.intensity = dl.hemi + zk * 1.1;
       // reveal: waist-up, landmark behind him (workshop when it is lit and near, otherwise the fountain)
-      const dWs = Math.hypot(workshop.cx - player.x, workshop.cz - player.z);
-      const lm = p.workshopActive && dWs < 7 ? { x: workshop.cx, z: workshop.cz } : { x: FOUNTAIN.x, z: FOUNTAIN.z };
+      const dWs = workshop ? Math.hypot(workshop.cx - player.x, workshop.cz - player.z) : Infinity;
+      const lm = workshop && p.workshopActive && dWs < 7 ? { x: workshop.cx, z: workshop.cz } : { x: FOUNTAIN.x, z: FOUNTAIN.z };
       tmp.set(player.x - lm.x, 0, player.z - lm.z); if (tmp.lengthSq() < 0.01) tmp.set(0, 0, 1); tmp.normalize();
       const H = rig?.height ?? 1.76, hs = H / 1.76;
       // waist-up: camera a little below the eyes, looking at the sternum, so the workshop fills the frame behind him
