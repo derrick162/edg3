@@ -53,9 +53,9 @@ function Sheet({ children, onClose, title, docked, onInset }: { children: React.
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onCalls, onReflections, onEnergy, docked, onRoom, onInset }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onEnergy, docked, onRoom, onInset }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
-  onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onCalls: () => void; onReflections: () => void; onEnergy: () => void;
+  onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onReflections: () => void; onEnergy: () => void;
   docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the screen the panel covers (bottom on phones, right on desktop), so the room can frame around it */ onInset?: (bottomPx: number, rightPx: number) => void;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
@@ -236,7 +236,6 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '16px 0 2px' }}>Activities</div>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onReflections}><span>🎙️ Reflections</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>guided calls with {avatarName} ›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onCaptures}><span>📸 Photo album</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
-      <button type="button" className="btn-secondary" style={bigBtn} onClick={onCalls}><span>📞 Calls with {avatarName}</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onStorage}><span>🗃️ Your storage</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{storedCount > 0 ? `${storedCount} ${storedCount === 1 ? 'thing' : 'things'} ›` : 'empty ›'}</span></button>
 
     </Sheet>

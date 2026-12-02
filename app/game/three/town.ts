@@ -365,8 +365,8 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   // limestone blocks (cottages, every foundation) and weathered dark timber boards (the shop), as on the architecture sheet
   const limestoneTex = track((() => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 512; const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#c9b48f'; ctx.fillRect(0, 0, 512, 512);
-    for (let row = 0; row < 8; row++) { let x = row % 2 ? -40 : 0; const y = row * 64; while (x < 512) { const w = 70 + hash01(x, row, 71) * 70; const sh = 0.86 + hash01(x, row, 72) * 0.28; ctx.fillStyle = `rgb(${Math.round(205 * sh)},${Math.round(184 * sh)},${Math.round(146 * sh)})`; ctx.fillRect(x + 3, y + 3, w - 6, 58); for (let k = 0; k < 40; k++) { const v = (hash01(x + k, row, 73) - 0.5) * 30; ctx.fillStyle = `rgba(${v > 0 ? 255 : 60},${v > 0 ? 245 : 40},${v > 0 ? 220 : 20},${Math.abs(v) / 255})`; ctx.fillRect(x + 3 + hash01(k, x, 74) * (w - 6), y + 3 + hash01(k, row, 75) * 58, 6, 4); } x += w; } }
+    ctx.fillStyle = '#b9ae95'; ctx.fillRect(0, 0, 512, 512);
+    for (let row = 0; row < 8; row++) { let x = row % 2 ? -30 : 0; const y = row * 64; while (x < 512) { const w = 44 + hash01(x, row, 71) * 50; const sh = 0.86 + hash01(x, row, 72) * 0.28; ctx.fillStyle = `rgb(${Math.round(198 * sh)},${Math.round(188 * sh)},${Math.round(164 * sh)})`; ctx.fillRect(x + 3, y + 3, w - 6, 58); for (let k = 0; k < 40; k++) { const v = (hash01(x + k, row, 73) - 0.5) * 30; ctx.fillStyle = `rgba(${v > 0 ? 255 : 60},${v > 0 ? 245 : 40},${v > 0 ? 220 : 20},${Math.abs(v) / 255})`; ctx.fillRect(x + 3 + hash01(k, x, 74) * (w - 6), y + 3 + hash01(k, row, 75) * 58, 6, 4); } x += w; } }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1.4, 1.4); return t;
   })());
   const boardTex = track((() => {
@@ -382,7 +382,14 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   };
   const seamRoof = track(new THREE.MeshStandardMaterial({ color: 0x5f8f86, roughness: 0.55, metalness: 0.45 })); // muted, weathered teal standing seam (architecture sheet)
   const seamRoofDark = track(new THREE.MeshStandardMaterial({ color: 0x4f7d76, roughness: 0.58, metalness: 0.45 }));
-  limestoneMat.map = limestoneTex; limestoneMat.color.set(0xe3d6ba); limestoneMat.needsUpdate = true;
+  limestoneMat.map = limestoneTex; limestoneMat.color.set(0xd8d0bf); limestoneMat.needsUpdate = true;
+  // planters: plain dressed limestone (no block seams: at planter scale the blocks read as a plank floor lying over the shrub)
+  const planterMat = track(new THREE.MeshStandardMaterial({ map: track((() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256; const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#c6bca6'; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 5000; i++) { const v = (hash01(i, 11, 95) - 0.5) * 26; ctx.fillStyle = `rgba(${v > 0 ? 255 : 40},${v > 0 ? 250 : 30},${v > 0 ? 235 : 15},${Math.abs(v) / 255})`; ctx.fillRect(hash01(i, 13, 96) * 256, hash01(i, 17, 97) * 256, 3, 2); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+  })()), color: 0xd4cab4, roughness: 0.95 }));
   const flashingMat = track(new THREE.MeshStandardMaterial({ color: 0x3a3f42, roughness: 0.5, metalness: 0.6 }));
   const gutterMat = track(new THREE.MeshStandardMaterial({ color: 0x3f6b66, roughness: 0.5, metalness: 0.5 }));
   const brassTrim = track(MAT.brass());
@@ -465,22 +472,24 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     }
     // door
     const doorY = 0.72, doorZ = 1.46 * dir;
-    g.add(box(0.8, 1.44, 0.08, b.kind === 'cafe' ? woodWarm : wood, 0, doorY, doorZ - 0.12 * dir));   // recessed 12 cm
-    for (const [w, hh, x, y] of [[1.0, 0.08, 0, 1.46], [0.08, 1.5, -0.46, doorY], [0.08, 1.5, 0.46, doorY]] as const) g.add(box(w, hh, 0.16, limestoneMat, x, y, doorZ - 0.06 * dir));   // stone reveal
+    // the shell is a solid box: anything behind its face is hidden inside it (a 12 cm recess made the door vanish). The door
+    // sits on the face and the stone surround stands proud of it, which gives the recessed look from outside.
+    g.add(box(0.8, 1.44, 0.08, b.kind === 'cafe' ? woodWarm : wood, 0, doorY, doorZ + 0.01 * dir));
+    for (const [w, hh, x, y] of [[1.0, 0.08, 0, 1.46], [0.08, 1.5, -0.46, doorY], [0.08, 1.5, 0.46, doorY]] as const) g.add(box(w, hh, 0.22, limestoneMat, x, y, doorZ + 0.05 * dir));   // stone surround, proud by 16 cm
     g.add(box(0.05, 0.14, 0.04, brass, 0.26, doorY, doorZ + 0.05 * dir));
     g.add(box(0.95, 0.08, 0.26, brass, 0, 1.5, doorZ + 0.06 * dir)); // brass lintel
     // windows
     const winMat = b.kind === 'workshop' ? workshopWindowMat : b.kind === 'home' && !b.isPlayersHome ? darkMat : litMat;
     for (const wx of [-0.95, 0.95]) {
-      const recess = b.kind === 'workshop' ? 0 : 0.1 * dir;
-      g.add(box(0.6, 0.7, 0.04, winMat, wx, 1.35, doorZ - recess));
+      const face = doorZ + 0.01 * dir;   // panes and frames sit on the wall face (inside the solid shell they were invisible: the frame showed bare wall)
+      g.add(box(0.6, 0.7, 0.04, winMat, wx, 1.35, b.kind === 'workshop' ? doorZ : face));
       if (b.kind === 'workshop') { g.add(box(0.7, 0.05, 0.1, brass, wx, 1.72, doorZ)); continue; }
-      for (const [w, hh, x, y] of [[0.84, 0.08, wx, 1.78], [0.08, 0.86, wx - 0.4, 1.35], [0.08, 0.86, wx + 0.4, 1.35]] as const) g.add(box(w, hh, 0.14, limestoneMat, x, y, doorZ - 0.05 * dir));   // stone reveal
-      if (b.kind === 'home') for (const sx of [-1, 1]) g.add(box(0.2, 0.8, 0.04, track(new THREE.MeshStandardMaterial({ color: 0x3f4a4a, roughness: 0.9 })), wx + sx * 0.56, 1.35, doorZ + 0.01 * dir));   // shutters
+      for (const [w, hh, x, y] of [[0.84, 0.08, wx, 1.78], [0.08, 0.86, wx - 0.4, 1.35], [0.08, 0.86, wx + 0.4, 1.35]] as const) g.add(box(w, hh, 0.22, limestoneMat, x, y, doorZ + 0.05 * dir));   // stone surround, proud of the wall; the pane and frame sit 9 cm inside it
+      if (b.kind === 'home') for (const sx of [-1, 1]) g.add(box(0.2, 0.8, 0.04, track(new THREE.MeshStandardMaterial({ color: 0x3f4a4a, roughness: 0.9 })), wx + sx * 0.56, 1.35, doorZ + 0.03 * dir));   // shutters
       // kit window: brass frame + mullions + a stone sill
-      g.add(box(0.7, 0.05, 0.08, brass, wx, 1.72, doorZ - recess + 0.02 * dir), box(0.7, 0.05, 0.08, brass, wx, 0.98, doorZ - recess + 0.02 * dir));
-      g.add(box(0.05, 0.75, 0.08, brass, wx - 0.33, 1.35, doorZ - recess + 0.02 * dir), box(0.05, 0.75, 0.08, brass, wx + 0.33, 1.35, doorZ - recess + 0.02 * dir));
-      g.add(box(0.03, 0.7, 0.05, brass, wx, 1.35, doorZ - recess + 0.03 * dir), box(0.6, 0.03, 0.05, brass, wx, 1.35, doorZ - recess + 0.03 * dir));
+      g.add(box(0.7, 0.05, 0.08, brass, wx, 1.72, face + 0.03 * dir), box(0.7, 0.05, 0.08, brass, wx, 0.98, face + 0.03 * dir));
+      g.add(box(0.05, 0.75, 0.08, brass, wx - 0.33, 1.35, face + 0.03 * dir), box(0.05, 0.75, 0.08, brass, wx + 0.33, 1.35, face + 0.03 * dir));
+      g.add(box(0.03, 0.7, 0.05, brass, wx, 1.35, face + 0.04 * dir), box(0.6, 0.03, 0.05, brass, wx, 1.35, face + 0.04 * dir));
       g.add(box(0.8, 0.06, 0.16, stoneMat, wx, 0.95, doorZ + 0.05 * dir));
       if (b.kind === 'cafe') { g.add(box(0.7, 0.16, 0.2, woodWarm, wx, 0.85, doorZ + 0.1 * dir)); flowerBoxes.push({ g, x: wx, y: 0.93, z: doorZ + 0.1 * dir }); }
     }
@@ -598,9 +607,10 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       }
       case 'planterGrass': case 'planterBlue': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-        g.add(box(0.96, 0.5, 0.96, limestoneMat, 0, 0.25, 0));                                              // limestone box
-        g.add(box(1.06, 0.1, 1.06, limestoneMat, 0, 0.55, 0));                                              // thick rim
-        const soil = box(0.84, 0.03, 0.84, track(new THREE.MeshStandardMaterial({ color: 0x3b2e22, roughness: 1 })), 0, 0.5, 0); g.add(soil);   // recessed soil
+        g.add(box(0.96, 0.5, 0.96, planterMat, 0, 0.25, 0));                                               // dressed limestone box
+        g.add(box(1.06, 0.1, 1.06, planterMat, 0, 0.55, 0));                                               // thick rim
+        g.add(box(0.86, 0.14, 0.86, track(new THREE.MeshStandardMaterial({ color: 0x5a5244, roughness: 1 })), 0, 0.53, 0));   // inner lip, darker: the rim reads as the top of a box
+        const soil = box(0.84, 0.03, 0.84, track(new THREE.MeshStandardMaterial({ color: 0x3b2e22, roughness: 1 })), 0, 0.46, 0); g.add(soil);   // soil 14 cm below the rim
         { const cs = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false }))); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.042; g.add(cs); }
         const ball = mesh(new THREE.SphereGeometry(0.34, 10, 8), p.sprite === 'planterBlue' ? track(MAT.flowersBlue()) : track(MAT.moss()), 0, 0.78, 0); g.add(ball);
         planterPots.push({ g, placeholder: ball, blue: p.sprite === 'planterBlue' });

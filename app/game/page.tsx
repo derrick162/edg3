@@ -70,6 +70,7 @@ export default function GamePage() {
   const [doorNear, setDoorNear] = useState<string | null>(null);
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
+  const [phoneMenu, setPhoneMenu] = useState(false);   // the 📞 menu in the top bar: call me now, or call history
   const [homeInset, setHomeInset] = useState(0); // px of the screen bottom the Home sheet covers on phones (just its title bar when minimised; 0 on desktop)
   const [homeRight, setHomeRight] = useState(0); // px of the right of the screen the docked Home panel covers on desktop
   const [homeView, setHomeView] = useState<'room' | 'window'>('room'); // the companion in the chair, or at the window looking out
@@ -420,7 +421,19 @@ export default function GamePage() {
               ✨ {pending.length} new
             </button>
           )}
-          <IconBtn label={state.inFlight ? 'Calling…' : `Call me now (${avatarName})`} onClick={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }}>📞</IconBtn>
+          <span style={{ position: 'relative' }}>
+            <IconBtn label={`Calls with ${avatarName}`} onClick={() => { setPhoneMenu(m => !m); if (soundOn) playUi('blip'); }}>📞</IconBtn>
+            {phoneMenu && (<>
+              <div onClick={() => setPhoneMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 13 }} />
+              <div className="glass-card" style={{ position: 'absolute', top: 44, right: 0, zIndex: 14, minWidth: 230, padding: 6, display: 'grid', gap: 4, background: 'rgba(17,17,24,0.94)', backdropFilter: 'blur(10px)' }}>
+                <button type="button" className="btn-primary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }}
+                  onClick={() => { setPhoneMenu(false); if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }}>
+                  {state.inFlight ? `● ${avatarName} is calling you now…` : `📞 Call me now (${avatarName})`}
+                </button>
+                <button type="button" className="btn-secondary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); setPanel('calls'); }}>🕘 Call history</button>
+              </div>
+            </>)}
+          </span>
           <span className="game-desktop-only"><IconBtn label={chatHidden ? 'Show chat' : 'Hide chat'} onClick={toggleChat}>{chatHidden ? '💬' : '◨'}</IconBtn></span>
           <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
           <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
@@ -588,7 +601,7 @@ export default function GamePage() {
           onCall={(goalId) => { void callNow(goalId); }}
           onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}
           onCaptures={() => setPanel('captures')}
-          onStorage={() => setPanel('storage')} storedCount={stored.length} onCalls={() => setPanel('calls')} onReflections={() => setPanel('reflections')}
+          onStorage={() => setPanel('storage')} storedCount={stored.length} onReflections={() => setPanel('reflections')}
           onEnergy={() => { void load(false); }} />
       )}
 

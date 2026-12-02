@@ -343,6 +343,12 @@ Derrick's review: Orbit's feet drew as squares. The game loads `public/game/mode
 - **Files:** the builder page (`/game/dev/vinyl?avatar=orbit`) now exports `orbit-v2.glb` and has `feet-*` / `sit-*` camera views plus `window.__builder` for console-driven shots. The game loads `/game/models/orbit-v2.glb` (`orbit.glb` is kept beside it for comparison). Verified: the running dev build fetched `orbit-v2.glb` (200, same byte size as the export), soles on the paving when standing, walk clip and bench sit in the plaza; captures in `public/game/dev-out/` (`orbit-boots-before-after.png`, `orbit-v2-game-closeups.png`, `orbit-v2-stand-walk-sit.gif`).
 - Not verified: prod with a player whose companion is Orbit (the live tester is Vinyl); the file is served statically so the same path applies.
 
+### 5an. House kit: doors and windows back on the walls, planters as boxes; the phone icon menu (2026-12-02)
+
+Derrick's close-up of the café showed the door and windows as bare wall inside stone frames, and a pale plank-like slab lying over the planter in front. Cause: the house shell is one solid box, and the coastal pass had recessed the door (12 cm) and the window panes and brass frames (10 cm) *into* it, so they were hidden inside the wall. The door, panes and frames now sit on the wall face and the limestone surrounds stand proud of the wall (22 cm deep, 16 cm proud), which gives the recessed look from outside. The limestone texture's blocks are narrower and cooler (the foundation course read as planks), and the planters use plain dressed limestone with a darker inner lip and the soil 14 cm down, so the rim reads as the top of a box instead of a floor. Files: `app/game/three/town.ts`.
+
+Calls moved to the phone icon: tapping 📞 in the top bar opens a small menu with **Call me now (companion)** and **Call history** (the Calls panel). The **Calls with …** button left the Home Activities list. Files: `app/game/page.tsx`, `app/game/HomePanel.tsx`.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 
