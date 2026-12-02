@@ -8,6 +8,12 @@
  * textured by projecting the front cutout, with a hugging hair cap + tousled clumps clipped to the
  * swept hairline; body: puffy iridescent jumpsuit on measured rings, tilted collar ring, gloves, cargo
  * legs, chunky boots. Rig and clips follow the game's conventions (see avatarKit.ts).
+ *
+ * v2 (2026-12-02, boot repair): the boots were two BoxGeometry blocks (an upper on a sole) whose outer faces
+ * sampled the sheet's gray background, so they drew as squares. They are now a lofted vamp with a rounded toe
+ * box and heel counter, a fitted shaft, a continuous rounded sole with a heel block, and the pant cuff gathers
+ * over the shaft. Lower-leg samples are moved onto the drawn legs (the sheet's legs stand wider than the rig's,
+ * and the side figure's leg sits behind centre), which also removes the gray inner strip on the shins.
  */
 import * as THREE from 'three';
 import { assembleCharacter, loadSheetTex, makeBones, ringTube, seeded, smooth, standardClips, type BuiltCharacter, type Part, type SheetSpec, type Weights } from './avatarKit';
@@ -129,21 +135,37 @@ export function buildOrbit(): BuiltCharacter {
     add(pv, (y) => [['hips', 1 - smooth(0.8, 0.7, y) * 0.5], ['thighL', smooth(0.8, 0.7, y) * 0.25], ['thighR', smooth(0.8, 0.7, y) * 0.25]]); }
 
   // ── arms: one puffy sleeve per side along the sheet's A-pose centreline (y, cx, r), then the glove
-  const ARM: Array<[number, number, number]> = [[1.33, 0.165, 0.046], [1.3, 0.182, 0.056], [1.25, 0.2, 0.062], [1.2, 0.215, 0.064], [1.15, 0.24, 0.064], [1.09, 0.275, 0.062], [1.04, 0.29, 0.06], [0.995, 0.302, 0.057], [0.955, 0.31, 0.052], [0.93, 0.315, 0.044]];
+  const ARM: Array<[number, number, number]> = [[1.33, 0.165, 0.046], [1.3, 0.182, 0.056], [1.25, 0.2, 0.062], [1.2, 0.215, 0.064], [1.15, 0.24, 0.064], [1.09, 0.275, 0.062], [1.04, 0.29, 0.06], [0.995, 0.302, 0.057], [0.955, 0.31, 0.052], [0.93, 0.315, 0.044], [0.9, 0.318, 0.04]];   // last ring: the glove cuff, inside the hand's top
   for (const s of [1, -1]) {
     const side = s > 0 ? 'L' : 'R';
     const sleeve = ringTube(ARM.map(([y, cx, r]) => ({ y, cx: s * cx, rx: r, rz: r * 0.92, cz: 0.028 })), 22, false, true);
     add(sleeve, (y) => y > 1.16 ? [['upperArm' + side, 1]] : y > 0.99 ? [['upperArm' + side, 1 - smooth(1.16, 1.08, y)], ['forearm' + side, smooth(1.16, 1.08, y)]] : [['forearm' + side, 1 - smooth(0.99, 0.92, y)], ['hand' + side, smooth(0.99, 0.92, y)]], { front: 1.2, back: 1.0 }, 0.9);
     const hand = new THREE.SphereGeometry(0.048, 16, 12); hand.scale(0.8, 1.45, 0.52); hand.rotateZ(-s * 0.1); hand.translate(s * 0.33, 0.835, 0.03); add(hand, one('hand' + side), { front: 1.2, back: 1.0 }, 0.8);
-    // legs: cargo thigh, tapered shin tucked into a chunky boot
+    // legs: cargo thigh, then the pant leg gathering over the boot shaft
     const th = new THREE.CapsuleGeometry(0.095, 0.24, 6, 22); th.scale(1, 1, 0.95); th.translate(s * 0.1, 0.6, 0);
     add(th, (y) => [['thigh' + side, 1 - smooth(0.48, 0.36, y)], ['shin' + side, smooth(0.48, 0.36, y)]], undefined, 0.9);
-    const sn = new THREE.CylinderGeometry(0.082, 0.095, 0.3, 22); sn.translate(s * 0.1, 0.27, 0.004);
-    add(sn, (y) => [['shin' + side, 1 - smooth(0.2, 0.12, y)], ['foot' + side, smooth(0.2, 0.12, y)]], undefined, 0.9);
-    const upper = new THREE.BoxGeometry(0.13, 0.13, 0.3, 2, 2, 3); upper.translate(s * 0.1, 0.085, 0.04);
-    { const p = upper.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { const z = p.getZ(i) - 0.04, y = p.getY(i); if (z > 0.1) p.setY(i, y - (y - 0.03) * 0.4); } upper.computeVertexNormals(); }
-    add(upper, one('foot' + side), { side: 0.35 }, 0.9);
-    const sole = new THREE.BoxGeometry(0.14, 0.035, 0.31); sole.translate(s * 0.1, 0.018, 0.04); add(sole, one('foot' + side), { side: 0.5 });
+    // lower-leg samples: the sheet's legs stand wider apart than the rig's (centre ~0.14, flaring to ~0.18 at the boot)
+    // and the side figure's leg sits ~6 cm behind centre; the drawn boot runs from z -0.16 (heel) to +0.15 (toe).
+    const legAt: Part['sampleAt'] = (x, y, z) => {
+      const xc = 0.14 + Math.max(0, 0.2 - y) * 0.22;
+      return [s * (xc + (Math.abs(x) - 0.1) * 0.6), Math.max(0.012, y), y < 0.2 && z > -0.06 ? -0.055 + z * 1.05 : -0.06 + z * 0.6];
+    };
+    const sn = ringTube([[0.42, 0.083], [0.36, 0.084], [0.3, 0.08], [0.265, 0.082], [0.24, 0.079], [0.218, 0.07]].map(([y, r]) => ({ y, cx: s * 0.1, rx: r, rz: r * 0.96, cz: 0.004 })).reverse(), 24, false, true);
+    add(sn, (y) => [['shin' + side, 1 - 0.4 * smooth(0.27, 0.218, y)], ['foot' + side, 0.4 * smooth(0.27, 0.218, y)]], undefined, undefined, legAt);
+    // boot: fitted shaft (ankle in, a little flare at the top, the cuff covers the opening)
+    const shaft = ringTube([[0.06, 0.062, 0.075, -0.004], [0.09, 0.058, 0.07, -0.01], [0.13, 0.056, 0.066, -0.012], [0.18, 0.06, 0.07, -0.01], [0.235, 0.066, 0.076, -0.008]].map(([y, rx, rz, cz]) => ({ y, cx: s * 0.1, rx, rz, cz })), 28, true, false);
+    add(shaft, (y) => [['foot' + side, 1 - 0.7 * smooth(0.14, 0.235, y)], ['shin' + side, 0.7 * smooth(0.14, 0.235, y)]], undefined, undefined, legAt);
+    // vamp + toe box + heel counter: elliptical sections lofted along the foot (built along y, laid down onto z);
+    // each entry is [world z, half-width, half-height, centre height]; the section bottoms sit inside the sole
+    const FOOT: Array<[number, number, number, number]> = [[0.168, 0.012, 0.012, 0.045], [0.155, 0.035, 0.028, 0.05], [0.13, 0.052, 0.042, 0.055], [0.09, 0.062, 0.055, 0.065], [0.04, 0.066, 0.068, 0.075], [0.0, 0.066, 0.08, 0.085], [-0.04, 0.064, 0.078, 0.086], [-0.07, 0.055, 0.068, 0.08], [-0.088, 0.03, 0.045, 0.068], [-0.095, 0.01, 0.015, 0.06]];
+    const vamp = ringTube(FOOT.map(([z, w, h, cy]) => ({ y: -z, cx: 0, rx: w, rz: h, cz: cy })), 28, true, true);
+    vamp.rotateX(-Math.PI / 2); vamp.translate(s * 0.1, 0, 0);   // build-frame y → world -z, build-frame z → world y
+    add(vamp, one('foot' + side), undefined, undefined, legAt);
+    // continuous sole (rounded footprint, flat on the ground) with a taller heel block under the back
+    const sole = roundedSlab(0.14, 0.03, 0.275, 0.03); sole.translate(s * 0.1, 0, 0.0375);
+    add(sole, one('foot' + side), undefined, undefined, legAt);
+    const heel = roundedSlab(0.136, 0.042, 0.085, 0.025); heel.translate(s * 0.1, 0, -0.057);
+    add(heel, one('foot' + side), undefined, undefined, legAt);
   }
 
   const hairC: [number, number, number] = [0, 1.62, -0.03];   // hair samples are pulled well inside the drawn hair mass so no clump reaches the gray background
@@ -154,3 +176,14 @@ export function buildOrbit(): BuiltCharacter {
 }
 
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/** A slab with a rounded footprint (w across x, d along z, h tall from y 0, corner radius r) and a soft top edge. */
+function roundedSlab(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape(); const hw = w / 2 - r, hd = d / 2 - r;
+  shape.moveTo(-hw, -d / 2); shape.lineTo(hw, -d / 2); shape.absarc(hw, -hd, r, -Math.PI / 2, 0, false); shape.lineTo(w / 2, hd); shape.absarc(hw, hd, r, 0, Math.PI / 2, false); shape.lineTo(-hw, d / 2); shape.absarc(-hw, hd, r, Math.PI / 2, Math.PI, false); shape.lineTo(-w / 2, -hd); shape.absarc(-hw, -hd, r, Math.PI, Math.PI * 1.5, false);
+  const bev = Math.min(0.006, h * 0.2);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: h - bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 8 });
+  g.rotateX(-Math.PI / 2);                                   // shape (x, y) → world (x, -z); extrude depth → world y
+  g.computeBoundingBox(); g.translate(0, -g.boundingBox!.min.y, 0); g.computeVertexNormals();
+  return g;
+}

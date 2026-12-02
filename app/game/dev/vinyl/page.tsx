@@ -14,10 +14,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { buildVinyl, VINYL_HEIGHT } from '../../three/vinylBuilder3';
 import { buildOrbit, ORBIT_HEIGHT } from '../../three/orbitBuilder';
 
-/** Which character this page builds + the file it exports (the game loads vinyl-head-fix.glb for a01, orbit.glb for a04). */
+/** Which character this page builds + the file it exports (the game loads vinyl-head-fix.glb for a01, orbit-v2.glb for a04). */
 function pickAvatar(): { key: string; build: () => ReturnType<typeof buildVinyl>; height: number; glb: string } {
   const key = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('avatar') : null;
-  if (key === 'orbit') return { key, build: buildOrbit, height: ORBIT_HEIGHT, glb: 'orbit.glb' };
+  if (key === 'orbit') return { key, build: buildOrbit, height: ORBIT_HEIGHT, glb: 'orbit-v2.glb' };
   return { key: 'vinyl', build: buildVinyl, height: VINYL_HEIGHT, glb: 'vinyl-head-fix.glb' };
 }
 
@@ -77,6 +77,13 @@ export default function VinylBuilderPage() {
       if (view === 'body-profile') set(3.6, h * 0.52, 0, h * 0.5, 30);
       if (view === 'body-three-quarter') set(2.55, h * 0.52, 2.55, h * 0.5, 30);
       if (view === 'body-back') set(0, h * 0.52, -3.6, h * 0.5, 30);
+      // feet close-ups (boot repair): knee down, from the front / profile / three-quarter
+      if (view === 'feet-front') set(0, 0.42, 1.5, 0.19, 28);
+      if (view === 'feet-profile') set(1.5, 0.42, 0, 0.19, 28);
+      if (view === 'feet-three-quarter') set(1.1, 0.5, 1.1, 0.19, 28);
+      if (view === 'feet-back') set(0, 0.42, -1.5, 0.19, 28);
+      if (view === 'sit-profile') set(2.6, 0.9, 0.3, 0.55, 30);
+      if (view === 'sit-three-quarter') set(2.0, 1.0, 2.0, 0.6, 30);
     };
     // plain gray clay override (skinning follows the mesh), to judge geometry apart from the texture
     const grayMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.75, metalness: 0 });
@@ -116,7 +123,8 @@ export default function VinylBuilderPage() {
         scene.add(root); mixer = new THREE.AnimationMixer(root); setupActions();
       },
     };
-    return () => { cancelAnimationFrame(raf); renderer.dispose(); renderer.domElement.remove(); };
+    (window as unknown as { __builder?: unknown }).__builder = api.current;   // dev: drive shots / export from the console
+    return () => { cancelAnimationFrame(raf); renderer.dispose(); renderer.domElement.remove(); delete (window as unknown as { __builder?: unknown }).__builder; };
   }, []);
 
   const upload = async (name: string, blob: Blob) => {
