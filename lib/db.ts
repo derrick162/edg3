@@ -3866,6 +3866,9 @@ export const gameQueries = {
     return { answeredCalls: a.n, goalsDone: g.n, since: p?.created_at ?? null };
   },
   getEnergy: (userId: number): number => ((getDb().prepare('SELECT energy FROM game_players WHERE user_id = ?').get(userId) as { energy: number } | undefined)?.energy ?? 0),
+  /** Zone3 energy breakdown: every goal / reflection the player has been credited for, newest first. */
+  goalLogAll: (userId: number, limit = 300): Array<{ date: string; goal_id: string; source: string; created_at: string }> =>
+    getDb().prepare('SELECT date, goal_id, source, created_at FROM game_goal_log WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as Array<{ date: string; goal_id: string; source: string; created_at: string }>,
   addEnergy: (userId: number, n: number): number => { getDb().prepare('UPDATE game_players SET energy = energy + ? WHERE user_id = ?').run(n, userId); return gameQueries.getEnergy(userId); },
   linkCallBriefing: (id: number, briefingId: number): void => {
     getDb().prepare('UPDATE game_calls SET briefing_id = ? WHERE id = ?').run(briefingId, id);

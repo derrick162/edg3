@@ -30,6 +30,7 @@ import type { FrameHit } from './HomeScene';
 import { stageFor } from '@/lib/game/gardenStage';
 import { avatarById } from '@/lib/game/catalog';
 import { skyMoodLine } from '@/lib/game/skyMood';
+import { roadEndLine } from '@/lib/game/roadEnd';
 import { audioReady } from '@/lib/game/sfx';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 /** Days with the companion, 1 on the set-up day (the bunny and the birds arrive on day 2). */
@@ -71,6 +72,10 @@ export default function GamePage() {
   const [homeKey, setHomeKey] = useState(0);
   const [homeInset, setHomeInset] = useState(0); // px of the screen bottom the Home sheet covers on phones (just its title bar when minimised; 0 on desktop)
   const [treeOpen, setTreeOpen] = useState(false); // the Gratitude Tree's leaves
+  const roadEndCount = useRef(0); // which road-end line comes next
+  // tap ⚡: every way the energy was earned (and spent)
+  const [energyOpen, setEnergyOpen] = useState(false);
+  const [ledger, setLedger] = useState<{ balance: number; earned: number; spent: number; entries: Array<{ date: string; emoji: string; label: string; amount: number }> } | { error: true } | null>(null);
   const [roomClean, setRoomClean] = useState(true);
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
   const [homePhotos, setHomePhotos] = useState<string[]>([]);
@@ -362,7 +367,7 @@ export default function GamePage() {
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
-        <Town3D key={visiting?.id ?? 'plaza'} skyMood={visiting ? null : skyMood} gratitudeLeaves={visiting ? 0 : (state.gratitude?.length ?? 0)} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
+        <Town3D key={visiting?.id ?? 'plaza'} onRoadEnd={() => { const l = roadEndLine(roadEndCount.current++); showToast(`${avatarName}: "${l.text}"`, 5000); speak(l.text, `/api/game/road-end/voice?i=${l.index}`); }} skyMood={visiting ? null : skyMood} gratitudeLeaves={visiting ? 0 : (state.gratitude?.length ?? 0)} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -370,7 +375,7 @@ export default function GamePage() {
           navTarget={navTarget} onNavDone={() => { setNavTarget(null); const p = visitPendingRef.current; if (p) { visitPendingRef.current = null; openCard(p); } }}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
-          onLandmark={(id) => { if (id === 'garden') openGarden(); else { setTreeOpen(true); if (soundOn) playUi('open'); } }}
+          onLandmark={(id) => { if (id === 'garden') openGarden(); else { setTreeOpen(true); void load(false); if (soundOn) playUi('open'); } }}
           garden={{ visible: !!garden?.unlocked, stage: gardenStage }}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
@@ -392,7 +397,9 @@ export default function GamePage() {
           <span style={{ fontWeight: 600 }}>{avatarName}</span>
           <span style={{ color: 'var(--muted)' }}>· {visiting ? visiting.name : `${state.firstName}'s town`}</span>
         </Chip>
-        <Chip><span title="Energy">⚡ <b>{state.player.energy}</b></span></Chip>
+        <button type="button" aria-label="Where your energy came from" onClick={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', pointerEvents: 'auto' }}>
+          <Chip><span title="Energy">⚡ <b>{state.player.energy}</b></span></Chip>
+        </button>
         <Chip>
           {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● {avatarName} is calling you now…</span>
             : state.player.active ? <span>📞 {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b></span>
@@ -543,7 +550,7 @@ export default function GamePage() {
           </div>
         </div>
       )}
-      {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onGarden={() => { void loadGarden(); goToGarden(); }} onTree={() => { setPanel('none'); setTreeOpen(true); }} onEnergy={() => { void load(false); void loadGarden(); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
+      {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onGarden={() => { void loadGarden(); goToGarden(); }} onTree={() => { setPanel('none'); setTreeOpen(true); void load(false); }} onEnergy={() => { void load(false); void loadGarden(); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
       {knock && (() => { const av = avatarById(knock); return (
         <Modal onClose={() => setKnock(null)} title={av?.name ?? 'A neighbour'}>
           <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
@@ -612,6 +619,41 @@ export default function GamePage() {
         </Modal>
       )}
 
+      {energyOpen && (
+        <Modal onClose={() => setEnergyOpen(false)} title="⚡ Your energy">
+          {!ledger ? <p style={{ margin: 0, color: 'var(--muted)' }}>Adding it up…</p>
+            : 'error' in ledger ? <p style={{ margin: 0 }}>Couldn&apos;t load your energy right now. Try again in a moment.</p>
+            : (() => {
+                const byDay = new Map<string, typeof ledger.entries>();
+                for (const e of ledger.entries) { const k = e.date; byDay.set(k, [...(byDay.get(k) ?? []), e]); }
+                const dayLabel = (d: string) => !d ? 'Before the breakdown started' : d === todayLocal ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+                return (
+                  <>
+                    <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
+                      {[['You have', ledger.balance], ['Earned', ledger.earned], ['Spent', ledger.spent]].map(([k, v]) => (
+                        <div key={k as string} style={{ flex: 1, padding: '10px 12px', borderRadius: 12, background: 'rgba(250,204,21,0.08)', border: '1px solid rgba(250,204,21,0.22)', textAlign: 'center' }}>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{k}</div><div style={{ fontSize: 22, fontWeight: 800 }}>⚡ {v}</div>
+                        </div>
+                      ))}
+                    </div>
+                    {ledger.entries.length === 0 && <p style={{ margin: 0, fontSize: 14 }}>Nothing yet. Take {avatarName}&apos;s call or finish a goal at Home to earn your first ⚡.</p>}
+                    {[...byDay.entries()].map(([d, list]) => (
+                      <div key={d || 'earlier'} style={{ marginBottom: 12 }}>
+                        <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '4px 0 6px' }}>{dayLabel(d)}</div>
+                        {list.map((e, i) => (
+                          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                            <span style={{ fontSize: 18, width: 24, textAlign: 'center' }}>{e.emoji}</span>
+                            <span style={{ flex: 1, fontSize: 14 }}>{e.label}</span>
+                            <b style={{ color: e.amount >= 0 ? '#facc15' : '#f87171', fontSize: 14 }}>{e.amount >= 0 ? '+' : ''}{e.amount} ⚡</b>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </>
+                );
+              })()}
+        </Modal>
+      )}
       {treeOpen && (
         <Modal onClose={() => setTreeOpen(false)} title="🌳 Gratitude tree">
           {(state.gratitude?.length ?? 0) === 0 ? (

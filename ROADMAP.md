@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (16)** — **Zone3: gratitude leaves in plain words (fillers and stammers removed; the AI writes each leaf as what you said you're grateful for, or no leaf); tap ⚡ for a full energy breakdown; roads and land fade into the horizon with hazy hamlets down each road; the companion speaks a line at the end of every road.** Spec §5ak.
 - **2026-12-02 (15)** — **Zone3: the roads lead out of town (each path that meets the hedge continues as a cobble road to the lawn's edge, with a gap in the hedge; scenery only).** Spec §5aj.
 - **2026-12-02 (14)** — **Zone3: game text must be true. First leaf milestone is built (Go opens the tree; no more "still being built"), garden milestone text matches the real garden (no watering/photo flowers), milestones get a `go` target (`built` ⇔ `go`), `copyTruth.test.ts` guards it on every change, and a daily copy check (`specs/zone3-copy-check.md`) reviews every line of game text.** Spec §5ai.
 - **2026-12-02 (13)** — **Zone3: the sky changes only when the player talks about the weather/sky; every answered call still changes the town (falls through to any theme's unfound object, last resort a warm glow); Gratitude Tree leaves finally exist (one glowing brass leaf per gratitude call, past calls included, tap the tree to read them in your own words); town messages wrap; ✦ cards no longer close on the same tap; the tree no longer tilts as you walk past.** Spec §5ah.
