@@ -470,6 +470,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const lampLights: THREE.PointLight[] = [];
   const planterPots: Array<{ g: THREE.Group; placeholder: THREE.Mesh; blue: boolean }> = [];
   let gratitudeSprite: THREE.Mesh | null = null;
+  const _tmpV = new THREE.Vector3();
   // glowing brass leaves hung in the tree's crown: children of the cutout, so they lean with it
   let gratitudeLeafCount = 0; let gratitudeLeafGroup: THREE.Group | null = null; let gratitudeTreeW = 0; const GRAT_TREE_H = 4.2;
   let leafTex: THREE.CanvasTexture | null = null;
@@ -778,7 +779,13 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       // the garden frame is a 3/4-view render: pivot on its bottom edge and lean it toward the camera, so it rests on the
       // lawn from the walking camera and lies down as the camera goes overhead (an upright plane floated from above)
       if (gardenBed && gardenBed.visible && cameraPos) gardenBed.lookAt(cameraPos.x, Math.max(cameraPos.y, 0.5), cameraPos.z);
-      if (gratitudeSprite && cameraPos) gratitudeSprite.lookAt(cameraPos.x, Math.max(cameraPos.y, 0.5), cameraPos.z);
+      if (gratitudeSprite && cameraPos) {
+        // keep facing the plaza (no sideways swing as the companion walks past: Derrick saw it tilt); only lean back
+        // as the camera rises, so the crown still reads from the raised camera instead of thinning to a streak
+        const wp = gratitudeSprite.getWorldPosition(_tmpV);
+        const tilt = Math.atan2(Math.max(0, cameraPos.y - 1.6), Math.max(2, Math.hypot(cameraPos.x - wp.x, cameraPos.z - wp.z)));
+        gratitudeSprite.rotation.set(-Math.min(0.75, tilt), 0, 0);
+      }
       if (gratitudeLeafGroup) for (const m of gratitudeLeafGroup.children) { const ph = m.userData.phase as number; m.rotation.z += Math.sin(t * 1.3 + ph) * 0.002; const s2 = 1 + Math.sin(t * 2 + ph) * 0.06; m.scale.set(s2, s2, 1); }
       cascadeTex.offset.y = -t * 0.9;
       if (rippleGroup.visible) for (const r of ripples) {

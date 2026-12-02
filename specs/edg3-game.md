@@ -297,6 +297,7 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **After-call card** says what changed: the sky line (weather calls), else "Something is different in town. Go and have a look." when there is an unfound item, else "{companion} is glad you called."
 - **Gratitude Tree leaves** (`lib/game/gratitude.ts`): the tree promised leaves but none were ever built. A leaf = an answered call where the player's side says grateful / thankful / gratitude / appreciate / blessed, or a gratitude reflection. Leaf text = the player's own grateful sentences (≤180 chars), from decrypted transcripts, cached per player until a newer call is answered (`WorldState.gratitude`, up to 24). Brass leaves glow and sway in the tree's crown (children of the cutout, so they lean with it); tapping the tree opens a panel listing each leaf with its date. Past calls count, so existing gratitude shows up straight away. +3 tests.
 - **Town messages wrap** (were `nowrap` and ran off both edges on phones).
+- **Gratitude Tree no longer tilts** as the companion walks past: it stays facing the plaza and only leans back as the camera rises (was a full `lookAt` toward the camera, which swung it sideways).
 - **✦ tap fix:** cards opened by ✦ closed instantly on phones (pointer-down opened them, the finger's lift landed on the backdrop as a click). `Modal` now closes only for a tap that starts on the backdrop, and ignores clicks in its first 350 ms.
 - Not checked in a browser (cloud session).
 
