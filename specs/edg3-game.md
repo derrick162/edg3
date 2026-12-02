@@ -383,6 +383,17 @@ Derrick: "When you click the Look outside button when you're in the home and the
 - **Caption:** `.zo-window-line`, bottom-left above the Look outside button and above the phone sheet (`bottom: homeInset + 62`), the companion's name in small caps over the line, fades out after 8 to 16 s by length. On narrow desktops the strip beside the docked panel can be very thin, so the caption has a 340 px minimum width and may overlap the panel.
 - Tests: `lib/game/windowLine.test.ts` (angles, transcript lines, prompt contents, clean-up, fallback rotation, memory cap, time of day, the DB round trip with an injected model). Verified locally at 1280 × 800 and 375 × 812 (`public/game/dev-out/window-line-desktop.png`, `window-line-phone.png`): three presses gave three different lines, each about something the tester really said on a seeded call (the telescope, the run in the park, the friends they made music with). Audio not heard locally (no ElevenLabs key in `.env.local`); on prod it needs the `sk_` secret in `ELEVENLABS_API_KEY`.
 
+### 5ar. Orbit v4: a relaxed seat, smooth knees, matte skin and hair (2026-12-02)
+
+Derrick's Home screenshot (`public/game/dev-out/refs/orbit-seated-derrick.webp`): hands hanging beside the hips off the cushion, knees bulging into balls, shins splayed, a dark mark by the nose and streaks across the curls. Starting point: `orbit-v3.glb` (d510778). Both scenes still load one file through `loadAvatarRig('a04')`; the running build now fetches `/game/models/orbit-v4.glb`.
+
+- **Seated pose — cause:** the shared Sit clip in `standardClips()` swings the upper arms out by 0.4 rad and bends the forearms straight down, so the hands land beside the hips, and it holds the knees 0.08 rad apart. **Fix:** `standardClips()` takes per-character `SitOverrides` (knees-apart angle, upper arm, forearm, hand with ZYX order, chest), and Orbit passes her own: upper arms hanging straight at her sides, forearms turned in so the palms rest on the upper thighs, hands turned palm-down with the fingers along the thigh, a slight forward lean, knees 0.03 rad apart. The values were solved in the builder (a search over arm angles that puts the palm centre on the thigh's top surface with zero gap, then the hand orientation from the thigh direction). Only Orbit calls `standardClips`; Vinyl has its own builder and GLB, so it is untouched. Hips at 0.535 (thighs on the 0.42 cushion), both soles flat on the rug (checked in profile).
+- **Knees — cause:** the thigh was a capsule whose rounded bottom ended just above the knee, with the pant-cuff tube starting below it; when the shin bent 66° the two rounded ends slid apart and the blended cap read as a ball. **Fix:** one `ringTube` from the hip (0.78) through a slightly narrower knee (0.37–0.41) to the bloused cuff (0.312), with thigh → shin weights blended over 0.47 → 0.29 (joint at 0.38). Standing silhouette unchanged; seated, the thigh flows into the shin. Boot shafts and soles keep their shape (their weights were already foot → shin over 0.10–0.22).
+- **Fingers:** they curled away from the palm (rotateZ sign); now they curl toward it, with a small forward bend.
+- **Face and hair — cause:** the whole character shared one glossy material per sheet view (roughness 0.55, metalness 0.08), so the skin and hair picked up the same hard highlights as the suit; the mark by the nose is the sheet's beauty mark plus the sculpted nose's shading under the room lamp (under neutral light with a flat material there is no mark: `v4-before-rest-gray-face-*`). The streaks on the curls were the back-view hair texture stretched across each clump (each 8 cm clump sampled a 3.4 cm strip of the sheet). **Fix:** the kit gained `Part.material` (an explicit material group) and `Part.hairPull`; the head, brows, lids, ears and neck draw with a new matte `Skin` material (front sheet, roughness 0.9, no metalness), the hair material is matte (0.82, 0), and each clump samples a small patch of the sheet (pull 0.1) so it carries one soft tone instead of a stripe. The suit keeps its gloss. Cheeks, nose and jawline are unchanged from v3 (already on the sheet's outline).
+- **Files:** `app/game/three/avatarKit.ts` (`SitOverrides`, `material`, `hairPull`, groups sized to the material list), `app/game/three/orbitBuilder.ts`, `app/game/three/assets.ts` (`orbit-v4.glb`), dev page `pose()` hook for manual bone poses. Captures: `v4-before-*`, `v4-after-*`, `v4-home-seated.png` (same Home camera as `v3-home-seated.png`), `orbit-v4-stand-walk-sit.gif`.
+- Not verified: prod with an Orbit player (the live tester is Vinyl).
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 
@@ -411,3 +422,29 @@ Multiplayer / friends, tap-to-move pathfinding, sprite art, sharing, Vapi tools 
 - **Cafés leaned into the ground.** `buildings` overrides `g.add` to route children into the swappable `shell` group and returns `g`. The café awning loop chained `.rotation.x = -0.25 * dir` on that return value, so the tilt meant for each brass awning strip rotated the whole house group 14° about x (the south-facing café nose-down to the south, the two north-facing ones to the north). Derrick saw it on the lawn south of the café at (21..23, 16..18), standing roughly at (19, 19.5): the west wall ran down-right into the grass. Each strip now gets its rotation before `g.add(strip)`. No other chained `g.add(...).prop` sites exist (grep for `g.add(` followed by `).`).
 - **Planter soil flashed.** The rim was a solid 1.06 m slab (y 0.50–0.60) and the dark inner lip a 0.86 m box (y 0.46–0.60): two coplanar top faces at y 0.60 z-fought, and the soil box sat inside the lip, never visible. Now: rim = four bars round an open 0.86 m square (y 0.50–0.60), a dark lining of four thin walls just inside the opening with its top 5 mm under the rim, and the soil at y 0.505–0.529 (7 cm below the rim, 5 mm above the box top so no two faces coincide). Checked at (13, 15.8) looking at the (10, 13) planter: two captures a second apart are pixel-identical.
 - **Phones zoomed in and stayed there (2026-12-02, later).** Derrick's iPhone 13 Pro Max screenshot showed the HUD cut off on the left, Orbit left of centre and the D-pad under Safari's toolbar: the page was at ~1.4× scale and panned. Emulating 428 × 926 at scale 1 rendered fine, so it was Safari's own zoom (double tap on a non-interactive area, or the focus zoom on inputs under 16 px) being kept. `GamePage` now sets the viewport meta to `maximum-scale=1, user-scalable=no` on mount and restores the site default on unmount (changing the meta makes Safari re-apply it, which also undoes a zoom already in place), and the game root carries `touch-action: manipulation` so double taps never zoom. Pinch zoom is off only inside the game.
+
+### 5at. The pond game: Lily-pad hop (2026-12-02)
+
+Founder ask: a playable game at the pond. Stand at the pond's edge (a new `pond` landmark in
+`landmarks3d`, its zone derived from the map's `~` tiles) and press E / tap ✦ to open **Lily-pad
+hop** (`app/game/PondGame.tsx`): a 2D canvas game where a frog hops across moving lily pads, one
+pond crossing per level.
+
+- **Rules** (`lib/game/pond.ts`, pure + tested): 10 levels; rows go 4 → 7, pads speed up and
+  shrink (3 pads a row, 2 from level 7), all deterministic per level. 3 lives per run. Pads wrap
+  around the 9-tile playfield, so one is always on its way; the frog rides the pad it lands on.
+  Arrow keys / WASD hop (Space hops forward); on-screen buttons on phones. The town is paused and
+  never sees the keys while the game is open.
+- **Energy:** 1 ⚡ per level crossed, so finishing level 10 earns 10. Once a day: the first run
+  that crosses at least one level is banked (`lib/game/pondRun.ts` → one `game_goal_log` row per
+  day under `minigame:pond`, level in `ref_id`, the same idempotent pattern as Home goals; no new
+  tables). A run that crosses nothing does not use up the day. Every later run is labelled
+  practice in the game. Closing mid-run banks the levels already crossed. The ⚡ ledger shows
+  "🐸 Pond game: crossed N levels".
+- **API:** `GET /api/game/pond` (today's run, best level, energy), `POST /api/game/pond { level }`
+  (bank a run, validated 1..10, rate-limited, idempotent per day).
+- **Verified** (dev, 2026-12-02): pond prompt + E opens the intro with live status; the field,
+  banks, pads, frog, lives and D-pad render; hops land on pads and ride them across rows; GET/POST
+  behaviour unit-tested (`lib/game/pond.test.ts`, 11 tests). Not yet watched live end to end: the
+  level-cross banner, splash animation and the summary card (the shared dev player was being reset
+  by another session mid-run); worth one real run on next play.

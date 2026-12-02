@@ -18,6 +18,7 @@ import { hasFittedVariant } from '@/lib/game/avatarSprite';
 const GameCanvas = dynamic(() => import('./GameCanvas'), { ssr: false });
 const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
 import MessagePanel, { RevealPanel } from './MessagePanel';
+import PondGame from './PondGame';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
 import Onboarding from './Onboarding';
 import HomePanel from './HomePanel';
@@ -77,6 +78,7 @@ export default function GamePage() {
   const [windowLine, setWindowLine] = useState<string | null>(null); // what the companion says at the window (fades after a few seconds)
   const windowLineTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const windowLineSeq = useRef(0);
   const [treeOpen, setTreeOpen] = useState(false); // the Gratitude Tree's leaves
+  const [pondOpen, setPondOpen] = useState(false); // the pond's lily-pad game
   const roadEndCount = useRef(0); // which road-end line comes next
   // tap ⚡: every way the energy was earned (and spent)
   const [energyOpen, setEnergyOpen] = useState(false);
@@ -397,19 +399,19 @@ export default function GamePage() {
       {renderer === '2d' ? (
         <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
-          paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
+          paused={!!card || panel !== 'none' || pondOpen} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
         <Town3D key={visiting?.id ?? 'plaza'} onRoadEnd={() => { const l = roadEndLine(roadEndCount.current++); showToast(`${avatarName}: "${l.text}"`, 5000); speak(l.text, `/api/game/road-end/voice?i=${l.index}`); }} skyMood={visiting ? null : skyMood} gratitudeLeaves={visiting ? 0 : (state.gratitude?.length ?? 0)} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
-          paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
+          paused={!!card || panel !== 'none' || pondOpen} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null}
           navTarget={navTarget} onNavDone={() => { setNavTarget(null); const p = visitPendingRef.current; if (p) { visitPendingRef.current = null; openCard(p); } }}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
-          onLandmark={(id) => { if (id === 'garden') openGarden(); else { setTreeOpen(true); void load(false); if (soundOn) playUi('open'); } }}
+          onLandmark={(id) => { if (id === 'garden') openGarden(); else if (id === 'pond') { setPondOpen(true); if (soundOn) playUi('open'); } else { setTreeOpen(true); void load(false); if (soundOn) playUi('open'); } }}
           garden={{ visible: !!garden?.unlocked, stage: gardenStage }}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
@@ -729,6 +731,9 @@ export default function GamePage() {
             </>
           )}
         </Modal>
+      )}
+      {pondOpen && (
+        <PondGame soundOn={soundOn} onClose={(banked) => { setPondOpen(false); if (banked) void load(false); if (soundOn) playUi('close'); }} />
       )}
       {afterCall && (
         <div onClick={() => setAfterCall(null)} style={{ position: 'absolute', top: 70, left: '50%', transform: 'translateX(-50%)', zIndex: 40, width: 'min(360px, calc(100% - 24px))' }}>

@@ -9,6 +9,7 @@ import { goalById } from './onboarding';
 import { reflectionById } from './reflections';
 import { milestoneById } from './milestones';
 import { avatarById } from './catalog';
+import { POND_GOAL_ID, pondEnergy } from './pond';
 
 export interface LedgerEntry { date: string; emoji: string; label: string; amount: number }
 export interface EnergyLedger { balance: number; earned: number; spent: number; entries: LedgerEntry[] }
@@ -18,7 +19,10 @@ export function energyLedger(userId: number): EnergyLedger {
   const companion = (player && avatarById(player.avatar_id)?.name) || 'your companion';
   const entries: LedgerEntry[] = [];
   for (const r of gameQueries.goalLogAll(userId)) {
-    if (r.goal_id.startsWith('reflection:')) {
+    if (r.goal_id === POND_GOAL_ID) {
+      const n = pondEnergy(r.ref_id ?? 0); if (n <= 0) continue;
+      entries.push({ date: r.date, emoji: '🐸', label: `Pond game: crossed ${n === 1 ? '1 level' : `${n} levels`}`, amount: n });
+    } else if (r.goal_id.startsWith('reflection:')) {
       const ref = reflectionById(r.goal_id.slice('reflection:'.length)); if (!ref) continue;
       entries.push({ date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });
     } else {

@@ -27,7 +27,7 @@ describe('game text matches the game', () => {
     for (const l of lines) expect(l).toMatch(/!m\.built/);
   });
   it('players never see the word "avatar" in the game\'s visible text (it is their companion)', () => {
-    for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx']) {
+    for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx', 'app/game/PondGame.tsx']) {
       const src = readFileSync(f, 'utf8');
       // JSX text between tags, and showToast(...) strings
       const visible = [...src.matchAll(/>([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g)].map(m => m[1]).filter(t => !/['"=&|()]/.test(t)).concat([...src.matchAll(/showToast\(\s*[`'"]([^`'"]+)/g)].map(m => m[1]));

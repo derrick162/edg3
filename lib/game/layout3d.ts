@@ -76,9 +76,22 @@ export function props3d(def: TownDef = PLAZA): Prop3D[] {
 
 export function lamps3d(def: TownDef = PLAZA): Vec2[] { return props3d(def).filter(p => p.sprite === 'lamp').map(p => ({ x: p.x, z: p.z })); }
 
-/** Landmarks with a small interaction zone around them (the gratitude tree's trunk). */
+/** Landmarks with an interaction zone around them (the gratitude tree's trunk, the garden, the pond). */
 export function landmarks3d(def: TownDef = PLAZA): Array<Vec2 & { id: string; name: string; radius: number }> {
-  return def.decor.filter(d => d.sprite === 'gratitudeTree' || d.sprite === 'garden').map(d => d.sprite === 'garden' ? ({ ...tileCentre(d.x, d.y), id: 'garden', name: 'Garden', radius: 1.3 }) : ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
+  const out = def.decor.filter(d => d.sprite === 'gratitudeTree' || d.sprite === 'garden').map(d => d.sprite === 'garden' ? ({ ...tileCentre(d.x, d.y), id: 'garden', name: 'Garden', radius: 1.3 }) : ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
+  if (def.water === 'pond') {
+    // the pond (its '~' tiles): the zone reaches one bank tile past the water, so standing at the
+    // edge offers the lily-pad game (app/game/PondGame.tsx)
+    const tiles: Vec2[] = [];
+    def.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '~') tiles.push({ x: x + 0.5, z: y + 0.5 }); });
+    if (tiles.length > 0) {
+      const cx = tiles.reduce((n, t) => n + t.x, 0) / tiles.length;
+      const cz = tiles.reduce((n, t) => n + t.z, 0) / tiles.length;
+      const reach = Math.max(...tiles.map(t => Math.hypot(t.x - cx, t.z - cz)));
+      out.push({ x: cx, z: cz, id: 'pond', name: 'Pond', radius: reach + 1.15 });
+    }
+  }
+  return out;
 }
 
 /** Benches you can sit on: the seat faces the fountain (or the water, where there is none). */
