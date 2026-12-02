@@ -19,6 +19,8 @@ export interface TownHandles {
   setGardenStage(stage: number): void;
   /** Whether the bed is shown at all (the milestone is open). */
   setGardenVisible(on: boolean): void;
+  /** Gratitude Tree: how many brass leaves glow in the crown (one per call where the player said what they're thankful for). */
+  setGratitudeLeaves(n: number): void;
   /** Per-frame animation (water, spray, lamp flicker). `real` = unclamped seconds since the last frame, for the unlock ramp. */
   update(t: number, dt: number, real?: number, cameraPos?: THREE.Vector3): void;
   /** World position just outside each building's door (for framing / navigation). */
@@ -468,6 +470,34 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const lampLights: THREE.PointLight[] = [];
   const planterPots: Array<{ g: THREE.Group; placeholder: THREE.Mesh; blue: boolean }> = [];
   let gratitudeSprite: THREE.Mesh | null = null;
+  const _tmpV = new THREE.Vector3();
+  // glowing brass leaves hung in the tree's crown: children of the cutout, so they lean with it
+  let gratitudeLeafCount = 0; let gratitudeLeafGroup: THREE.Group | null = null; let gratitudeTreeW = 0; const GRAT_TREE_H = 4.2;
+  let leafTex: THREE.CanvasTexture | null = null;
+  const leafTexture = () => {
+    if (leafTex) return leafTex;
+    const c = document.createElement('canvas'); c.width = 64; c.height = 96; const x = c.getContext('2d')!;
+    const glow = x.createRadialGradient(32, 50, 2, 32, 50, 40); glow.addColorStop(0, 'rgba(255,220,140,0.9)'); glow.addColorStop(1, 'rgba(255,200,90,0)');
+    x.fillStyle = glow; x.fillRect(0, 0, 64, 96);
+    x.beginPath(); x.moveTo(32, 10); x.bezierCurveTo(56, 30, 52, 70, 32, 86); x.bezierCurveTo(12, 70, 8, 30, 32, 10); x.closePath();
+    const g = x.createLinearGradient(16, 10, 48, 86); g.addColorStop(0, '#fff1b8'); g.addColorStop(0.5, '#f2c14e'); g.addColorStop(1, '#b8862b');
+    x.fillStyle = g; x.fill(); x.strokeStyle = 'rgba(120,80,20,0.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(32, 16); x.lineTo(32, 82); x.stroke();
+    leafTex = track(new THREE.CanvasTexture(c)); leafTex.colorSpace = THREE.SRGBColorSpace; return leafTex;
+  };
+  const buildGratitudeLeaves = () => {
+    if (!gratitudeSprite) return;
+    if (gratitudeLeafGroup) { gratitudeSprite.remove(gratitudeLeafGroup); gratitudeLeafGroup.traverse(o => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); }
+    const lg = new THREE.Group(); gratitudeLeafGroup = lg; gratitudeSprite.add(lg);
+    const mat = track(new THREE.MeshBasicMaterial({ map: leafTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < Math.min(24, gratitudeLeafCount); i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.39), mat);
+      // spread across the crown (upper part of the cutout), each a little turned
+      m.position.set((r() - 0.5) * gratitudeTreeW * 0.7, GRAT_TREE_H * (0.55 + r() * 0.36), 0.04 + r() * 0.03);
+      m.rotation.z = (r() - 0.5) * 0.9; m.userData.phase = r() * Math.PI * 2;
+      lg.add(m);
+    }
+  };
   let gardenGroup: THREE.Group | null = null, gardenBed: THREE.Mesh | null = null, gardenSoil: THREE.Object3D | null = null, gardenShadow: THREE.Mesh | null = null, gardenStage = -1;
   const gardenTex = new Map<number, THREE.Texture>();
   const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -569,7 +599,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.025, 0.25); shadow.scale.set(2.6, 1.3, 1); g.add(shadow);
         const zone = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.32, 48), track(new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })));
         zone.rotation.x = -Math.PI / 2; zone.position.y = 0.035; g.add(zone);
-        const TREE_H = 4.2; // metres; width follows the image's aspect ratio
+        const TREE_H = GRAT_TREE_H; // metres; width follows the image's aspect ratio
         new THREE.TextureLoader().load(SPRITE_FILES.gratitudeTree, (tex) => {
           if (disposed) { tex.dispose(); return; }
           tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; track(tex);
@@ -579,7 +609,8 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
           // pivot on the roots and lean toward the camera every frame (see update): a fixed upright cutout foreshortens
           // to a thin streak as the camera rises; a camera-facing one keeps its full crown from any height
           const geo = new THREE.PlaneGeometry(w, TREE_H); geo.translate(0, TREE_H / 2, 0);
-          const plane = new THREE.Mesh(geo, mat); plane.position.y = 0.01; g.add(plane); gratitudeSprite = plane;
+          const plane = new THREE.Mesh(geo, mat); plane.position.y = 0.01; g.add(plane); gratitudeSprite = plane; gratitudeTreeW = w;
+          buildGratitudeLeaves();
         }, undefined, () => { /* no file yet: nothing is placed (the shadow and ring are harmless) */ shadow.visible = false; zone.visible = false; });
         break;
       }
@@ -727,6 +758,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     group,
     setWorkshopActive(on) { workshopTarget = on ? 1 : 0; },
     setGardenVisible(on) { if (gardenGroup) gardenGroup.visible = on; },
+    setGratitudeLeaves(n) { const k = Math.max(0, Math.min(24, Math.floor(n))); if (k === gratitudeLeafCount) return; gratitudeLeafCount = k; buildGratitudeLeaves(); },
     setGardenStage(stage) {
       if (!gardenBed || !gardenSoil || !gardenShadow || stage === gardenStage) return;
       gardenStage = stage;
@@ -747,7 +779,14 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       // the garden frame is a 3/4-view render: pivot on its bottom edge and lean it toward the camera, so it rests on the
       // lawn from the walking camera and lies down as the camera goes overhead (an upright plane floated from above)
       if (gardenBed && gardenBed.visible && cameraPos) gardenBed.lookAt(cameraPos.x, Math.max(cameraPos.y, 0.5), cameraPos.z);
-      if (gratitudeSprite && cameraPos) gratitudeSprite.lookAt(cameraPos.x, Math.max(cameraPos.y, 0.5), cameraPos.z);
+      if (gratitudeSprite && cameraPos) {
+        // keep facing the plaza (no sideways swing as the companion walks past: Derrick saw it tilt); only lean back
+        // as the camera rises, so the crown still reads from the raised camera instead of thinning to a streak
+        const wp = gratitudeSprite.getWorldPosition(_tmpV);
+        const tilt = Math.atan2(Math.max(0, cameraPos.y - 1.6), Math.max(2, Math.hypot(cameraPos.x - wp.x, cameraPos.z - wp.z)));
+        gratitudeSprite.rotation.set(-Math.min(0.75, tilt), 0, 0);
+      }
+      if (gratitudeLeafGroup) for (const m of gratitudeLeafGroup.children) { const ph = m.userData.phase as number; m.rotation.z += Math.sin(t * 1.3 + ph) * 0.002; const s2 = 1 + Math.sin(t * 2 + ph) * 0.06; m.scale.set(s2, s2, 1); }
       cascadeTex.offset.y = -t * 0.9;
       if (rippleGroup.visible) for (const r of ripples) {
         r.t += dt; if (r.t > r.life) { r.t = 0; placeRipple(r); }

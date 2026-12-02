@@ -62,6 +62,8 @@ export interface Town3DProps {
   anchorWanted?: boolean;
   /** today's sky after an answered call (lib/game/skyMood): tints the time-of-day lighting; null = an ordinary sky */
   skyMood?: SkyMood | null;
+  /** brass leaves glowing on the Gratitude Tree (one per gratitude call) */
+  gratitudeLeaves?: number;
 }
 
 const PLAYER_RADIUS = 0.26;
@@ -270,6 +272,7 @@ export default function Town3D(props: Town3DProps) {
       syncItems(p.townItems); objectTiles = objectTileSet(p.townItems);
       town.setWorkshopActive(p.workshopActive);
       town.setGardenVisible(!!p.garden?.visible); town.setGardenStage(p.garden?.stage ?? 0);
+      town.setGratitudeLeaves(p.gratitudeLeaves ?? 0);
       if (rig) rig.setHeadphones(p.equipped.includes('av_headphones'));
 
       // nav target → path

@@ -29,7 +29,7 @@ import type { TownDef } from '@/lib/game/layout3d';
 import type { FrameHit } from './HomeScene';
 import { stageFor } from '@/lib/game/gardenStage';
 import { avatarById } from '@/lib/game/catalog';
-import { skyMoodToday, skyMoodLine } from '@/lib/game/skyMood';
+import { skyMoodLine } from '@/lib/game/skyMood';
 import { audioReady } from '@/lib/game/sfx';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 /** Days with the companion, 1 on the set-up day (the bunny and the birds arrive on day 2). */
@@ -70,14 +70,15 @@ export default function GamePage() {
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
   const [homeInset, setHomeInset] = useState(0); // px of the screen bottom the Home sheet covers on phones (just its title bar when minimised; 0 on desktop)
+  const [treeOpen, setTreeOpen] = useState(false); // the Gratitude Tree's leaves
   const [roomClean, setRoomClean] = useState(true);
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
   const [homePhotos, setHomePhotos] = useState<string[]>([]);
   // what the game has learned: items that came from calls and were found, newest first (the memory wall in Home)
   const homeMementos = useMemo(() => (state?.items ?? []).filter(i => i.kind !== 'avatar' && i.discovered && i.id < 1_000_000).sort((a, b) => b.id - a.id).slice(0, 5).map(i => ({ itemId: i.itemId, name: i.name, note: i.note, picture: i.kind === 'town' ? itemPictureUrl(i.itemId) : null })), [state]);
-  // today's sky: every answered call tints the town's weather for the rest of the day (lib/game/skyMood)
+  // today's sky: a call where the player talked about the weather or the sky tints the town for the rest of that day
   const todayLocal = new Date().toLocaleDateString('en-CA');
-  const skyMood = useMemo(() => skyMoodToday(state?.calls ?? [], todayLocal), [state?.calls, todayLocal]);
+  const skyMood = state?.sky && state.sky.date === todayLocal ? state.sky.mood : null;
   // back from a call: a chime and the energy counting up, even when the call added no new item
   const [afterCall, setAfterCall] = useState<{ from: number; to: number; shown: number; line: string; name: string } | null>(null);
   useEffect(() => {
@@ -91,7 +92,10 @@ export default function GamePage() {
     if (!isNew) return;
     const to = p.energy, from = Math.min(to, seenEnergy !== null && seenEnergy <= to ? seenEnergy : Math.max(0, to - 3));
     const hour = new Date().getHours(); const isNight = hour >= 20 || hour < 6;
-    setAfterCall({ from, to, shown: from, line: skyMoodLine(skyMoodToday(state?.calls ?? [], todayLocal) ?? 'golden', isNight), name: p.avatarName });
+    // say what changed: the sky (weather talk), else something new waiting in town
+    const sky = state?.sky && state.sky.callId === newest.id ? state.sky.mood : null;
+    const line = sky ? skyMoodLine(sky, isNight) : (state?.undiscovered ?? 0) > 0 ? 'Something is different in town. Go and have a look.' : `${p.avatarName} is glad you called.`;
+    setAfterCall({ from, to, shown: from, line, name: p.avatarName });
     // the chime needs the browser's audio; if it is still locked, play it on the first tap
     playUi('energy');
     window.setTimeout(() => { if (!audioReady()) window.addEventListener('pointerdown', () => playUi('energy'), { once: true }); }, 300);
@@ -358,7 +362,7 @@ export default function GamePage() {
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
-        <Town3D key={visiting?.id ?? 'plaza'} skyMood={visiting ? null : skyMood} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
+        <Town3D key={visiting?.id ?? 'plaza'} skyMood={visiting ? null : skyMood} gratitudeLeaves={visiting ? 0 : (state.gratitude?.length ?? 0)} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -366,7 +370,7 @@ export default function GamePage() {
           navTarget={navTarget} onNavDone={() => { setNavTarget(null); const p = visitPendingRef.current; if (p) { visitPendingRef.current = null; openCard(p); } }}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
-          onLandmark={(id) => { if (id === 'garden') openGarden(); else showToast(`The gratitude tree. Tell ${avatarName} on a call about something you are thankful for, and a leaf will light up here.`, 6000); }}
+          onLandmark={(id) => { if (id === 'garden') openGarden(); else { setTreeOpen(true); if (soundOn) playUi('open'); } }}
           garden={{ visible: !!garden?.unlocked, stage: gardenStage }}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
@@ -608,6 +612,25 @@ export default function GamePage() {
         </Modal>
       )}
 
+      {treeOpen && (
+        <Modal onClose={() => setTreeOpen(false)} title="🌳 Gratitude tree">
+          {(state.gratitude?.length ?? 0) === 0 ? (
+            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Tell {avatarName} on a call about something you are thankful for, and a brass leaf will light up on the tree.</p>
+          ) : (
+            <>
+              <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--muted)' }}>{state.gratitude!.length === 1 ? 'One leaf' : `${state.gratitude!.length} leaves`} so far, one for each time you told {avatarName} what you are thankful for.</p>
+              <div style={{ display: 'grid', gap: 10 }}>
+                {state.gratitude!.map(l => (
+                  <div key={l.callId} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 12, background: 'rgba(250,204,21,0.08)', border: '1px solid rgba(250,204,21,0.25)' }}>
+                    <span style={{ fontSize: 22, lineHeight: 1 }}>🍂</span>
+                    <div><div style={{ fontSize: 15, lineHeight: 1.45 }}>&ldquo;{l.text}&rdquo;</div><div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{new Date(l.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div></div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </Modal>
+      )}
       {afterCall && (
         <div onClick={() => setAfterCall(null)} style={{ position: 'absolute', top: 70, left: '50%', transform: 'translateX(-50%)', zIndex: 40, width: 'min(360px, calc(100% - 24px))' }}>
           <div className="glass-card" style={{ padding: '16px 18px', textAlign: 'center', background: 'rgba(17,17,24,0.92)', border: '1px solid rgba(250,204,21,0.45)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
@@ -619,8 +642,8 @@ export default function GamePage() {
         </div>
       )}
       {toast && (
-        <div style={{ position: 'absolute', bottom: 100, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
-          <div className="glass-card" style={{ padding: '10px 16px', fontSize: 14, border: '1px solid rgba(99,102,241,0.4)', whiteSpace: 'nowrap' }}>{toast}</div>
+        <div style={{ position: 'absolute', bottom: 100, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none', width: 'max-content', maxWidth: 'calc(100% - 32px)' }}>
+          <div className="glass-card" style={{ padding: '10px 16px', fontSize: 14, lineHeight: 1.4, border: '1px solid rgba(99,102,241,0.4)', whiteSpace: 'normal', textAlign: 'center', background: 'rgba(17,17,24,0.9)' }}>{toast}</div>
         </div>
       )}
       </div>
@@ -683,8 +706,13 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
 }
 
 function Modal({ children, onClose, title, align = 'center' }: { children: React.ReactNode; onClose: () => void; title?: string; align?: 'center' | 'bottom' }) {
+  // close on a tap that STARTS on the dark background. The ✦ button opens cards on pointer-down, and on phones the
+  // same finger's lift then lands on this backdrop as a click: that used to close the card straight away.
+  const downOnBackdrop = useRef(false);
+  const openedAt = useRef(Date.now());
+  const backdropClick = () => { if (downOnBackdrop.current && Date.now() - openedAt.current > 350) onClose(); downOnBackdrop.current = false; };
   return (
-    <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: align === 'bottom' ? 'linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,0.55))' : 'rgba(0,0,0,0.55)', display: 'grid', placeItems: align === 'bottom' ? 'end center' : 'center', padding: align === 'bottom' ? '16px 16px 28px' : 16, zIndex: 10 }}>
+    <div onPointerDown={e => { downOnBackdrop.current = e.target === e.currentTarget; }} onClick={backdropClick} style={{ position: 'absolute', inset: 0, background: align === 'bottom' ? 'linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,0.55))' : 'rgba(0,0,0,0.55)', display: 'grid', placeItems: align === 'bottom' ? 'end center' : 'center', padding: align === 'bottom' ? '16px 16px 28px' : 16, zIndex: 10 }}>
       <div onClick={e => e.stopPropagation()} className="glass-card" style={{ width: 'min(520px, 100%)', maxHeight: '85vh', overflowY: 'auto', padding: 18, color: 'var(--foreground)', background: '#111118' }}>
         {title && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}><h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2><button type="button" aria-label="Close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer' }}>×</button></div>}
         {children}

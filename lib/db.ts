@@ -3933,6 +3933,12 @@ export const gameQueries = {
       getDb().prepare('INSERT INTO game_events (user_id, event, meta) VALUES (?, ?, ?)').run(userId, event, meta ? JSON.stringify(meta) : null);
     } catch { /* analytics are best-effort */ }
   },
+  /** Zone3: the newest event of one type for a player, with its meta parsed (e.g. today's sky after a call). */
+  lastEventOfType: (userId: number, event: string): { meta: Record<string, string | number | boolean> | null; created_at: string } | undefined => {
+    const r = getDb().prepare('SELECT meta, created_at FROM game_events WHERE user_id = ? AND event = ? ORDER BY id DESC LIMIT 1').get(userId, event) as { meta: string | null; created_at: string } | undefined;
+    if (!r) return undefined;
+    try { return { meta: r.meta ? JSON.parse(r.meta) : null, created_at: r.created_at }; } catch { return { meta: null, created_at: r.created_at }; }
+  },
   eventCounts: (sinceDays = 30): Array<{ event: string; n: number; players: number }> =>
     getDb().prepare(
       `SELECT event, COUNT(*) AS n, COUNT(DISTINCT user_id) AS players FROM game_events

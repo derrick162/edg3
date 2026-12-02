@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { skyMoodToday, skyMoodForTheme, applySkyMood, skyMoodLine } from './skyMood';
+import { skyMoodToday, skyMoodForTheme, applySkyMood, skyMoodLine, weatherMood } from './skyMood';
 import { daylight } from './daylight';
 
 describe('today\'s sky after a call', () => {
@@ -30,5 +30,12 @@ describe('today\'s sky after a call', () => {
     expect(applySkyMood(midnight, 'starry').stars).toBe(1);
     expect(applySkyMood(noon, 'golden').sun).not.toBe(noon.sun);
     expect(skyMoodLine('bright', false)).toMatch(/sunshine/);
+  });
+  it('changes the sky only when the player talks about the weather or the sky', () => {
+    expect(weatherMood("I'm grateful I could go outside, the weather was so nice, and for my friend Gabby")).toBe('bright');
+    expect(weatherMood('we sat out and looked at the stars')).toBe('starry');
+    expect(weatherMood('the sunset over the lake')).toBe('golden');
+    expect(weatherMood('my sister, coffee and a good song')).toBeNull();
+    expect(weatherMood('')).toBeNull();
   });
 });

@@ -289,6 +289,18 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **Home panel buttons:** ▾ and × are 44 px round, light buttons (were small grey glyphs Derrick could not see).
 - Not checked in a browser (cloud session).
 
+### 5ah. A call always changes something; the sky only for weather talk; Gratitude Tree leaves; tap fixes (2026-12-02)
+
+- **Founder correction:** the sky should not change after every call, only when the player talks about the weather or the sky. Every answered call should still change *something* (an item, an animal, something about the town).
+- **Sky:** `weatherMood(answer)` (server) returns `starry` for stars/moon/night sky, `golden` for sunset/sunrise, `bright` for weather/sun/rain/snow/breeze/sky words, else null. The engine records a `sky_change` event `{mood, callId, date}` (no call content); `WorldState.sky` carries the newest one and the page shows it only on that call's local date. The theme-based mood from §5ag is gone.
+- **Always a change:** `chooseDelta` now falls through primary theme → spark → any theme's unfound town object, so a call keeps adding to the town after its own theme is used up. Only when every object is found and there was no weather talk does the engine set a warm `golden` glow as the call's mark. Animals per call are a follow-up (the critter framework arrives by day; animal PNGs pending).
+- **After-call card** says what changed: the sky line (weather calls), else "Something is different in town. Go and have a look." when there is an unfound item, else "{companion} is glad you called."
+- **Gratitude Tree leaves** (`lib/game/gratitude.ts`): the tree promised leaves but none were ever built. A leaf = an answered call where the player's side says grateful / thankful / gratitude / appreciate / blessed, or a gratitude reflection. Leaf text = the player's own grateful sentences (≤180 chars), from decrypted transcripts, cached per player until a newer call is answered (`WorldState.gratitude`, up to 24). Brass leaves glow and sway in the tree's crown (children of the cutout, so they lean with it); tapping the tree opens a panel listing each leaf with its date. Past calls count, so existing gratitude shows up straight away. +3 tests.
+- **Town messages wrap** (were `nowrap` and ran off both edges on phones).
+- **Gratitude Tree no longer tilts** as the companion walks past: it stays facing the plaza and only leans back as the camera rises (was a full `lookAt` toward the camera, which swung it sideways).
+- **✦ tap fix:** cards opened by ✦ closed instantly on phones (pointer-down opened them, the finger's lift landed on the backdrop as a click). `Modal` now closes only for a tap that starts on the backdrop, and ignores clicks in its first 350 ms.
+- Not checked in a browser (cloud session).
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

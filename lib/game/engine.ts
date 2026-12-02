@@ -10,13 +10,15 @@
  */
 import { gameQueries, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
 import {
-  themeById, accessoryById, townObjectById, ambientById, avatarById, FALLBACK_THEME_ID,
+  themeById, accessoryById, townObjectById, ambientById, avatarById, FALLBACK_THEME_ID, THEMES,
   type Theme, type AvatarAccessory, type TownObject, type AmbientDef,
 } from './catalog';
 import { interpretAnswer, playerSideOfTranscript, type Interpretation, type InterpretContext } from './interpret';
 import { ensureItemArt } from './itemArt';
 import { PHOTO_ITEM_ID_BASE, questById } from './quests';
 import { completeGoalsForCall } from './goals';
+import { weatherMood, type SkyMood } from './skyMood';
+import { gratitudeLeavesFor, type GratitudeLeaf } from './gratitude';
 
 export interface WorldDelta {
   avatar: AvatarAccessory | null;
@@ -40,7 +42,8 @@ export function chooseDelta(themeId: string, owned: Set<string>): WorldDelta {
     // Avatar (body-attached) items are paused: with the 3D character every accessory needs fitted
     // art, and an unseen "guitar on his back" reads as a bug. Town + ambient changes only for now.
     avatar: AVATAR_ITEMS_ENABLED ? pick(primary.avatar, spark.avatar) : null,
-    town: pick(primary.town, spark.town),
+    // then any other theme's unfound object, so an answered call still changes the town once its own theme is used up
+    town: pick(primary.town, spark.town) ?? THEMES.flatMap(t => t.town).find(i => !owned.has(i.id)) ?? null,
     // Ambient: one per theme — a repeat theme keeps its ambient (no change) rather than borrowing spark's.
     ambient: primary.ambient.find(i => !owned.has(i.id)) ?? null,
   };
@@ -51,6 +54,8 @@ export interface ApplyResult {
   reason: 'answered' | 'missed' | 'already_processed' | 'no_game_call';
   themeId?: string;
   added?: { avatar: string | null; town: string | null; ambient: string | null };
+  /** the sky this call set for the rest of its day (weather talk, or the last-resort glow), else null */
+  sky?: SkyMood | null;
   nextQuestion?: string;
 }
 
@@ -94,6 +99,11 @@ export async function applyGameCallOutcome(
     town: delta.town && gameQueries.addItem(call.user_id, call.id, 'town', delta.town.id, interp.themeId, note) ? delta.town.id : null,
     ambient: delta.ambient && gameQueries.addItem(call.user_id, call.id, 'ambient', delta.ambient.id, interp.themeId, note) ? delta.ambient.id : null,
   };
+  // Talked about the weather or the sky: the town's sky changes for the rest of the day. If nothing else changed
+  // (every object found already), a warm glow still marks the call, so an answered call never leaves the town as it was.
+  let sky: SkyMood | null = weatherMood(answer);
+  if (!sky && !added.avatar && !added.town && !added.ambient) sky = 'golden';
+  if (sky) gameQueries.recordEvent(call.user_id, 'sky_change', { mood: sky, callId: call.id, date: call.call_date });
   gameQueries.setCallStatus(call.id, 'answered', interp.themeId, interp.nextQuestion);
   // style-matched sprite for the new object (generated once per catalog object, cached); never blocks the webhook
   if (added.town) void ensureItemArt(added.town).catch(() => null);
@@ -104,7 +114,7 @@ export async function applyGameCallOutcome(
   if (n > 0) gameQueries.recordEvent(call.user_id, 'world_update_applied', { items: n });
   completeGoalsForCall(call); // Home: the call goal (+ the goal this call was placed for) earns energy
   console.log(`[game] call ${call.id} (user ${call.user_id}) → theme=${interp.themeId} via ${interp.source}; +${n} items`);
-  return { applied: true, reason: 'answered', themeId: interp.themeId, added, nextQuestion: interp.nextQuestion };
+  return { applied: true, reason: 'answered', themeId: interp.themeId, added, sky, nextQuestion: interp.nextQuestion };
 }
 
 // ── read side ─────────────────────────────────────────────────────────────────────────────────
@@ -150,6 +160,10 @@ export interface WorldState {
   photoItems: PhotoWorldItem[];
   undiscovered: number;
   calls: Array<{ id: number; date: string; question: string; status: GameCall['status']; themeId: string | null; trigger: string }>;
+  /** the sky a recent call set (talked about the weather), shown on that call's day; null = an ordinary sky */
+  sky?: { mood: SkyMood; callId: number; date: string } | null;
+  /** Gratitude Tree leaves: calls where the player said what they're thankful for (their words), newest first */
+  gratitude?: GratitudeLeaf[];
   nextQuestion: string | null;
   inFlight: boolean;
 }
@@ -219,5 +233,15 @@ export function buildWorldState(userId: number): WorldState {
     calls: calls.map(c => ({ id: c.id, date: c.call_date, question: c.question_text, status: c.status, themeId: c.theme_id, trigger: c.trigger })),
     nextQuestion: lastAnswered?.next_question ?? null,
     inFlight: !!gameQueries.inFlightCall(userId),
+    sky: skyFor(userId),
+    gratitude: gratitudeLeavesFor(userId),
   };
+}
+
+/** The sky the newest sky-changing call set: `date` is that call's local date (the client shows it only on that day). */
+function skyFor(userId: number): WorldState['sky'] {
+  const e = gameQueries.lastEventOfType(userId, 'sky_change');
+  const m = e?.meta; if (!m) return null;
+  const mood = m.mood; if (mood !== 'bright' && mood !== 'starry' && mood !== 'golden') return null;
+  return { mood, callId: Number(m.callId) || 0, date: String(m.date ?? '') };
 }
