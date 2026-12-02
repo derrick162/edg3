@@ -74,7 +74,7 @@ export default function GamePage() {
   const [homeInset, setHomeInset] = useState(0); // px of the screen bottom the Home sheet covers on phones (just its title bar when minimised; 0 on desktop)
   const [homeRight, setHomeRight] = useState(0); // px of the right of the screen the docked Home panel covers on desktop
   const [homeView, setHomeView] = useState<'room' | 'window'>('room'); // the companion in the chair, or at the window looking out
-  const [windowLine, setWindowLine] = useState<string | null>(null); // what the companion says at the window (fades after a few seconds)
+  const [windowLine, setWindowLine] = useState<string | null>(null); // what the companion says at the window (stays until Back to the chair)
   const windowLineTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const windowLineSeq = useRef(0);
   const [treeOpen, setTreeOpen] = useState(false); // the Gratitude Tree's leaves
   const roadEndCount = useRef(0); // which road-end line comes next
@@ -292,21 +292,34 @@ export default function GamePage() {
     void text;
     if (voiceUrl) { const a = new Audio(voiceUrl); audioRef.current = a; a.play().catch(() => { /* blocked: the replay button works after a tap */ }); }
   }, [stopVoice]);
-  /** The companion has reached the window: ask for one new line (built from recent calls and chat), play it in its voice, caption it. */
+  // The window line is prepared while the companion walks (text + voice fetched on "Look outside"), so it plays the
+  // moment she reaches the glass (Derrick, 2026-12-02: the line came seconds late when it was requested on arrival).
+  const windowPrep = useRef<{ seq: number; p: Promise<{ text: string; audio: string | null } | null> } | null>(null);
+  const prepareWindowLine = useCallback(() => {
+    const seq = ++windowLineSeq.current;
+    const p = (async () => {
+      try {
+        const res = await fetch('/api/game/window-line', { method: 'POST' }); if (!res.ok) return null;
+        const j = await res.json() as { text: string; voiceUrl: string | null };
+        let audio: string | null = null;
+        if (j.voiceUrl) { try { const a = await fetch(j.voiceUrl); if (a.ok) audio = URL.createObjectURL(await a.blob()); } catch { audio = null; } }
+        return { text: j.text, audio };
+      } catch { return null; }
+    })();
+    windowPrep.current = { seq, p };
+  }, []);
+  /** The companion has reached the window: play the prepared line in its voice and caption it until she goes back to the chair. */
   const onHomeArrive = useCallback((v: 'room' | 'window') => {
     if (windowLineTimer.current) { clearTimeout(windowLineTimer.current); windowLineTimer.current = null; }
     if (v === 'room') { stopVoice(); setWindowLine(null); return; }
-    const seq = ++windowLineSeq.current;
-    void (async () => {
-      try {
-        const res = await fetch('/api/game/window-line', { method: 'POST' }); if (!res.ok) return;
-        const j = await res.json() as { text: string; voiceUrl: string | null };
-        if (seq !== windowLineSeq.current) return;   // they walked back before the line came
-        setWindowLine(j.text); speak(j.text, j.voiceUrl);
-        windowLineTimer.current = setTimeout(() => setWindowLine(null), Math.max(8000, Math.min(16000, j.text.length * 60)));
-      } catch { /* quiet: the view is still the point */ }
-    })();
-  }, [speak, stopVoice]);
+    if (!windowPrep.current || windowPrep.current.seq !== windowLineSeq.current) prepareWindowLine(); // arrived without a tap (e.g. reload)
+    const { seq, p } = windowPrep.current!;
+    void p.then(line => {
+      if (!line || seq !== windowLineSeq.current) return;   // they walked back before the line came
+      setWindowLine(line.text); speak(line.text, line.audio);
+      // the caption stays until "Back to the chair" (no fade timer)
+    });
+  }, [speak, stopVoice, prepareWindowLine]);
   const openCard = useCallback((item: WorldStateItem) => {
     setCard(item); setPanel('none');
     setReflection(null);
@@ -614,7 +627,7 @@ export default function GamePage() {
               <span className="zo-window-line-name">{avatarName}</span>{windowLine}
             </div>
           )}
-          <button type="button" className="btn-secondary" onClick={() => { setHomeView(v => { if (v === 'window') { windowLineSeq.current++; stopVoice(); setWindowLine(null); } return v === 'room' ? 'window' : 'room'; }); if (soundOn) playUi('blip'); }}
+          <button type="button" className="btn-secondary" onClick={() => { if (homeView === 'room') prepareWindowLine(); setHomeView(v => { if (v === 'window') { windowLineSeq.current++; windowPrep.current = null; stopVoice(); setWindowLine(null); } return v === 'room' ? 'window' : 'room'; }); if (soundOn) playUi('blip'); }}
             style={{ position: 'absolute', left: 12, bottom: homeInset + 12, zIndex: 13, padding: '10px 14px', fontSize: 14, fontWeight: 600, background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }}>
             {homeView === 'room' ? '🌅 Look outside' : '🛋️ Back to the chair'}
           </button>
