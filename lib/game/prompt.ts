@@ -1,7 +1,7 @@
 /**
  * Edg3 Game — the system prompt for a game call. Passed to initiateCall as `promptOverride`,
  * exactly like the journaling prompt. One headline question, real follow-ups, a little small talk,
- * and a mysterious close that names the player's avatar. Pure; testable.
+ * and a mysterious close that rotates through CLOSING_STYLES and avoids the last calls' endings. Pure; testable.
  *
  * Founder feedback 2026-12-01 (live calls): "say more" is lazy — ask specific questions about the
  * answer; allow a bit of small talk; the close should be mysterious ("I learned a bit more about
@@ -29,6 +29,51 @@ export interface GamePromptOpts {
   offerNewTopic?: boolean;
   /** Plain label of that theme (e.g. "Music") for the offer line. */
   topicLabel?: string | null;
+  /** How many calls this player has had before this one (any status). Picks today's closing style so endings rotate. */
+  callCount?: number;
+  /** The companion's last lines from recent calls (closingsFromTranscripts): today's ending must not echo them. */
+  recentClosings?: string[];
+}
+
+/**
+ * Ten different ways to end a call. Each call takes the next one (by call count), so two calls in a row never
+ * end the same way, and the same style only comes back after ten calls. Descriptions, not lines: the companion
+ * writes its own words from what the player said today.
+ *
+ * Founder feedback 2026-12-02: Orbit ended a gratitude call with the same "might not be sitting alone at the
+ * table for long" line as the call before. The old prompt handed every call the same example sentences to copy.
+ */
+export const CLOSING_STYLES: readonly string[] = [
+  'a hint about a SOUND: something around the town might sound a little different soon',
+  'a hint about a SMELL or TASTE: something in the town might smell or taste different soon',
+  'a hint about LIGHT or WEATHER: the light, the sky or the air around the town might change',
+  'a hint that something is GROWING or sprouting somewhere in the town',
+  'a playful question back: ask them to guess what you are about to go and do, and do not tell them',
+  'a hint that you are MAKING ROOM or tidying a corner of the town for something',
+  'a riddle built from ONE exact word or detail they used today, turned into a small mystery about the town',
+  'a hint that something might be WAITING for them the next time they visit',
+  'your own MOOD: what they said gave you an idea and you can hardly wait to get started on it',
+  'a hint about COMPANY: someone or something might be keeping you company soon (only if they talked about people or animals; otherwise use a hint about a sound)',
+];
+
+export function closingStyleFor(callCount = 0): string {
+  const n = CLOSING_STYLES.length;
+  return CLOSING_STYLES[((callCount % n) + n) % n];
+}
+
+/**
+ * The companion's final lines from recent transcripts ("AI:" / "Assistant:" lines), newest call first.
+ * Takes the last two companion lines of each transcript, trimmed and capped, so the prompt can forbid repeats.
+ */
+export function closingsFromTranscripts(transcripts: (string | null | undefined)[], perCall = 2, maxChars = 220): string[] {
+  const out: string[] = [];
+  for (const t of transcripts) {
+    if (!t) continue;
+    const lines = t.split(/\r?\n/).map(l => l.trim()).filter(l => /^(AI|Assistant|Bot)\s*:/i.test(l))
+      .map(l => l.replace(/^(AI|Assistant|Bot)\s*:\s*/i, '').trim()).filter(Boolean);
+    for (const l of lines.slice(-perCall)) out.push(l.length > maxChars ? l.slice(0, maxChars) + '…' : l);
+  }
+  return out;
 }
 
 export function buildGameOpener(opts: GamePromptOpts): string {
@@ -53,6 +98,11 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
     ? `\nYESTERDAY: ${firstName} told you about "${previousEcho}". You may connect today's question to it in one short, natural clause.\n`
     : '';
   const alt = opts.altQuestion ?? null;
+  const closingStyle = closingStyleFor(opts.callCount ?? 0);
+  const recent = (opts.recentClosings ?? []).filter(Boolean).slice(0, 8);
+  const avoidLines = recent.length
+    ? `\nHow you ended recent calls (NEVER repeat these lines, their images or their wording; pick something clearly different):\n${recent.map(l => `- "${l.replace(/"/g, "'")}"`).join('\n')}`
+    : '';
   const switchLine = alt
     ? `\nCHANGING THE SUBJECT: if at ANY point ${firstName} says they'd rather talk about something else, or that they're done with this topic, switch immediately to this fresh question and treat it as the headline for the rest of the call: "${alt}". Never go back to an earlier question, and never re-ask the one they turned down.${opts.offerNewTopic ? ` Today you OPEN with that choice (see OPENER): if they want to keep going, ask "${question}"; if they want something new, ask "${alt}".` : ''}\n`
     : '';
@@ -67,9 +117,10 @@ THE SHAPE OF THE CALL (about three minutes, ${firstName} does most of the talkin
 3. Small talk is welcome and makes this feel like a friend, not a survey: react in one natural sentence before your next question — a laugh, "oh I love that", a specific aside about what they said. Keep reactions short and real; no gushing, no coaching, no advice, no productivity talk, no calendar.
 4. Never hum or say "mm"/"hmm" (it renders badly). If you need a beat, use a short real phrase: "got it", "okay, wait, that's great".
 
-CLOSING — MYSTERIOUS, NOT LITERAL: when ${firstName} seems done or three minutes are up, wrap up in two sentences. First: "I learned a bit more about you today." Then ONE playful, cryptic hint that ties their answer to your town WITHOUT saying what changes — e.g. if they talked about piano: "and I have a feeling I might be getting a few more keys around here", if cooking: "and something around my place might start smelling pretty good", if a sibling: "and I might not be sitting alone at the table for long". Never name an object, never say "record player", never say "I'll build/add/work on". Then: "Come take a look when you get a minute. Talk tomorrow." Then end the call — don't re-ask, don't re-summarize.
+CLOSING — MYSTERIOUS, NOT LITERAL, AND NEW EVERY TIME: when ${firstName} seems done or three minutes are up, wrap up in two or three short sentences, in your own words. Today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on". Then invite them to come and see the town and say goodbye, phrased freshly (not a stock sign-off), and end the call: don't re-ask, don't re-summarize.
+Every ending must feel brand new. Do not open the ending with a set phrase you have used before, and do not reuse a sentence, image or sign-off from an earlier call.${avoidLines}
 
-If ${firstName} says they don't want to answer today: "No problem — the town will be right where you left it. Talk tomorrow." and end the call.`;
+If ${firstName} says they don't want to answer today: tell them kindly, in your own words, that it's no problem and the town will be right where they left it, say goodbye, and end the call.`;
 }
 
 /** The hard length cap for a game call, in seconds: 3 minutes of answer plus opener/close margin. */
