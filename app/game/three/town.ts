@@ -523,7 +523,8 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     if (b.kind === 'cafe') {
       // striped awning + warm light
       const awning = box(2.6, 0.04, 0.95, seamRoofDark, 0, 1.95, doorZ + 0.45 * dir); awning.rotation.x = -0.25 * dir; g.add(awning);
-      for (let i = -2; i <= 2; i++) g.add(box(0.3, 0.05, 0.95, brass, i * 0.5, 1.95, doorZ + 0.45 * dir)).rotation.x = -0.25 * dir;
+      // (g.add is overridden above and returns the GROUP, so chaining .rotation on it tilted the whole café 14° into the ground)
+      for (let i = -2; i <= 2; i++) { const strip = box(0.3, 0.05, 0.95, brass, i * 0.5, 1.95, doorZ + 0.45 * dir); strip.rotation.x = -0.25 * dir; g.add(strip); }
       for (const sx of [-1.2, 1.2]) { const rod = box(0.03, 0.03, 0.9, brass, sx, 1.84, doorZ + 0.45 * dir); rod.rotation.x = -0.25 * dir; g.add(rod); }
       g.add(box(0.5, 0.3, 0.04, woodWarm, -1.2, 2.25, doorZ + 0.3 * dir), box(0.04, 0.3, 0.3, brass, -1.2, 2.45, doorZ + 0.15 * dir)); // hanging sign
       const pl = new THREE.PointLight(0xffb06b, 14, 7, 2); pl.position.set(0, 1.6, doorZ + 0.6 * dir); g.add(pl);
@@ -608,9 +609,11 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       case 'planterGrass': case 'planterBlue': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
         g.add(box(0.96, 0.5, 0.96, planterMat, 0, 0.25, 0));                                               // dressed limestone box
-        g.add(box(1.06, 0.1, 1.06, planterMat, 0, 0.55, 0));                                               // thick rim
-        g.add(box(0.86, 0.14, 0.86, track(new THREE.MeshStandardMaterial({ color: 0x5a5244, roughness: 1 })), 0, 0.53, 0));   // inner lip, darker: the rim reads as the top of a box
-        const soil = box(0.84, 0.03, 0.84, track(new THREE.MeshStandardMaterial({ color: 0x3b2e22, roughness: 1 })), 0, 0.46, 0); g.add(soil);   // soil 14 cm below the rim
+        // thick rim: four bars round an open top (a solid slab here shared its top face with the lip below and the two flashed)
+        for (const sd of [-1, 1]) { g.add(box(1.06, 0.1, 0.1, planterMat, 0, 0.55, sd * 0.48)); g.add(box(0.1, 0.1, 0.86, planterMat, sd * 0.48, 0.55, 0)); }
+        const lipMat = track(new THREE.MeshStandardMaterial({ color: 0x5a5244, roughness: 1 }));   // dark lining of the opening, a touch under the rim top
+        for (const sd of [-1, 1]) { g.add(box(0.86, 0.085, 0.023, lipMat, 0, 0.5525, sd * 0.4165)); g.add(box(0.023, 0.085, 0.81, lipMat, sd * 0.4165, 0.5525, 0)); }
+        const soil = box(0.84, 0.024, 0.84, track(new THREE.MeshStandardMaterial({ color: 0x3b2e22, roughness: 1 })), 0, 0.517, 0); g.add(soil);   // soil 7 cm below the rim, clear of the box top
         { const cs = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false }))); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.042; g.add(cs); }
         const ball = mesh(new THREE.SphereGeometry(0.34, 10, 8), p.sprite === 'planterBlue' ? track(MAT.flowersBlue()) : track(MAT.moss()), 0, 0.78, 0); g.add(ball);
         planterPots.push({ g, placeholder: ball, blue: p.sprite === 'planterBlue' });

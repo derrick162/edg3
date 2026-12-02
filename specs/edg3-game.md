@@ -405,3 +405,8 @@ Derrick: "When you click the Look outside button when you're in the home and the
 
 ## 8. Not in the MVP
 Multiplayer / friends, tap-to-move pathfinding, sprite art, sharing, Vapi tools being hidden on game calls (the calendar tools are still attached; the prompt forbids using them).
+
+### 5as. Café tilt + planter rim (2026-12-02)
+
+- **Cafés leaned into the ground.** `buildings` overrides `g.add` to route children into the swappable `shell` group and returns `g`. The café awning loop chained `.rotation.x = -0.25 * dir` on that return value, so the tilt meant for each brass awning strip rotated the whole house group 14° about x (the south-facing café nose-down to the south, the two north-facing ones to the north). Derrick saw it on the lawn south of the café at (21..23, 16..18), standing roughly at (19, 19.5): the west wall ran down-right into the grass. Each strip now gets its rotation before `g.add(strip)`. No other chained `g.add(...).prop` sites exist (grep for `g.add(` followed by `).`).
+- **Planter soil flashed.** The rim was a solid 1.06 m slab (y 0.50–0.60) and the dark inner lip a 0.86 m box (y 0.46–0.60): two coplanar top faces at y 0.60 z-fought, and the soil box sat inside the lip, never visible. Now: rim = four bars round an open 0.86 m square (y 0.50–0.60), a dark lining of four thin walls just inside the opening with its top 5 mm under the rim, and the soil at y 0.505–0.529 (7 cm below the rim, 5 mm above the box top so no two faces coincide). Checked at (13, 15.8) looking at the (10, 13) planter: two captures a second apart are pixel-identical.
