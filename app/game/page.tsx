@@ -74,6 +74,8 @@ export default function GamePage() {
   const [homeInset, setHomeInset] = useState(0); // px of the screen bottom the Home sheet covers on phones (just its title bar when minimised; 0 on desktop)
   const [homeRight, setHomeRight] = useState(0); // px of the right of the screen the docked Home panel covers on desktop
   const [homeView, setHomeView] = useState<'room' | 'window'>('room'); // the companion in the chair, or at the window looking out
+  const [windowLine, setWindowLine] = useState<string | null>(null); // what the companion says at the window (fades after a few seconds)
+  const windowLineTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const windowLineSeq = useRef(0);
   const [treeOpen, setTreeOpen] = useState(false); // the Gratitude Tree's leaves
   const roadEndCount = useRef(0); // which road-end line comes next
   // tap ⚡: every way the energy was earned (and spent)
@@ -290,6 +292,21 @@ export default function GamePage() {
     void text;
     if (voiceUrl) { const a = new Audio(voiceUrl); audioRef.current = a; a.play().catch(() => { /* blocked: the replay button works after a tap */ }); }
   }, [stopVoice]);
+  /** The companion has reached the window: ask for one new line (built from recent calls and chat), play it in its voice, caption it. */
+  const onHomeArrive = useCallback((v: 'room' | 'window') => {
+    if (windowLineTimer.current) { clearTimeout(windowLineTimer.current); windowLineTimer.current = null; }
+    if (v === 'room') { stopVoice(); setWindowLine(null); return; }
+    const seq = ++windowLineSeq.current;
+    void (async () => {
+      try {
+        const res = await fetch('/api/game/window-line', { method: 'POST' }); if (!res.ok) return;
+        const j = await res.json() as { text: string; voiceUrl: string | null };
+        if (seq !== windowLineSeq.current) return;   // they walked back before the line came
+        setWindowLine(j.text); speak(j.text, j.voiceUrl);
+        windowLineTimer.current = setTimeout(() => setWindowLine(null), Math.max(8000, Math.min(16000, j.text.length * 60)));
+      } catch { /* quiet: the view is still the point */ }
+    })();
+  }, [speak, stopVoice]);
   const openCard = useCallback((item: WorldStateItem) => {
     setCard(item); setPanel('none');
     setReflection(null);
@@ -358,6 +375,9 @@ export default function GamePage() {
         .game-banner { top: 58px; } .game-near { bottom: 96px; }
         @keyframes zo-home-in { from { opacity: 0; } to { opacity: 1; } }
         .zo-home-scene { position: absolute; inset: 0; z-index: 11; animation: zo-home-in 520ms ease; background: #120d0a; }
+        .zo-window-line { position: absolute; left: 12px; z-index: 13; min-width: min(340px, calc(100% - 24px)); max-width: min(520px, calc(100% - 24px)); width: max-content; padding: 10px 14px; border-radius: 14px; background: rgba(17,17,24,0.82); backdrop-filter: blur(10px); color: #f3ecdf; font-size: 15px; line-height: 1.4; animation: zo-window-line-in 420ms ease; pointer-events: none; }
+        .zo-window-line-name { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; margin-bottom: 3px; }
+        @keyframes zo-window-line-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @media (max-width: 899px) { .zo-home-sheet { top: auto !important; bottom: 0 !important; right: 0 !important; left: 0 !important; width: 100% !important; max-height: 50vh; border-radius: 18px 18px 0 0; } }
         .game-chat-desktop { width: 340px; flex: none; overflow: hidden; transition: width 420ms ease, opacity 300ms ease; }
         .game-chat-desktop.collapsed { width: 0; opacity: 0; }
@@ -588,8 +608,13 @@ export default function GamePage() {
       {/* home: today's goals + energy (the camera lives here) */}
       {panel === 'home' && renderer === '3d' && (
         <div className="zo-home-scene">
-          <HomeScene avatarId={state.player.avatarId} bottomInset={homeInset} rightInset={homeRight} view={homeView} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} onFrame={setFrameHit} />
-          <button type="button" className="btn-secondary" onClick={() => { setHomeView(v => v === 'room' ? 'window' : 'room'); if (soundOn) playUi('blip'); }}
+          <HomeScene avatarId={state.player.avatarId} bottomInset={homeInset} rightInset={homeRight} view={homeView} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} onFrame={setFrameHit} onArrive={onHomeArrive} />
+          {windowLine && homeView === 'window' && (
+            <div className="zo-window-line" style={{ bottom: homeInset + 62, right: homeRight + 12 }} aria-live="polite">
+              <span className="zo-window-line-name">{avatarName}</span>{windowLine}
+            </div>
+          )}
+          <button type="button" className="btn-secondary" onClick={() => { setHomeView(v => { if (v === 'window') { windowLineSeq.current++; stopVoice(); setWindowLine(null); } return v === 'room' ? 'window' : 'room'; }); if (soundOn) playUi('blip'); }}
             style={{ position: 'absolute', left: 12, bottom: homeInset + 12, zIndex: 13, padding: '10px 14px', fontSize: 14, fontWeight: 600, background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }}>
             {homeView === 'room' ? '🌅 Look outside' : '🛋️ Back to the chair'}
           </button>

@@ -23,7 +23,7 @@ import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
 export interface Memento { itemId: string; name: string; note: string | null; /** a picture of the item (pack art or the town's drawing), shown in the frame */ picture?: string | null }
 export type FrameHit = { kind: 'photo'; url: string } | { kind: 'memento'; memento: Memento; artUrl: string | null };
-export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void; /** px at the bottom of the screen covered by the Home sheet (phones); the camera frames the companion in the part still visible */ bottomInset?: number; /** px at the right covered by the docked Home panel (desktop); the companion is centred in what is left */ rightInset?: number; /** 'window': the companion walks to the window and looks out; 'room': back to the chair */ view?: 'room' | 'window' }
+export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void; /** px at the bottom of the screen covered by the Home sheet (phones); the camera frames the companion in the part still visible */ bottomInset?: number; /** px at the right covered by the docked Home panel (desktop); the companion is centred in what is left */ rightInset?: number; /** 'window': the companion walks to the window and looks out; 'room': back to the chair */ view?: 'room' | 'window'; /** the companion has reached the window ('window') or settled back in the chair ('room') */ onArrive?: (view: 'room' | 'window') => void }
 
 // ── canvas textures ────────────────────────────────────────────────────────────────────────────
 function noiseTex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
@@ -196,10 +196,11 @@ function mementoTex(name: string, note: string | null): THREE.CanvasTexture {
 
 // ── mesh helpers ───────────────────────────────────────────────────────────────────────────────
 
-export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady, bottomInset = 0, rightInset = 0, view = 'room' }: HomeSceneProps) {
+export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady, bottomInset = 0, rightInset = 0, view = 'room', onArrive }: HomeSceneProps) {
   const insetRef = useRef(bottomInset); insetRef.current = bottomInset;
   const rightRef = useRef(rightInset); rightRef.current = rightInset;
   const viewRef = useRef(view); viewRef.current = view;
+  const arriveRef = useRef(onArrive); arriveRef.current = onArrive;
   const placeRef = useRef<(() => void) | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cleanRef = useRef(roomClean); cleanRef.current = roomClean;
@@ -535,6 +536,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
           if (walkLeg < walkPath.length) { walkFrom.copy(to); walkT = 0; turnToward(rig, walkFrom, walkPath[walkLeg]); if (walking === 'toWindow' && walkLeg === 2) place(); }
           else {
             atWindow = walking === 'toWindow'; walking = 'none';
+            arriveRef.current?.(atWindow ? 'window' : 'room');
             if (atWindow) { yawGoal = Math.PI + rig.yawOffset; rig.setMode('idle'); }
             else { yawGoal = seatYaw; rig.root.rotation.y = seatYaw; rig.setMode(rig.canSit ? 'sit' : 'idle'); feet?.position.set(seatPos.x, 0.015, seatPos.z + 0.42); }
           }

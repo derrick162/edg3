@@ -895,6 +895,8 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   "ALTER TABLE game_players ADD COLUMN garden_voice BLOB",        // cached ElevenLabs audio of that note
   "ALTER TABLE game_players ADD COLUMN seen_call_id INTEGER",     // Zone3: newest answered call whose after-call card the player has seen (any device)
   "ALTER TABLE game_players ADD COLUMN seen_energy INTEGER",      // energy shown on that card (the next card counts up from here)
+  "ALTER TABLE game_players ADD COLUMN window_lines TEXT",       // Zone3 Home: encrypted JSON { lines, angles } of the last lines said at the window (never repeat)
+  "ALTER TABLE game_players ADD COLUMN window_voice BLOB",       // the newest window line's mp3 (overwritten each press; served once by /api/game/window-line/voice)
   "ALTER TABLE game_calls ADD COLUMN goal_id TEXT",
   "ALTER TABLE game_calls ADD COLUMN reflection_id TEXT",   // Home → Reflections: the guided reflection this call was placed for
   // the avatar's spoken reflection on an item (encrypted text) and its cached mp3
@@ -3762,6 +3764,8 @@ export interface GamePlayer {
   energy: number;               // ⚡ earned from daily goals (Zone3 Home)
   seen_call_id: number | null;  // after-call card already shown for this call (on any device)
   seen_energy: number | null;
+  window_lines: string | null;  // encrypted JSON (lib/game/windowLine.ts)
+  window_voice: Buffer | null;
 }
 
 export interface GameCall {
@@ -3871,11 +3875,23 @@ export const gameQueries = {
   },
   getEnergy: (userId: number): number => ((getDb().prepare('SELECT energy FROM game_players WHERE user_id = ?').get(userId) as { energy: number } | undefined)?.energy ?? 0),
   /** Zone3 energy breakdown: every goal / reflection the player has been credited for, newest first. */
-  goalLogAll: (userId: number, limit = 300): Array<{ date: string; goal_id: string; source: string; created_at: string }> =>
-    getDb().prepare('SELECT date, goal_id, source, created_at FROM game_goal_log WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as Array<{ date: string; goal_id: string; source: string; created_at: string }>,
+  goalLogAll: (userId: number, limit = 300): Array<{ date: string; goal_id: string; source: string; ref_id: number | null; created_at: string }> =>
+    getDb().prepare('SELECT date, goal_id, source, ref_id, created_at FROM game_goal_log WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as Array<{ date: string; goal_id: string; source: string; ref_id: number | null; created_at: string }>,
+  /** The highest ref_id ever logged for a goal (the pond game keeps the level reached there). */
+  goalBestRef: (userId: number, goalId: string): number =>
+    ((getDb().prepare('SELECT MAX(ref_id) m FROM game_goal_log WHERE user_id = ? AND goal_id = ?').get(userId, goalId) as { m: number | null }).m ?? 0),
   callBelongsTo: (userId: number, callId: number): boolean => !!getDb().prepare('SELECT 1 FROM game_calls WHERE id = ? AND user_id = ?').get(callId, userId),
   /** The after-call card was shown for this call: remember it server-side so another device does not repeat it. Never moves backwards. */
   markCallSeen: (userId: number, callId: number, energy: number): void => { getDb().prepare('UPDATE game_players SET seen_call_id = MAX(COALESCE(seen_call_id, 0), ?), seen_energy = ? WHERE user_id = ?').run(callId, energy, userId); },
+  // ── the window line (Zone3 Home → Look outside): last lines + angles, so the next one is different ──
+  getWindowLines: (userId: number): { lines: string[]; angles: number[] } => {
+    const r = getDb().prepare('SELECT window_lines FROM game_players WHERE user_id = ?').get(userId) as { window_lines: string | null } | undefined;
+    if (!r?.window_lines) return { lines: [], angles: [] };
+    try { const j = JSON.parse(safeDecryptField(r.window_lines, 'game_players.window_lines')) as { lines?: unknown; angles?: unknown }; return { lines: Array.isArray(j.lines) ? j.lines.filter((x): x is string => typeof x === 'string') : [], angles: Array.isArray(j.angles) ? j.angles.filter((x): x is number => typeof x === 'number') : [] }; } catch { return { lines: [], angles: [] }; }
+  },
+  setWindowLines: (userId: number, lines: string[], angles: number[]): void => { getDb().prepare('UPDATE game_players SET window_lines = ? WHERE user_id = ?').run(encryptField(JSON.stringify({ lines, angles })), userId); },
+  getWindowVoice: (userId: number): Buffer | null => ((getDb().prepare('SELECT window_voice FROM game_players WHERE user_id = ?').get(userId) as { window_voice: Buffer | null } | undefined)?.window_voice ?? null),
+  setWindowVoice: (userId: number, bytes: Buffer | null): void => { getDb().prepare('UPDATE game_players SET window_voice = ? WHERE user_id = ?').run(bytes, userId); },
   addEnergy: (userId: number, n: number): number => { getDb().prepare('UPDATE game_players SET energy = energy + ? WHERE user_id = ?').run(n, userId); return gameQueries.getEnergy(userId); },
   linkCallBriefing: (id: number, briefingId: number): void => {
     getDb().prepare('UPDATE game_calls SET briefing_id = ? WHERE id = ?').run(briefingId, id);
