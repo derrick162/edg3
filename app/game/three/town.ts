@@ -88,7 +88,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   // turf: the grass replacement pack at one metre per repeat (the plane is MAP_W+8 × MAP_H+8 metres), mild normal,
   // metallic 0, mipmapped. A broad, soft world-space brightness variation (2-3 m blobs) hides the repeat at
   // walking distance. Near-white tint: the blue-hour lights supply the cool cast, lamps bring it back to olive.
-  const GRASS_W = MAP_W + 30, GRASS_H = MAP_H + 30;   // the lawn runs well past the hedge so the edge never shows from the overhead camera
+  const GRASS_W = MAP_W + 260, GRASS_H = MAP_H + 260;   // the land runs on past the fog (fogFar ≤ ~60 m), so its edge is never seen: it fades into the horizon
   const grassBase = track(loadTexture(GRASS_MAPS.base, 1)); grassBase.repeat.set(GRASS_W, GRASS_H);
   const grassNormal = track(loadTexture(GRASS_MAPS.normal, 1)); grassNormal.colorSpace = THREE.NoColorSpace; grassNormal.repeat.set(GRASS_W, GRASS_H);
   const grassRough = track(loadTexture(GRASS_MAPS.roughness, 1)); grassRough.colorSpace = THREE.NoColorSpace; grassRough.repeat.set(GRASS_W, GRASS_H);
@@ -125,7 +125,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   // roads out of town (Derrick, 2026-12-02: "this road should go to the edge of the screen, just to show that it
   // could lead somewhere"). Every path tile that meets the border hedge continues outward across the lawn to its edge
   // (the lawn runs 15 m past the map). Scenery only: the border still blocks walking. Hedge and outer trees leave a gap.
-  const ROAD_OUT = 15;
+  const ROAD_OUT = 120; // well past the fog, so each road fades into the horizon instead of stopping
   const exits: Array<{ x: number; y: number; dx: number; dy: number }> = [];
   for (const t of tilesOf('=', def)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
     if (def.rows[t.y + dy]?.[t.x + dx] === '#') exits.push({ x: t.x, y: t.y, dx, dy });
@@ -152,6 +152,33 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         if (horiz ? isRoadAt(r.x0 + w / 2, probe) : isRoadAt(probe, r.z0 + d / 2)) continue;
         const e = new THREE.Mesh(new THREE.PlaneGeometry(horiz ? w : 0.22, horiz ? 0.22 : d), gravelMat);
         e.rotation.x = -Math.PI / 2; e.position.set(horiz ? r.x0 + w / 2 : pos, 0.012, horiz ? pos : r.z0 + d / 2); group.add(e);
+      }
+    }
+  }
+  { // something hazy far down each road: a small hamlet the fog half-hides, so the road clearly leads somewhere
+    const hazeMat = track(new THREE.MeshStandardMaterial({ color: 0x8a96a8, roughness: 1, metalness: 0 }));
+    const hazeRoof = track(new THREE.MeshStandardMaterial({ color: 0x5d6f80, roughness: 1, metalness: 0 }));
+    const hazeTree = track(new THREE.MeshStandardMaterial({ color: 0x6f8478, roughness: 1, metalness: 0 }));
+    const dirs = new Map<string, { dx: number; dy: number; x: number; y: number; n: number }>();
+    for (const e of exits) { const k = `${e.dx},${e.dy}`; const d = dirs.get(k) ?? { dx: e.dx, dy: e.dy, x: 0, y: 0, n: 0 }; d.x += e.x + 0.5; d.y += e.y + 0.5; d.n++; dirs.set(k, d); }
+    let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (const d of dirs.values()) {
+      const cx = d.x / d.n, cz = d.y / d.n; // middle of the road
+      const out = d.dx !== 0 ? (d.dx > 0 ? MAP_W : 0) + d.dx * 38 : cx;
+      const outZ = d.dy !== 0 ? (d.dy > 0 ? MAP_H : 0) + d.dy * 38 : cz;
+      const hx = d.dx !== 0 ? out : cx, hz = d.dy !== 0 ? outZ : cz;
+      const side = (sx: number, sz: number) => d.dx !== 0 ? [hx + sx, hz + sz] : [hx + sz, hz + sx]; // along / across the road
+      for (let i = 0; i < 7; i++) {
+        const across = (i % 2 ? 1 : -1) * (2.2 + rnd() * 5), along = (rnd() - 0.5) * 8;
+        const [x, z] = side(along, across);
+        const w = 1.8 + rnd() * 1.6, h = 1.6 + rnd() * 1.4, dpt = 1.6 + rnd() * 1.2;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, dpt), hazeMat); body.position.set(x, h / 2, z); group.add(body);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, dpt) * 0.78, 1.2 + rnd() * 0.6, 4), hazeRoof); roof.rotation.y = Math.PI / 4; roof.position.set(x, h + 0.55, z); group.add(roof);
+      }
+      for (let i = 0; i < 9; i++) {
+        const across = (i % 2 ? 1 : -1) * (6 + rnd() * 9), along = (rnd() - 0.5) * 16;
+        const [x, z] = side(along, across); const th = 2.5 + rnd() * 2.5;
+        const t = new THREE.Mesh(new THREE.ConeGeometry(0.9 + rnd() * 0.6, th, 7), hazeTree); t.position.set(x, th / 2, z); group.add(t);
       }
     }
   }

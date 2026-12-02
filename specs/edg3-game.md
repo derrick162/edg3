@@ -315,6 +315,14 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - `town.ts`: every `=` path tile next to a `#` border tile gets a cobble road (same material, one texture repeat per metre) running 15 m outward to the lawn's edge, with gravel edging on its outer sides. The border hedge and the outer tree clusters leave a gap where a road passes (`onRoadOut`). Scenery only: the border still blocks walking. In the plaza that is four roads (east, west, north, south), two tiles wide each. Applies to visitable towns built from the same map rules.
 - Not checked in a browser (cloud session).
 
+### 5ak. Leaves in plain words, the ⚡ breakdown, roads into the horizon, the companion at the end of the road (2026-12-02)
+
+- **Leaves:** Derrick: a leaf kept "uh" and "I'm I'm", another made no sense, and his friend Gabby was missing. Now (1) `cleanSpoken` drops filler sounds and stammered repeats and fixes spacing and capitals; (2) with `ANTHROPIC_API_KEY` set, each gratitude call's leaf is written by Haiku (`writeLeaf`): one sentence in the player's voice, "I'm grateful for …", naming exactly what they said, or NONE (then no leaf: nothing is shown that does not clearly say what they are grateful for). Written in the background and cached per call in memory; the tree refreshes when opened. Without the key, the cleaned sentences are the fallback. +3 tests.
+- **⚡ breakdown:** tapping the energy chip opens "Your energy": You have / Earned / Spent, then every credit by day (goals with how they were done, guided reflections) and milestones opened early with ⚡ (`lib/game/energyLedger.ts`, `GET /api/game/energy`, new `gameQueries.goalLogAll`). If the stored balance differs from the sum, one "Earlier adjustments" line makes it add up.
+- **Roads into the horizon:** the land (grass) and the four roads now run 120 m+ out, past the fog, so they fade into the horizon instead of stopping; a small hazy hamlet (houses and trees in muted blue-grey, half-hidden by fog) sits about 38 m out along each road.
+- **End of the road:** walking to the hedge at the end of a road shows the companion's line and plays it in the companion's voice (`lib/game/roadEnd.ts`, five rotating lines like "Hmm. Looks like we can't go down this road... yet."; `GET /api/game/road-end/voice?i=N`, cached per companion voice). Said once per visit; walk 3 m back into town to hear another. Voice needs the real ElevenLabs key; until then the line shows as text.
+- Not checked in a browser (cloud session).
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

@@ -64,6 +64,8 @@ export interface Town3DProps {
   skyMood?: SkyMood | null;
   /** brass leaves glowing on the Gratitude Tree (one per gratitude call) */
   gratitudeLeaves?: number;
+  /** the player walked to the end of a road out of town (the hedge): the companion says a line about it */
+  onRoadEnd?: () => void;
 }
 
 const PLAYER_RADIUS = 0.26;
@@ -120,6 +122,10 @@ export default function Town3D(props: Town3DProps) {
     const FOUNTAIN = def.fountain ?? { x: def.lookAt.x, z: def.lookAt.z, radius: 0 };
     const SPAWN_3D = spawn3d(def);
     const town: TownHandles = buildTown(scene, def);
+    // where roads leave town: path tiles beside the border (same rule as town.ts); reaching one = "the end of the road"
+    const roadEnds: Array<{ x: number; y: number; dx: number; dy: number }> = [];
+    def.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '=') for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (def.rows[y + dy]?.[x + dx] === '#') roadEnds.push({ x, y, dx, dy }); });
+    let roadEndSaid = false;
     scene.traverse(o => { const l = o as THREE.PointLight; if (l.isPointLight && l.intensity > 0) l.intensity *= 0.3 + 0.7 * dl.lamps; });
     if (process.env.NODE_ENV !== 'production') {
       (window as unknown as { __town?: TownHandles }).__town = town;
@@ -339,6 +345,12 @@ export default function Town3D(props: Town3DProps) {
       let landmark = null as (typeof landmarks)[number] | null;
       if (!best && !bench) for (const l of landmarks) if (Math.hypot(l.x - player.x, l.z - player.z) < l.radius) landmark = l;
       if ((landmark?.id ?? null) !== landmarkNear) { landmarkNear = landmark?.id ?? null; p.onLandmarkNear?.(landmark ? { id: landmark.id, name: landmark.name } : null); }
+      { // the end of a road out of town: say it once per visit, again only after walking back into town a little
+        const tx = Math.floor(player.x), tz = Math.floor(player.z);
+        const atEnd = roadEnds.some(e => e.x === tx && e.y === tz && (e.dx > 0 ? player.x > tx + 0.6 : e.dx < 0 ? player.x < tx + 0.4 : e.dy > 0 ? player.z > tz + 0.6 : player.z < tz + 0.4));
+        if (atEnd && !roadEndSaid) { roadEndSaid = true; p.onRoadEnd?.(); }
+        else if (roadEndSaid && !roadEnds.some(e => Math.hypot(e.x + 0.5 - player.x, e.y + 0.5 - player.z) < 3)) roadEndSaid = false;
+      }
 
       // interact
       if (interactRef.current > 0) {

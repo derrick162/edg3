@@ -1,0 +1,45 @@
+/**
+ * Zone3 — where your ⚡ came from (founder ask 2026-12-02: tapping the energy chip should show every way it was
+ * earned). Built from the goal log (goals + guided reflections, each credited once a day) and the milestones opened
+ * with energy. Values come from today's catalog; if the stored balance differs (an older value, a manual change),
+ * the difference shows as one honest "earlier adjustments" line so the list always adds up.
+ */
+import { gameQueries, type GamePlayer } from '../db';
+import { goalById } from './onboarding';
+import { reflectionById } from './reflections';
+import { milestoneById } from './milestones';
+import { avatarById } from './catalog';
+
+export interface LedgerEntry { date: string; emoji: string; label: string; amount: number }
+export interface EnergyLedger { balance: number; earned: number; spent: number; entries: LedgerEntry[] }
+
+export function energyLedger(userId: number): EnergyLedger {
+  const player = gameQueries.getPlayer(userId) as GamePlayer | undefined;
+  const companion = (player && avatarById(player.avatar_id)?.name) || 'your companion';
+  const entries: LedgerEntry[] = [];
+  for (const r of gameQueries.goalLogAll(userId)) {
+    if (r.goal_id.startsWith('reflection:')) {
+      const ref = reflectionById(r.goal_id.slice('reflection:'.length)); if (!ref) continue;
+      entries.push({ date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });
+    } else {
+      const g = goalById(r.goal_id); if (!g) continue;
+      const how = r.source === 'photo' ? ' (photo)' : r.source === 'call' ? ' (on a call)' : '';
+      entries.push({ date: r.date, emoji: g.emoji, label: g.text.replace('{avatar}', companion) + how, amount: g.energy });
+    }
+  }
+  for (const m of gameQueries.milestonesUnlocked(userId)) {
+    if (m.via !== 'energy') continue;
+    const ms = milestoneById(m.milestone_id); if (!ms || !ms.cost) continue;
+    entries.push({ date: m.unlocked_at.slice(0, 10), emoji: ms.emoji, label: `Opened early: ${ms.title}`, amount: -ms.cost });
+  }
+  entries.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const balance = gameQueries.getEnergy(userId);
+  const sum = entries.reduce((n, e) => n + e.amount, 0);
+  if (sum !== balance) entries.push({ date: '', emoji: '🧮', label: 'Earlier adjustments', amount: balance - sum });
+  return {
+    balance,
+    earned: entries.filter(e => e.amount > 0).reduce((n, e) => n + e.amount, 0),
+    spent: -entries.filter(e => e.amount < 0).reduce((n, e) => n + e.amount, 0),
+    entries,
+  };
+}
