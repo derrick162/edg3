@@ -121,6 +121,13 @@ describe('applyGameCallOutcome', () => {
     expect(nextQuestionFor([])).toMatchObject(OPENING_QUESTION);
   });
 
+  it('once a theme and spark are used up, the town still gets another theme\'s object', () => {
+    const owned = new Set(['tw_record_player', 'tw_bandstand', ...themeById('spark')!.town.map(t => t.id)]);
+    const d = chooseDelta('music', owned);
+    expect(d.town).not.toBeNull();
+    expect(owned.has(d.town!.id)).toBe(false);
+  });
+
   it('returns no_game_call for a non-game briefing', async () => {
     const b = briefingQueries.create(1, 'normal', new Date().toISOString()) as { lastInsertRowid: number | bigint };
     expect((await applyGameCallOutcome(Number(b.lastInsertRowid), 'User: hi', true, musicModel)).reason).toBe('no_game_call');

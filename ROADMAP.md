@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (13)** — **Zone3: the sky changes only when the player talks about the weather/sky; every answered call still changes the town (falls through to any theme's unfound object, last resort a warm glow); Gratitude Tree leaves finally exist (one glowing brass leaf per gratitude call, past calls included, tap the tree to read them in your own words); town messages wrap; ✦ cards no longer close on the same tap.** Spec §5ah.
 - **2026-12-02 (12)** — **Zone3: every answered call changes today's sky (sunnier / starry / golden by theme); back from a call a chime plays and the energy counts up; memory-wall frames show a picture of the item with "why it's here" on tap; bigger, lighter ▾ / × on the Home panel.** Spec §5ag.
 - **2026-12-02 (11)** — **Zone3: call endings are new every time (10 rotating hint styles by call count, no stock example lines, the last three calls' endings listed as never-repeat).** Spec §5af.
 - **2026-12-02 (10)** — **Zone3 Home on phones: the goals sheet can be minimised to its title bar, and the room camera stands back and frames the whole seated companion in the part of the screen the sheet leaves open (was a close crop of the chair back).** Spec §5ae.

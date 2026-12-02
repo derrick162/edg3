@@ -3,8 +3,10 @@
  * always leaves a visible mark even when the theme's items are all found already (founder feedback 2026-12-02:
  * a gratitude call about the weather, going outside and a friend changed nothing).
  *
- * The mood comes from the latest answered call today (its theme). It tints the time-of-day lighting
- * (`daylight()`); it never replaces it, so night stays night. Pure, client-safe.
+ * Founder follow-up the same day: the sky should change only when the player talks about the weather or the
+ * sky; other calls change something else in town (see `applyGameCallOutcome`). So the mood now comes from
+ * `weatherMood(answer)` on the server, stored per call, and shown for the rest of that call's day.
+ * It tints the time-of-day lighting (`daylight()`); it never replaces it, so night stays night. Pure, client-safe.
  */
 import type { Daylight } from './daylight';
 
@@ -16,6 +18,19 @@ const MOOD_BY_THEME: Record<string, SkyMood> = {
   stars: 'starry', reading: 'starry', writing: 'starry',
   people: 'golden', cooking: 'golden', music: 'golden', art: 'golden', making: 'golden', play: 'golden', spark: 'golden',
 };
+
+const NIGHT_SKY = /\b(stars?|starry|starlight|moon|moonlight|moonlit|night sky|clear night|milky way|northern lights|aurora)\b/i;
+const GOLDEN_SKY = /\b(sunsets?|sunrises?|golden hour|dusk|dawn)\b/i;
+const WEATHER = /\b(weather|sun|sunny|sunshine|sunlight|blue sky|skies|sky|clouds?|cloudy|rain|rainy|raining|drizzle|snow|snowy|snowing|breeze|breezy|windy|wind|warm (day|weather|out)|nice (day|out)|beautiful day|crisp|fresh air|mild|forecast|storm|fog|foggy)\b/i;
+
+/** Did the player talk about the weather or the sky? Returns the sky to show, or null (then the call changes something else). */
+export function weatherMood(answer: string | null | undefined): SkyMood | null {
+  if (!answer) return null;
+  if (NIGHT_SKY.test(answer)) return 'starry';
+  if (GOLDEN_SKY.test(answer)) return 'golden';
+  if (WEATHER.test(answer)) return 'bright';
+  return null;
+}
 
 export function skyMoodForTheme(themeId: string | null | undefined): SkyMood {
   return (themeId && MOOD_BY_THEME[themeId]) || 'golden';
