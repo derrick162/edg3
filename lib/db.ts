@@ -893,6 +893,8 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   "ALTER TABLE game_players ADD COLUMN garden_planted_at TEXT",   // Zone3 garden: the one planting timestamp (growth is computed from it)
   "ALTER TABLE game_players ADD COLUMN garden_note TEXT",         // encrypted: the companion's note on what the garden stands for
   "ALTER TABLE game_players ADD COLUMN garden_voice BLOB",        // cached ElevenLabs audio of that note
+  "ALTER TABLE game_players ADD COLUMN seen_call_id INTEGER",     // Zone3: newest answered call whose after-call card the player has seen (any device)
+  "ALTER TABLE game_players ADD COLUMN seen_energy INTEGER",      // energy shown on that card (the next card counts up from here)
   "ALTER TABLE game_calls ADD COLUMN goal_id TEXT",
   "ALTER TABLE game_calls ADD COLUMN reflection_id TEXT",   // Home → Reflections: the guided reflection this call was placed for
   // the avatar's spoken reflection on an item (encrypted text) and its cached mp3
@@ -3758,6 +3760,8 @@ export interface GamePlayer {
   onboarding: string | null;    // encrypted JSON { answers, plan } (see lib/game/onboarding.ts)
   onboarded_at: string | null;
   energy: number;               // ⚡ earned from daily goals (Zone3 Home)
+  seen_call_id: number | null;  // after-call card already shown for this call (on any device)
+  seen_energy: number | null;
 }
 
 export interface GameCall {
@@ -3869,6 +3873,9 @@ export const gameQueries = {
   /** Zone3 energy breakdown: every goal / reflection the player has been credited for, newest first. */
   goalLogAll: (userId: number, limit = 300): Array<{ date: string; goal_id: string; source: string; created_at: string }> =>
     getDb().prepare('SELECT date, goal_id, source, created_at FROM game_goal_log WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as Array<{ date: string; goal_id: string; source: string; created_at: string }>,
+  callBelongsTo: (userId: number, callId: number): boolean => !!getDb().prepare('SELECT 1 FROM game_calls WHERE id = ? AND user_id = ?').get(callId, userId),
+  /** The after-call card was shown for this call: remember it server-side so another device does not repeat it. Never moves backwards. */
+  markCallSeen: (userId: number, callId: number, energy: number): void => { getDb().prepare('UPDATE game_players SET seen_call_id = MAX(COALESCE(seen_call_id, 0), ?), seen_energy = ? WHERE user_id = ?').run(callId, energy, userId); },
   addEnergy: (userId: number, n: number): number => { getDb().prepare('UPDATE game_players SET energy = energy + ? WHERE user_id = ?').run(n, userId); return gameQueries.getEnergy(userId); },
   linkCallBriefing: (id: number, briefingId: number): void => {
     getDb().prepare('UPDATE game_calls SET briefing_id = ? WHERE id = ?').run(briefingId, id);

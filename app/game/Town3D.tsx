@@ -223,6 +223,9 @@ export default function Town3D(props: Town3DProps) {
     const jump = () => { if (player.sitting || jumpT >= 0) return; jumpT = 0; };
     const onCtx = (e: MouseEvent) => { e.preventDefault(); jump(); };
     renderer.domElement.addEventListener('contextmenu', onCtx);
+    // left click on the town = E (look / sit / knock / plant); mouse only, so phone taps keep their own controls
+    const onClick = (e: PointerEvent) => { if (e.button === 0 && e.pointerType === 'mouse') interactRef.current++; };
+    renderer.domElement.addEventListener('pointerup', onClick as EventListener);
     const kd = onKey(true), ku = onKey(false);
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
@@ -451,7 +454,7 @@ export default function Town3D(props: Town3DProps) {
       cancelled = true;
       cancelAnimationFrame(raf); ro.disconnect();
       if (critters) { scene.remove(critters.group); critters.dispose(); }
-      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur); renderer.domElement.removeEventListener('wheel', onWheel); renderer.domElement.removeEventListener('contextmenu', onCtx);
+      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur); renderer.domElement.removeEventListener('wheel', onWheel); renderer.domElement.removeEventListener('contextmenu', onCtx); renderer.domElement.removeEventListener('pointerup', onClick as EventListener);
       for (const h of items.values()) { scene.remove(h.group); h.dispose(); }
       rig?.dispose(); town.dispose();
       starGeo.dispose(); (stars.material as THREE.Material).dispose(); pGeo.dispose(); pMat.dispose(); shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();

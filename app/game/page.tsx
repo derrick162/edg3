@@ -90,11 +90,11 @@ export default function GamePage() {
     const p = state?.player; if (!p) return;
     const newest = (state?.calls ?? []).filter(c => c.status === 'answered').sort((a, b) => b.id - a.id)[0];
     if (!newest) return;
-    let seenCall: number | null = null, seenEnergy: number | null = null;
-    try { const a = localStorage.getItem('zo-seen-call'); const b = localStorage.getItem('zo-seen-energy'); seenCall = a ? Number(a) : null; seenEnergy = b ? Number(b) : null; } catch { /* private mode */ }
+    // "seen" lives on the server (game_players.seen_call_id), so a card watched on the phone is not shown again on the laptop
+    const seenCall = p.seenCallId ?? null, seenEnergy = p.seenEnergy ?? null;
     const isNew = seenCall === null ? newest.date === todayLocal : newest.id > seenCall;
-    try { localStorage.setItem('zo-seen-call', String(newest.id)); localStorage.setItem('zo-seen-energy', String(p.energy)); } catch { /* ignore */ }
     if (!isNew) return;
+    void fetch('/api/game/calls/seen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ callId: newest.id, energy: p.energy }) }).catch(() => null);
     const to = p.energy, from = Math.min(to, seenEnergy !== null && seenEnergy <= to ? seenEnergy : Math.max(0, to - 3));
     const hour = new Date().getHours(); const isNight = hour >= 20 || hour < 6;
     // say what changed: the sky (weather talk), else something new waiting in town
@@ -143,6 +143,9 @@ export default function GamePage() {
   const [chatHidden, setChatHidden] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { try { if (localStorage.getItem('edg3-game-chat-hidden') === '1') setChatHidden(true); } catch { /* private mode */ } }, []);
+  // phones get the ✦ button; a mouse gets "click" (a left click on the town does what E does)
+  const [touch, setTouch] = useState(false);
+  useEffect(() => { try { setTouch(window.matchMedia('(pointer: coarse)').matches); } catch { /* no matchMedia */ } }, []);
   const toggleChat = () => { setChatHidden(h => { const n = !h; try { localStorage.setItem('edg3-game-chat-hidden', n ? '1' : '0'); } catch { /* ignore */ } return n; }); if (soundOn) playUi('blip'); };
   const prevPendingRef = useRef<number | null>(null);
   const bedRef = useRef<BedHandle | null>(null);
@@ -435,13 +438,13 @@ export default function GamePage() {
       {/* near prompt */}
       {doorNear && !knock && !card && panel === 'none' && (
         <div style={{ position: 'absolute', left: '50%', bottom: 76, transform: 'translateX(-50%)', zIndex: 8, pointerEvents: 'none' }}>
-          <div className="glass-card" style={{ padding: '8px 12px', fontSize: 13 }}><b>{avatarById(doorNear)?.name ?? 'Someone'}&apos;s door</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦ to knock</span></div>
+          <div className="glass-card" style={{ padding: '8px 12px', fontSize: 13 }}><b>{avatarById(doorNear)?.name ?? 'Someone'}&apos;s door</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or {touch ? 'tap ✦' : 'click'} to knock</span></div>
         </div>
       )}
       {(near || benchNear || landmarkNear) && !card && panel === 'none' && (
         <div className="game-near" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
           <div className="glass-card" style={{ padding: '8px 14px', fontSize: 13 }}>
-            <b>{near ? near.name : benchNear ? 'Fountain bench' : landmarkNear?.name}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or tap ✦{near || landmarkNear ? '' : ' to sit'}</span>
+            <b>{near ? near.name : benchNear ? 'Fountain bench' : landmarkNear?.name}</b> <span style={{ color: 'var(--muted)' }}>· press <kbd>E</kbd> or {touch ? 'tap ✦' : 'click'}{near || landmarkNear ? '' : ' to sit'}</span>
           </div>
         </div>
       )}

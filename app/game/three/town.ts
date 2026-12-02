@@ -647,10 +647,12 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         zone.rotation.x = -Math.PI / 2; zone.position.y = 0.03; g.add(zone);
         const BED_W = 1.5, BED_H = BED_W * (410 / 388), ANCHOR = (410 - 377) / 410;   // anchor sits 8% above the image bottom
         const bedMat = track(new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }));
-        const bedGeo = new THREE.PlaneGeometry(BED_W, BED_H); bedGeo.translate(0, BED_H / 2, 0);   // pivot = bottom edge, on the ground
-        const bed = new THREE.Mesh(bedGeo, bedMat); bed.position.set(0, 0.01, 0.35); bed.visible = false; g.add(bed); gardenBed = bed; void ANCHOR;
+        // pivot = the sprite's foot anchor (8% above the image bottom: the bed's front-bottom edge), so the bed's base sits
+        // on the lawn and the transparent margin below it goes under the turf (pivoting on the image edge left a gap that read as floating)
+        const bedGeo = new THREE.PlaneGeometry(BED_W, BED_H); bedGeo.translate(0, BED_H / 2 - ANCHOR * BED_H, 0);
+        const bed = new THREE.Mesh(bedGeo, bedMat); bed.position.set(0, 0.0, 0.2); bed.visible = false; g.add(bed); gardenBed = bed;
         const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.35, depthWrite: false })));
-        shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.015, -0.05); shadow.scale.set(1.7, 1.25, 1); (shadow.material as THREE.MeshBasicMaterial).opacity = 0.42; g.add(shadow); gardenShadow = shadow; shadow.visible = false;
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.015, -0.15); shadow.scale.set(1.6, 1.3, 1); (shadow.material as THREE.MeshBasicMaterial).opacity = 0.42; g.add(shadow); gardenShadow = shadow; shadow.visible = false;
         break;
       }
       case 'gratitudeTree': {
