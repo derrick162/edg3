@@ -274,6 +274,12 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **Framing around the sheet:** the sheet reports the height it covers (phones only, `onInset` → `HomeScene bottomInset`), and the camera centres the companion in the part of the screen still open (`setViewOffset` on a taller virtual frame), so the picture reframes live when the sheet is minimised or grows. Desktop is unchanged. Frame taps still raycast correctly (the offset is in the projection).
 - Not checked in a browser (cloud session): verify on a phone that the companion is fully in view with the sheet open and minimised.
 
+### 5af. Call endings are new every time (2026-12-02)
+
+- Derrick's feedback: Orbit ended a gratitude call with the same "might not be sitting alone at the table for long" line as the call before, which made the town feel predictable. Cause: the closing instruction gave every call the same three example hints to copy, and fixed the first and last lines word for word ("I learned a bit more about you today." / "Come take a look when you get a minute. Talk tomorrow.").
+- Now: `CLOSING_STYLES` (10 kinds of hint: sound, smell/taste, light/weather, growing, a guessing question, making room, a riddle from one of their words, something waiting, the companion's mood, company). Each call takes the next style by call count, so two calls in a row never end the same way and a style only returns after ten calls. No example sentences; the companion writes its own words from today's answer, and the sign-off must be phrased freshly.
+- The companion's last two lines from each of the last three answered calls (`closingsFromTranscripts`, decrypted transcripts) go into the prompt as "never repeat these lines, images or wording". Fails safe: any error there just skips the list.
+- Applies to daily calls, goal calls and Reflections (they share the closing section). +3 tests.
 ### 5ag. Every call leaves a mark: today's sky, the after-call chime, pictures on the memory wall (2026-12-02)
 
 - **Why:** Derrick's gratitude call (the weather, going outside, his friend Gabby) changed nothing in the town. Each theme has only 2 town items + 1 ambient (`chooseDelta`), so once a player has found them a call on that theme adds nothing.
