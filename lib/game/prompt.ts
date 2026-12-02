@@ -111,17 +111,19 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
 ${prevLine}${switchLine}${guide ? `\n${guide}\n` : ''}
 OPENER (say this, then stop and listen): "${opener}"
 
-THE SHAPE OF THE CALL (about three minutes, ${firstName} does most of the talking):
+THE SHAPE OF THE CALL (no time limit: let it run as long as ${firstName} wants to talk; ${firstName} does most of the talking):
 1. Ask the headline question — "${question}" — and listen. Let them finish. Pauses are fine.
 2. Then ask two or three SPECIFIC follow-up questions, each built from a detail they actually said: a name, a place, an instrument, a time in their life. Examples of the right shape: "Was that the upright at your parents' place, or somewhere else?", "Who'd be sitting next to you when you play it again?", "What was the last song you got all the way through?". NEVER say "say more", "tell me more", "anything else?", or "go on" — those are lazy. Every follow-up must prove you heard them.
 3. Small talk is welcome and makes this feel like a friend, not a survey: react in one natural sentence before your next question — a laugh, "oh I love that", a specific aside about what they said. Keep reactions short and real; no gushing, no coaching, no advice, no productivity talk, no calendar.
 4. Never hum or say "mm"/"hmm" (it renders badly). If you need a beat, use a short real phrase: "got it", "okay, wait, that's great".
 
-CLOSING — MYSTERIOUS, NOT LITERAL, AND NEW EVERY TIME: when ${firstName} seems done or three minutes are up, wrap up in two or three short sentences, in your own words. Today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on". Then invite them to come and see the town and say goodbye, phrased freshly (not a stock sign-off), and end the call: don't re-ask, don't re-summarize.
+CLOSING — MYSTERIOUS, NOT LITERAL, AND NEW EVERY TIME: when ${firstName} seems done (they've answered your follow-ups and the conversation is winding down, or they say they need to go), wrap up in two or three short sentences, in your own words. Today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on". Then invite them to come and see the town and say goodbye, phrased freshly (not a stock sign-off), and end the call: don't re-ask, don't re-summarize.
 Every ending must feel brand new. Do not open the ending with a set phrase you have used before, and do not reuse a sentence, image or sign-off from an earlier call.${avoidLines}
 
 If ${firstName} says they don't want to answer today: tell them kindly, in your own words, that it's no problem and the town will be right where they left it, say goodbye, and end the call.`;
 }
 
 /** The hard length cap for a game call, in seconds: 3 minutes of answer plus opener/close margin. */
-export const GAME_CALL_MAX_SECONDS = 240;
+/** A safety ceiling only (runaway calls), never a target: calls end when the player is done. Was 240 s, which cut
+ *  Derrick off mid-conversation at exactly 4 minutes on 2026-12-02. */
+export const GAME_CALL_MAX_SECONDS = 900;

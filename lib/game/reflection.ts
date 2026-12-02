@@ -10,7 +10,20 @@ import { gameQueries, userQueries } from '../db';
 import { companionVoice } from './calls';
 import { avatarById, townObjectById, ambientById, accessoryById, companionPersona } from './catalog';
 
-export const REFLECTION_MAX_CHARS = 420;
+export const REFLECTION_MAX_CHARS = 600;
+
+/**
+ * End the reflection at its last full sentence within `max` characters (it used to be chopped mid-word at 420:
+ * "So I guess I'm wondering: what's one th", Derrick 2026-12-02). Falls back to the last whole word + "…".
+ */
+export function trimToSentence(text: string, max = REFLECTION_MAX_CHARS): string {
+  const t = text.trim();
+  if (t.length <= max && /[.!?…"”')]$/.test(t)) return t;
+  const cut = t.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '), /[.!?]$/.test(cut) ? cut.length - 1 : -1);
+  if (end > 15) return cut.slice(0, end + 1).trim();
+  return cut.replace(/\s+\S*$/, '').trim() + '…';
+}
 
 /** Model seam: (system, user) → text. Tests inject their own. */
 export type Reflector = (system: string, user: string) => Promise<string>;
@@ -51,11 +64,30 @@ export function fallbackReflection(firstName: string, item: { name: string; desc
   return `${because}${item.name.toLowerCase()} showed up here. ${item.desc} I think it is a small way of keeping that close, ${firstName}. What would it take to give it a little more room today?`;
 }
 
+// one reflection per item, ever: the card can open twice at once (reveal + "Show me"), and two parallel writes made
+// the screen show one version while the voice read the other (Derrick, 2026-12-02: "the audio doesn't match the text")
+const writing = new Map<string, Promise<{ text: string; button: string | null; cached: boolean } | null>>();
+
 /** The reflection text for one of the player's items (cached after the first call). */
 export async function reflectionFor(userId: number, itemRowId: number, reflect: Reflector = defaultReflector): Promise<{ text: string; button: string | null; cached: boolean } | null> {
+  const key = `${userId}:${itemRowId}`;
+  const busy = writing.get(key); if (busy) return busy;
+  const p = reflectionOnce(userId, itemRowId, reflect).finally(() => writing.delete(key));
+  writing.set(key, p);
+  return p;
+}
+
+async function reflectionOnce(userId: number, itemRowId: number, reflect: Reflector): Promise<{ text: string; button: string | null; cached: boolean } | null> {
   const row = gameQueries.getItemRow(userId, itemRowId);
   if (!row) return null;
-  if (row.reflection) return { ...splitReflection(row.reflection), cached: true };
+  if (row.reflection) {
+    const saved = splitReflection(row.reflection);
+    // repair an older reflection that was chopped mid-word: end it at its last full sentence, and drop the clip of
+    // the chopped version so the voice is made again from the repaired text
+    const fixed = trimToSentence(saved.text);
+    if (fixed !== saved.text) { gameQueries.setItemReflection(userId, itemRowId, saved.button ? `${fixed}${BUTTON_MARK}${saved.button}` : fixed); gameQueries.setItemVoice(userId, itemRowId, null); return { text: fixed, button: saved.button, cached: true }; }
+    return { ...saved, cached: true };
+  }
   const def = row.kind === 'town' ? townObjectById(row.item_id) : row.kind === 'ambient' ? ambientById(row.item_id) : accessoryById(row.item_id);
   if (!def) return null;
   const item = { name: def.name, desc: def.desc, note: row.note, kind: row.kind };
@@ -69,7 +101,7 @@ export async function reflectionFor(userId: number, itemRowId: number, reflect: 
       const { system, user: u } = buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
       const parsed = parseReflectionReply(await reflect(system, u));
       const out = parsed.text.replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
-      if (out.length > 20) { text = out.slice(0, REFLECTION_MAX_CHARS); button = parsed.button; }
+      if (out.length > 20) { text = trimToSentence(out); button = parsed.button; }
     } catch (e) { console.warn('[game] reflection failed:', e instanceof Error ? e.message : e); }
   }
   gameQueries.setItemReflection(userId, itemRowId, button ? `${text}${BUTTON_MARK}${button}` : text);

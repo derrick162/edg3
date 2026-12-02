@@ -3922,7 +3922,7 @@ export const gameQueries = {
     const r = getDb().prepare('SELECT voice FROM game_world_items WHERE id = ? AND user_id = ?').get(id, userId) as { voice: Buffer | null } | undefined;
     return r?.voice ? Buffer.from(r.voice) : undefined;
   },
-  setItemVoice: (userId: number, id: number, bytes: Buffer): void => {
+  setItemVoice: (userId: number, id: number, bytes: Buffer | null): void => {
     getDb().prepare('UPDATE game_world_items SET voice = ? WHERE id = ? AND user_id = ?').run(bytes, id, userId);
   },
   listItems: (userId: number): GameWorldItem[] =>
