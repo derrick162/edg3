@@ -88,6 +88,15 @@ export const VOICES_11LABS = {
     similarityBoost: 0.75,
     speed: 0.95,
   },
+  // Orbit (a04): ElevenLabs library voice https://elevenlabs.io/voices/CUvmi6RSy4BQr6vnMyEw (Derrick, 2026-12-01). Same My Voices rule.
+  orbit: {
+    provider: '11labs' as const,
+    voiceId: 'CUvmi6RSy4BQr6vnMyEw',
+    model: 'eleven_turbo_v2_5',
+    stability: 0.5,
+    similarityBoost: 0.75,
+    speed: 0.95,
+  },
 
   daniel: {
 

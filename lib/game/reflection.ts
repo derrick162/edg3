@@ -7,7 +7,7 @@
  * device's speech voice.
  */
 import { gameQueries, userQueries } from '../db';
-import { VOICES_11LABS } from '../vapi';
+import { companionVoice } from './calls';
 import { avatarById, townObjectById, ambientById, accessoryById } from './catalog';
 
 export const REFLECTION_MAX_CHARS = 420;
@@ -65,10 +65,10 @@ const ELEVEN_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
 export function voiceAvailable(): boolean { return !!process.env.ELEVENLABS_API_KEY; }
 
 /** ElevenLabs TTS in the companion's voice (GAME_VOICE_ID, default = Vinyl's call voice, VOICES_11LABS.vinyl). mp3 bytes or null. */
-export async function synthesizeVoice(text: string): Promise<Buffer | null> {
+export async function synthesizeVoice(text: string, avatarId: string | null = null): Promise<Buffer | null> {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return null;
-  const voiceId = process.env.GAME_VOICE_ID || VOICES_11LABS.vinyl.voiceId; // the same ElevenLabs voice the game calls use
+  const voiceId = process.env.GAME_VOICE_ID || companionVoice(avatarId).voiceId; // the same ElevenLabs voice this companion's calls use
   const res = await fetch(`${ELEVEN_URL}/${voiceId}?output_format=mp3_44100_64`, {
     method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
     body: JSON.stringify({ text, model_id: 'eleven_turbo_v2_5', voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.3 } }),
@@ -84,7 +84,7 @@ export async function voiceFor(userId: number, itemRowId: number): Promise<{ byt
   if (!voiceAvailable()) return null;
   const r = await reflectionFor(userId, itemRowId);
   if (!r) return null;
-  const bytes = await synthesizeVoice(r.text);
+  const bytes = await synthesizeVoice(r.text, gameQueries.getPlayer(userId)?.avatar_id ?? null);
   if (!bytes) return null;
   gameQueries.setItemVoice(userId, itemRowId, bytes);
   return { bytes, mime: 'audio/mpeg' };

@@ -50,3 +50,14 @@ describe('reflection', () => {
     expect(r?.text).not.toMatch(/—/); expect(r?.text).toMatch(/comes back around|coming back around/);
   });
 });
+
+describe('companion voices', () => {
+  it("Vinyl and Orbit have their own ElevenLabs voices; other companions borrow Vinyl's", async () => {
+    const { companionVoice, gameCallTuning } = await import('./calls');
+    expect(companionVoice('a01').voiceId).toBe('PIGsltMj3gFMR34aFDI3');
+    expect(companionVoice('a04').voiceId).toBe('CUvmi6RSy4BQr6vnMyEw');
+    expect(companionVoice('a07').voiceId).toBe(companionVoice('a01').voiceId);
+    expect(companionVoice(null).voiceId).toBe(companionVoice('a01').voiceId);
+    expect(gameCallTuning('a04')).toMatchObject({ voice: { provider: '11labs', voiceId: 'CUvmi6RSy4BQr6vnMyEw' }, startSpeakingWaitSeconds: 1.4 });
+  });
+});

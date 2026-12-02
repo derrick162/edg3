@@ -32,10 +32,12 @@ export const GAME_CALL_GRACE_MINUTES = 5;
  * there): the ElevenLabs Edge voice (v1's briefings are TEMPORARILY on Azure, which Derrick heard as
  * "robotic" on the first game call, 2026-12-01) and a 1.4s start-speaking wait so Edge doesn't cut in.
  */
-export const GAME_CALL_TUNING = {
-  voice: { ...VOICES_11LABS.vinyl },   // Vinyl's own voice (was the Edge voice, daniel)
-  startSpeakingWaitSeconds: 1.4,
-} as const;
+/** Each companion speaks with its own ElevenLabs voice; companions without one yet borrow Vinyl's. */
+export const COMPANION_VOICES: Record<string, keyof typeof VOICES_11LABS> = { a01: 'vinyl', a04: 'orbit' };
+export function companionVoice(avatarId: string | null | undefined) { return VOICES_11LABS[COMPANION_VOICES[avatarId ?? ''] ?? 'vinyl']; }
+/** Call tuning for a companion: its voice + the patient turn-taking. */
+export function gameCallTuning(avatarId: string | null | undefined) { return { voice: { ...companionVoice(avatarId) }, startSpeakingWaitSeconds: 1.4 } as const; }
+export const GAME_CALL_TUNING = gameCallTuning('a01');
 
 /** Pure: the question for a player's next call, given their call history. */
 export interface NextQuestion {
@@ -150,7 +152,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
       systemPrompt,            // promptOverride — the game prompt wins precedence
       false,                   // recordCall — no audio needed for the game
       GAME_CALL_MAX_SECONDS,   // ≤3 min answer + margin
-      GAME_CALL_TUNING,        // Edge's ElevenLabs voice + patient turn-taking (same as Edg3 AI calls)
+      gameCallTuning(player.avatar_id),   // the companion's own ElevenLabs voice + patient turn-taking
     );
     if (call.id) briefingQueries.update(briefingId, { vapi_call_id: call.id });
     console.log(`[game] Vapi game call initiated for user ${userId}: ${call.id} (${trigger})`);
