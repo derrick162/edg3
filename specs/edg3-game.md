@@ -252,6 +252,12 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **Derrick's overhead review:** the slope spheres read as green discs and the earth patches as random circles, so both are gone; the lawn plane simply runs 15 m past the hedge and the tree clusters stay. Landmark rings dimmed. The gratitude tree is an upright cutout, so from the overhead camera it flattens to a strip: a 3D tree asset would fix that. Fountain water is a dedicated dark reflective material (the pack's cyan stayed through the first retint).
 - **Still placeholders:** workshop = pack GLB as before; pond bank procedural; no pack meshes exist for the planter/signpost (procedural), and the prop sheets are images, not meshes.
 
+### 5ac. Water + the wall hoop, from Derrick's review (2026-12-02)
+
+- **Fountain water** read as black at dusk (high metalness against the dim environment map). Now pale translucent aqua (`0xaadfe3`, opacity 0.72, soft gloss) matched to Derrick's reference render; the basin floor shows through.
+- **Pond.** The old pond was sunk 7 cm below a lawn plane that sits at -1 cm, so the water was hidden and the per-tile stone rims z-fought the grass: from overhead it read as a grey slab with a fence (the brass railings). Rebuilt as one rounded sheet: the '~' tile union outline, Chaikin-smoothed x3, as a ShapeGeometry 1.6 cm above the turf (points must be (x, -z) with rotateX(-90°) or the normal faces down and the water is culled); a sandy earth bank offset 42 cm outward along the curve normals and a darker wet lip 12 cm in; lily pads on top; reeds unchanged. Railings/bollards removed from the decor. Water items (rowboat) bob at 2 cm. The Harbour's sea keeps the old tile layer.
+- **Hoop.** Wall items were 32 px billboards that cut into the wall at an angle with the ball floating beside them. `buildItem(..., mode: 'wall')`: the hoop is real geometry (bracket, backboard with target square, rim plate, orange torus rim, wireframe net, a seamed ball on the ground that bounces higher when the player is near); other wall items (mural) hang as flat plaques. `mountItem` turns the group so local +z faces away from the wall (east +90°, west -90°, south 0, north 180°).
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

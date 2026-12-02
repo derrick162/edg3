@@ -170,20 +170,21 @@ export default function Town3D(props: Town3DProps) {
     const floating: Array<{ g: THREE.Group; phase: number }> = [];
     const mountItem = (g: THREE.Group, it: CanvasTownItem) => {
       if (!it.place) return;
-      const hideBase = () => g.children.forEach(c => { const m = c as THREE.Mesh; if (m.isMesh && (m.geometry.type === 'CylinderGeometry' || m.geometry.type === 'RingGeometry')) m.visible = false; });
+      const hideBase = () => g.children.forEach(c => { const m = c as THREE.Mesh; if (m.isMesh && m.name !== 'keep' && (m.geometry.type === 'CylinderGeometry' || m.geometry.type === 'RingGeometry')) m.visible = false; });
       if (it.place === 'wall') {
         const b = buildings3d(def).find(b => (it.x === b.tx + 3 || it.x === b.tx - 1) && it.y >= b.ty && it.y <= b.ty + 2) ?? buildings3d(def).find(b => (it.y === b.ty + 3 || it.y === b.ty - 1) && it.x >= b.tx && it.x <= b.tx + 2);
         if (!b) return;
         hideBase();
-        if (it.x === b.tx + 3) g.position.set(b.tx + 3 + 0.06, 1.35, it.y + 0.5);
-        else if (it.x === b.tx - 1) g.position.set(b.tx - 0.06, 1.35, it.y + 0.5);
-        else if (it.y === b.ty + 3) g.position.set(it.x + 0.5, 1.35, b.ty + 3 + 0.06);
-        else g.position.set(it.x + 0.5, 1.35, b.ty - 0.06);
+        // sit on the wall face and turn so the item's local +z points away from the wall
+        if (it.x === b.tx + 3) { g.position.set(b.tx + 3 + 0.02, 1.35, it.y + 0.5); g.rotation.y = Math.PI / 2; }
+        else if (it.x === b.tx - 1) { g.position.set(b.tx - 0.02, 1.35, it.y + 0.5); g.rotation.y = -Math.PI / 2; }
+        else if (it.y === b.ty + 3) { g.position.set(it.x + 0.5, 1.35, b.ty + 3 + 0.02); g.rotation.y = 0; }
+        else { g.position.set(it.x + 0.5, 1.35, b.ty - 0.02); g.rotation.y = Math.PI; }
       } else if (it.place === 'water') {
         const n = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dy]) => ({ x: it.x + dx, y: it.y + dy })).find(t => def.rows[t.y]?.[t.x] === '~');
         if (!n) return;
         hideBase();
-        g.position.set(n.x + 0.5, -0.03, n.y + 0.5); floating.push({ g, phase: (it.x * 7 + it.y * 3) % 6 });
+        g.position.set(n.x + 0.5, 0.02, n.y + 0.5); floating.push({ g, phase: (it.x * 7 + it.y * 3) % 6 });
       }
     };
     const syncItems = (list: CanvasTownItem[]) => {
@@ -192,7 +193,7 @@ export default function Town3D(props: Town3DProps) {
       for (const it of list) {
         const existing = items.get(it.id);
         if (existing) { existing.item = it; continue; } // keep discovered/near state fresh (the "!" bubble goes away once seen)
-        const h = buildItem(it.sprite as ObjectSprite, it.x, it.y, it.itemId); mountItem(h.group, it); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it }));
+        const h = buildItem(it.sprite as ObjectSprite, it.x, it.y, it.itemId, it.place === 'wall' ? 'wall' : 'ground'); mountItem(h.group, it); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it }));
       }
     };
 
@@ -354,7 +355,7 @@ export default function Town3D(props: Town3DProps) {
 
       // items
       for (const h of items.values()) h.update(t, fdt, { isNew: !h.item.discovered, near: h.item.id === nearId, playing: h.item.id === p.activeItemId });
-      for (const f of floating) { f.g.position.y = -0.03 + Math.sin(t * 1.3 + f.phase) * 0.03; f.g.rotation.z = Math.sin(t * 0.9 + f.phase) * 0.03; }
+      for (const f of floating) { f.g.position.y = 0.02 + Math.sin(t * 1.3 + f.phase) * 0.025; f.g.rotation.z = Math.sin(t * 0.9 + f.phase) * 0.03; }
 
       // ambient particles
       const kind = p.particles;

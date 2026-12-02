@@ -99,11 +99,7 @@ export const DECOR: Decor[] = [
   { sprite: 'planterBlue', x: 27, y: 6, w: 1.4, solid: true },
   // a blank signpost at the bottom-left junction
   { sprite: 'signpost', x: 13, y: 14, w: 1.1, solid: true },
-  // pond edge: bollards + railings (matches the water collision), gold trees
-  { sprite: 'bollard', x: 26, y: 13, w: 0.6, solid: true },
-  { sprite: 'bollard', x: 29, y: 13, w: 0.6, solid: true },
-  { sprite: 'railing', x: 27, y: 13, w: 1.7, solid: true },
-  { sprite: 'railing', x: 28, y: 18, w: 1.7, solid: true },
+  // pond edge: gold trees (the brass railings read as a fence from overhead; the earth bank marks the edge now)
   { sprite: 'treeGold', x: 30, y: 14, w: 2.2, solid: true },
   { sprite: 'treeGold', x: 29, y: 18, w: 2.2, solid: true },
   // gold trees at building corners

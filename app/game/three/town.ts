@@ -146,46 +146,70 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   group.add(box(0.08, 0.06, maxY - minY, kerbMat, minX, 0.03, (minY + maxY) / 2), box(0.08, 0.06, maxY - minY, kerbMat, maxX, 0.03, (minY + maxY) / 2));
   // pond
   const waterMat = track(MAT.water(waterTex));
-  const fountainWaterMat = track(new THREE.MeshStandardMaterial({ map: waterTex, color: 0x2a4a52, emissive: 0x06161c, emissiveIntensity: 0.3, roughness: 0.08, metalness: 0.7, transparent: true, opacity: 0.92, envMapIntensity: 1.8 }));   // dark reflective basin water (prop sheet)
+  const fountainWaterMat = track(new THREE.MeshStandardMaterial({ map: waterTex, color: 0xaadfe3, emissive: 0x3a8a92, emissiveIntensity: 0.32, roughness: 0.28, metalness: 0.04, transparent: true, opacity: 0.72, depthWrite: false, envMapIntensity: 1.1 }));   // pale translucent aqua: the limestone basin floor shows through (Derrick's reference); the near-black dusk version read as black
   // pond ('~' tiles, bottom-right lawn): was a flat bright-cyan slab at lawn level ("a blue patch that glimmers").
   // Now dark, reflective water sunk 7 cm below the turf, a sloped earth bank all round, lily pads, reeds on the bank.
   const pondTiles = tilesOf('~', def);
-  const pondMat = track(new THREE.MeshStandardMaterial({ map: waterTex, color: 0x24506a, emissive: 0x06202c, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.94, envMapIntensity: 1.6 }));
-  const water = tileLayer(pondTiles, -0.07, pondMat); if (water) group.add(water);
   const isPond = (x: number, y: number) => def.rows[y]?.[x] === '~';
-  if (def.water === 'pond') { const bankMat = track(new THREE.MeshStandardMaterial({ color: 0x3b3328, roughness: 1 }));
-    const quads: THREE.BufferGeometry[] = [];
-    const quad = (a: number[], b: number[], c: number[], d: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); g.computeVertexNormals(); return g; };
-    const BW = 0.38, YT = 0.005, YB = -0.075; // bank width on the lawn, top (turf) and bottom (water) heights
+  if (def.water === 'pond') {
+    // The pond is one rounded sheet of water sitting just above the turf (the lawn plane is at -0.01, so anything sunk
+    // below it is hidden: the old sunken water + per-tile stone rims z-fought the grass and read as a grey slab from
+    // overhead). Outline = the '~' tile union, smoothed (Chaikin x3); a sandy earth bank offset outward along the
+    // curve's normals; a darker wet lip just inside it; lily pads on the water; reeds come with the foliage pass.
+    const key = (x: number, z: number) => `${x},${z}`;
+    const edges = new Map<string, [number, number]>();
     for (const t of pondTiles) {
       const x0 = t.x, x1 = t.x + 1, z0 = t.y, z1 = t.y + 1;
-      // one sloped strip per open edge, running from the water level at the tile edge up to the turf BW outside it
-      if (!isPond(t.x, t.y - 1)) quads.push(quad([x0, YB, z0], [x1, YB, z0], [x1, YT, z0 - BW], [x0, YT, z0 - BW]));
-      if (!isPond(t.x, t.y + 1)) quads.push(quad([x1, YB, z1], [x0, YB, z1], [x0, YT, z1 + BW], [x1, YT, z1 + BW]));
-      if (!isPond(t.x - 1, t.y)) quads.push(quad([x0, YB, z1], [x0, YB, z0], [x0 - BW, YT, z0], [x0 - BW, YT, z1]));
-      if (!isPond(t.x + 1, t.y)) quads.push(quad([x1, YB, z0], [x1, YB, z1], [x1 + BW, YT, z1], [x1 + BW, YT, z0]));
-      // outer corner wedges so the bank has no notches
-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-        if (isPond(t.x + sx, t.y) || isPond(t.x, t.y + sz)) continue;
-        const cx = sx < 0 ? x0 : x1, cz = sz < 0 ? z0 : z1;
-        const a = [cx, YB, cz], b = [cx + sx * BW, YT, cz], c = [cx + sx * BW, YT, cz + sz * BW], d = [cx, YT, cz + sz * BW];
-        quads.push((sx * sz < 0) ? quad(a, b, c, d) : quad(a, d, c, b));
-      }
+      if (!isPond(t.x, t.y - 1)) edges.set(key(x0, z0), [x1, z0]);
+      if (!isPond(t.x + 1, t.y)) edges.set(key(x1, z0), [x1, z1]);
+      if (!isPond(t.x, t.y + 1)) edges.set(key(x1, z1), [x0, z1]);
+      if (!isPond(t.x - 1, t.y)) edges.set(key(x0, z1), [x0, z0]);
     }
-    const bankGeo = mergeGeometries(quads, false); quads.forEach(q => q.dispose());
-    if (bankGeo) { const bank = new THREE.Mesh(bankGeo, bankMat); (bankMat as THREE.MeshStandardMaterial).side = THREE.DoubleSide; group.add(bank); }
-    // lily pads
+    let loop: Array<[number, number]> = [];
+    if (edges.size) {
+      const first = edges.keys().next().value as string; let cur = first.split(',').map(Number) as [number, number];
+      for (let i = 0; i < edges.size + 1; i++) { loop.push(cur); const nxt = edges.get(key(cur[0], cur[1])); if (!nxt) break; cur = nxt; if (key(cur[0], cur[1]) === first) break; }
+    }
+    for (let it = 0; it < 3; it++) {   // Chaikin corner cutting
+      const out: Array<[number, number]> = [];
+      for (let i = 0; i < loop.length; i++) { const a = loop[i], b = loop[(i + 1) % loop.length]; out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+      loop = out;
+    }
+    const area = loop.reduce((acc, a, i) => { const b = loop[(i + 1) % loop.length]; return acc + (a[0] * b[1] - b[0] * a[1]); }, 0);
+    const sign = area > 0 ? 1 : -1;   // so the offset always points outward
+    const offset = (d: number) => loop.map((pt, i) => {
+      const p0 = loop[(i - 1 + loop.length) % loop.length], p1 = loop[(i + 1) % loop.length];
+      const tx = p1[0] - p0[0], tz = p1[1] - p0[1], len = Math.hypot(tx, tz) || 1;
+      return [pt[0] + sign * (tz / len) * d, pt[1] - sign * (tx / len) * d] as [number, number];
+    });
+    const shapeOf = (pts: Array<[number, number]>, hole?: Array<[number, number]>) => {
+      const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+      if (hole) sh.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))));
+      const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2);   // shape (x, -z) rotated -90° about x lands on the ground with its normal facing UP (the +90° version faced down and was culled)
+      return g;
+    };
+    if (loop.length) {
+      const bank = offset(0.42), lip = offset(0.12);
+      const bankMat = track(new THREE.MeshStandardMaterial({ color: 0x8a7a5c, roughness: 1 }));          // sandy earth bank
+      const lipMat = track(new THREE.MeshStandardMaterial({ color: 0x5a4c3a, roughness: 1 }));           // wet earth at the water's edge
+      const bankMesh = new THREE.Mesh(shapeOf(bank, lip), bankMat); bankMesh.position.y = 0.012; group.add(bankMesh);
+      const lipMesh = new THREE.Mesh(shapeOf(lip, loop), lipMat); lipMesh.position.y = 0.014; group.add(lipMesh);
+      const pondMat = track(new THREE.MeshStandardMaterial({ map: waterTex, color: 0x8ec4d2, emissive: 0x2d6c7c, emissiveIntensity: 0.3, roughness: 0.28, metalness: 0.05, transparent: true, opacity: 0.95, envMapIntensity: 1.1 }));
+      const waterMesh = new THREE.Mesh(shapeOf(loop), pondMat); waterMesh.position.y = 0.016; group.add(waterMesh);
+    }
     const padMat = track(new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.8 }));
     pondTiles.forEach((t, i) => {
       if (hash01(t.x, t.y, 81) > 0.45) return;
       const r = 0.1 + hash01(t.x, t.y, 82) * 0.1;
       const pad = new THREE.Mesh(new THREE.CircleGeometry(r, 14, 0.4, Math.PI * 1.8), padMat);
       pad.rotation.x = -Math.PI / 2; pad.rotation.z = hash01(t.x, t.y, 83) * Math.PI * 2;
-      pad.position.set(t.x + 0.25 + hash01(t.x, t.y, 84) * 0.5, -0.062, t.y + 0.25 + hash01(t.x, t.y, 85 + i) * 0.5);
+      pad.position.set(t.x + 0.25 + hash01(t.x, t.y, 84) * 0.5, 0.022, t.y + 0.25 + hash01(t.x, t.y, 85 + i) * 0.5);
       group.add(pad);
     });
+  } else {
+    const pondMat = track(new THREE.MeshStandardMaterial({ map: waterTex, color: 0x24506a, emissive: 0x06202c, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.94, envMapIntensity: 1.6 }));
+    const water = tileLayer(pondTiles, -0.07, pondMat); if (water) group.add(water);
   }
-  if (def.water === 'pond') for (const t of tilesOf('~', def)) { const rim = box(1.04, 0.1, 1.04, track(MAT.stone()), t.x + 0.5, -0.06, t.y + 0.5); group.add(rim); }
 
   // ── fountain ──
   const stone = track(MAT.stone()), brass = track(MAT.brass());

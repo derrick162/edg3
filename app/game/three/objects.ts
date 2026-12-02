@@ -68,7 +68,7 @@ function buildPhotoStand(group: THREE.Group, track: <T extends { dispose(): void
   return top;
 }
 
-export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?: string): ItemHandle {
+export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?: string, mode: 'ground' | 'wall' = 'ground'): ItemHandle {
   const group = new THREE.Group(); group.position.set(tx + 0.5, 0, ty + 0.5);
   const disposables: Array<{ dispose(): void }> = [];
   const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
@@ -85,7 +85,28 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?:
   let top = 1.0;
   let disposed = false;
   let glb: THREE.Object3D | null = null;
-  if (sprite === 'recordPlayer') {
+  let ball: THREE.Mesh | null = null;
+  if (sprite === 'hoop' && mode === 'wall') {
+    // A real hoop on the wall (the 32 px billboard clipped into the wall and floated its ball beside it). Local +z faces
+    // away from the wall; the group origin sits on the wall face at backboard height (mountItem places + turns it).
+    const white = track(new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 }));
+    const red = track(new THREE.MeshStandardMaterial({ color: 0xd8342c, roughness: 0.6 }));
+    const orange = track(new THREE.MeshStandardMaterial({ color: 0xe8702a, roughness: 0.5, metalness: 0.2 }));
+    const iron = track(new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.6, metalness: 0.4 }));
+    const m = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => { const mm = new THREE.Mesh(g, mat); mm.position.set(x, y, z); group.add(mm); return mm; };
+    m(new THREE.BoxGeometry(0.1, 0.1, 0.16), iron, 0, 0.1, 0.08);                                   // wall bracket
+    m(new THREE.BoxGeometry(0.9, 0.62, 0.04), white, 0, 0.12, 0.17);                                 // backboard
+    for (const [w, h, x, y] of [[0.5, 0.03, 0, 0.3], [0.5, 0.03, 0, 0.0], [0.03, 0.33, -0.235, 0.15], [0.03, 0.33, 0.235, 0.15]] as const) m(new THREE.BoxGeometry(w, h, 0.012), red, x, y, 0.195); // target square
+    m(new THREE.BoxGeometry(0.9, 0.03, 0.012), red, 0, -0.18, 0.195);                               // bottom edge stripe
+    m(new THREE.BoxGeometry(0.12, 0.05, 0.1), orange, 0, -0.13, 0.24);                              // rim plate
+    const rim = m(new THREE.TorusGeometry(0.23, 0.016, 10, 28), orange, 0, -0.13, 0.5); rim.rotation.x = Math.PI / 2;
+    const netGeo = new THREE.CylinderGeometry(0.22, 0.13, 0.36, 12, 4, true);
+    const net = m(netGeo, track(new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.75 })), 0, -0.32, 0.5);
+    net.rotation.y = Math.PI / 12; net.name = 'keep';   // mountItem hides cylinder plinths; the net is one
+    ball = m(new THREE.SphereGeometry(0.12, 16, 12), orange, 0.35, -1.35 + 0.12, 0.85);              // the ball on the ground, bounces
+    for (const rz of [0, Math.PI / 2]) { const seam = new THREE.Mesh(new THREE.TorusGeometry(0.121, 0.006, 6, 24), iron); seam.rotation.set(rz, 0, rz ? 0 : 0); ball.add(seam); }
+    top = 0.55;
+  } else if (sprite === 'recordPlayer') {
     const placeholder = new THREE.Group(); group.add(placeholder);
     const wood = track(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.75 }));
     const dark = track(new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 }));
@@ -123,6 +144,16 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?:
   } else if (sprite === 'snapshot' && itemId?.startsWith('photo:')) {
     const [, mode, stand, size, ...rest] = itemId.split(':');
     top = buildPhotoStand(group, track, { mode: mode as 'upright' | 'flat', stand: stand as 'easel' | 'table', size: Number(size) || 1, assetUrl: rest.join(':') }, () => disposed);
+  } else if (mode === 'wall') {
+    // other wall items (the mural) hang flat against the wall as a plaque instead of a camera-facing sprite that cuts into it
+    const tex = track(artTexture(sprite));
+    const plaqueMat = track(new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.05, roughness: 0.8 }));
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), plaqueMat); plaque.position.z = 0.03; group.add(plaque);
+    if (itemId) new THREE.TextureLoader().load(`/api/game/art/${encodeURIComponent(itemId)}`, (t) => {
+      if (disposed) { t.dispose(); return; }
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; track(t); plaqueMat.map = t; plaqueMat.needsUpdate = true;
+    }, undefined, () => { /* keep the drawing */ });
+    top = 0.7;
   } else {
     const tex = track(artTexture(sprite));
     const billMat = track(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));
@@ -150,6 +181,7 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?:
       ringMat.opacity += (target - ringMat.opacity) * Math.min(1, dt * 8);
       ringMat.color.set(s.isNew ? 0xfbbf24 : 0xffffff);
       if (platter) platter.rotation.y += (s.playing ? 2.6 : 0) * dt;
+      if (ball) { const ph = (t * 1.6) % (Math.PI * 2); ball.position.y = -1.35 + 0.12 + Math.abs(Math.sin(ph)) * (s.near || s.isNew ? 0.45 : 0.12); ball.rotation.z -= dt * 1.5; }
       notes.forEach((n, i) => { const ph = ((t * 0.5) + i / 3) % 1; (n.material as THREE.SpriteMaterial).opacity = s.playing ? 1 - ph : 0; n.position.set(0.18 + Math.sin(t * 2 + i) * 0.12, 1.0 + ph * 0.9, 0.05); });
     },
     dispose() { disposed = true; group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); if (glb) disposeObject(glb); disposables.forEach(d => d.dispose()); notes = []; },
