@@ -148,6 +148,14 @@ export default function GamePage() {
   const [chatHidden, setChatHidden] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { try { if (localStorage.getItem('edg3-game-chat-hidden') === '1') setChatHidden(true); } catch { /* private mode */ } }, []);
+  // Phones: Safari zooms the page on a double tap or when a text box gets focus and keeps that zoom, which pushed the HUD off
+  // the left edge and the D-pad under the toolbar on an iPhone. The town is a fixed full-screen scene, so lock the page scale
+  // while the game is open (setting the meta also snaps an existing zoom back to 1) and restore the site default on leave.
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]'); if (!meta) return;
+    const prev = meta.content; meta.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
+    return () => { meta.content = prev; };
+  }, []);
   // phones get the ✦ button; a mouse gets "click" (a left click on the town does what E does)
   const [touch, setTouch] = useState(false);
   useEffect(() => { try { setTouch(window.matchMedia('(pointer: coarse)').matches); } catch { /* no matchMedia */ } }, []);
@@ -385,7 +393,7 @@ export default function GamePage() {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden', display: 'flex' }}>
+    <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', overflow: 'hidden', display: 'flex', touchAction: 'manipulation' }}>
       <style>{`@media (hover: hover) and (pointer: fine) { .game-touch { display: none !important; } }
         .game-banner { top: 58px; } .game-near { bottom: 96px; }
         @keyframes zo-home-in { from { opacity: 0; } to { opacity: 1; } }
