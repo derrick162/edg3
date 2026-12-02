@@ -424,6 +424,18 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const windowPos = new THREE.Vector3(WX + 0.25, 0, wz + 0.95);   // a step back from the sill, a little right of the window's centre
     let atWindow = false, walking: 'none' | 'toWindow' | 'toSeat' = 'none';
     const walkFrom = new THREE.Vector3(); let walkT = 0;
+    // the route between the chair and the window goes round the chair, not through its back: a step out in front of
+    // the seat, round the chair's right side (the side table is on the left), up the room, then across to the window
+    const seatFront = new THREE.Vector3(), seatSide = new THREE.Vector3(), roomMid = new THREE.Vector3(0.45, 0, -0.35);
+    let walkPath: THREE.Vector3[] = []; let walkLeg = 0; let yawGoal = 0;
+    const routeTo = (win: boolean) => {
+      seatFront.set(seatPos.x + Math.sin(seatYaw - (rig?.yawOffset ?? 0)) * 0.6, 0, seatPos.z + Math.cos(seatYaw - (rig?.yawOffset ?? 0)) * 0.6);
+      seatSide.set(0.45, 0, seatFront.z);
+      const out = [seatFront, seatSide, roomMid, windowPos];
+      return win ? out : [roomMid, seatSide, seatFront, seatPos];
+    };
+    const turnToward = (r: CharacterRig, from: THREE.Vector3, to: THREE.Vector3) => { yawGoal = Math.atan2(to.x - from.x, to.z - from.z) + r.yawOffset; };
+    const easeYaw = (r: CharacterRig, dt: number) => { let d = yawGoal - r.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.root.rotation.y += d * (1 - Math.exp(-dt * 9)); };
     loadAvatarRig(avatarId, avatarSpriteUrl(avatarId) ?? '/game/avatars/body/vinyl.png').then(r => {
       if (cancelled) { r.dispose(); return; }
       rig = r;
@@ -452,7 +464,8 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
       const v = Math.max(120, Math.min(h, h - (insetRef.current || 0)));
       const vw = Math.max(160, Math.min(w, w - (rightRef.current || 0)));
       const portrait = v > vw;
-      const atWin = viewRef.current === 'window';
+      // the camera follows to the window only once the companion has rounded the chair (otherwise she walks out of frame)
+      const atWin = viewRef.current === 'window' && (atWindow || (walking === 'toWindow' && walkLeg >= 2));
       let fovVis: number; // vertical field of view across the visible part, degrees
       if (side) { fovVis = 40; camGoal.set(1.7, 1.15, 1.5); lookGoal.set(-0.55, 0.6, 0.45); }
       else if (atWin) {
@@ -521,19 +534,24 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
       // view change: walk to the window (or back to the chair), then settle into idle / sit
       const wantWin = viewRef.current === 'window';
       if (rig && walking === 'none' && wantWin !== atWindow) {
-        walking = wantWin ? 'toWindow' : 'toSeat'; walkFrom.copy(rig.root.position); walkT = 0; rig.setMode('walk');
-        const to = wantWin ? windowPos : seatPos; rig.root.rotation.y = Math.atan2(to.x - walkFrom.x, to.z - walkFrom.z) + rig.yawOffset;
+        walking = wantWin ? 'toWindow' : 'toSeat'; walkPath = routeTo(wantWin); walkLeg = 0; walkFrom.copy(rig.root.position); walkT = 0; rig.setMode('walk');
+        turnToward(rig, walkFrom, walkPath[0]);
       }
       if (rig && walking !== 'none') {
-        const to = walking === 'toWindow' ? windowPos : seatPos; const dist = walkFrom.distanceTo(to); walkT = Math.min(1, walkT + dt * 1.1 / Math.max(0.3, dist));
+        const to = walkPath[walkLeg]; const dist = walkFrom.distanceTo(to); walkT = Math.min(1, walkT + dt * 1.1 / Math.max(0.25, dist));
         rig.root.position.lerpVectors(walkFrom, to, walkT);
-        feet?.position.set(rig.root.position.x, 0.015, rig.root.position.z + (walking === 'toSeat' && walkT === 1 ? 0.42 : 0));
+        easeYaw(rig, dt);
+        feet?.position.set(rig.root.position.x, 0.015, rig.root.position.z);
         if (walkT === 1) {
-          atWindow = walking === 'toWindow'; walking = 'none';
-          if (atWindow) { rig.root.rotation.y = Math.PI + rig.yawOffset; rig.setMode('idle'); }
-          else { rig.root.rotation.y = seatYaw; rig.setMode(rig.canSit ? 'sit' : 'idle'); }
+          walkLeg++;
+          if (walkLeg < walkPath.length) { walkFrom.copy(to); walkT = 0; turnToward(rig, walkFrom, walkPath[walkLeg]); if (walking === 'toWindow' && walkLeg === 2) place(); }
+          else {
+            atWindow = walking === 'toWindow'; walking = 'none';
+            if (atWindow) { yawGoal = Math.PI + rig.yawOffset; rig.setMode('idle'); }
+            else { yawGoal = seatYaw; rig.root.rotation.y = seatYaw; rig.setMode(rig.canSit ? 'sit' : 'idle'); feet?.position.set(seatPos.x, 0.015, seatPos.z + 0.42); }
+          }
         }
-      }
+      } else if (rig && atWindow) easeYaw(rig, dt);   // finish the turn to the glass after the last step
       { const k = 1 - Math.exp(-dt * 3.2); camera.position.lerp(camGoal, k); lookNow.lerp(lookGoal, k); camera.lookAt(lookNow); }
       if (platter) platter.rotation.y += dt * 2.2;
       lampLight.intensity = 11 + Math.sin(t * 6.3) * 0.3;
