@@ -13,6 +13,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { daylight, localHour } from '../../lib/game/daylight';
+import { applySkyMood, type SkyMood } from '../../lib/game/skyMood';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { MAP_W, MAP_H } from '@/lib/game/town';
@@ -59,6 +60,8 @@ export interface Town3DProps {
   /** Screen position (CSS px inside this element) of the character's head + the stage size, for docked panels. */
   onAnchor?: (pos: { x: number; y: number; w: number; h: number } | null) => void;
   anchorWanted?: boolean;
+  /** today's sky after an answered call (lib/game/skyMood): tints the time-of-day lighting; null = an ordinary sky */
+  skyMood?: SkyMood | null;
 }
 
 const PLAYER_RADIUS = 0.26;
@@ -86,7 +89,8 @@ export default function Town3D(props: Town3DProps) {
 
     const scene = new THREE.Scene();
     // time of day: the player's local clock (lib/game/daylight.ts); ?hour= overrides for checks
-    let dl = daylight(localHour());
+    const lit = () => applySkyMood(daylight(localHour()), propsRef.current.skyMood ?? null);
+    let dl = lit(); let litMood = propsRef.current.skyMood ?? null;
     const sky = new THREE.Color(dl.sky);
     scene.background = sky; const fog = new THREE.Fog(sky, dl.fogNear, dl.fogFar); scene.fog = fog;
     // A soft studio environment so brushed brass and the pack's metals read instead of going black
@@ -393,7 +397,7 @@ export default function Town3D(props: Town3DProps) {
       // the ambient a little, so the overview reads as the whole lit town rather than a dark horizon
       // walking view a few degrees lower than before (4.4/5.0 → 4.0/5.4) so faces are seen less from above
       followPos.set(cx, (portrait ? 5.3 : 4.0) * zoom * (1 + zk * 1.0), cz + (portrait ? 6.6 : 5.4) * zoom * (1 - zk * 0.5)); followLook.set(cx, 1.05 - zk, cz - 0.5 - zk * 1.5);
-      const minuteNow = Math.floor(Date.now() / 60000); if (minuteNow !== lastDaylightMinute) { lastDaylightMinute = minuteNow; applyDaylight(daylight(localHour())); }
+      const minuteNow = Math.floor(Date.now() / 60000); if (minuteNow !== lastDaylightMinute || litMood !== (p.skyMood ?? null)) { lastDaylightMinute = minuteNow; litMood = p.skyMood ?? null; applyDaylight(lit()); }
       fog.near = dl.fogNear + zk * 30; fog.far = dl.fogFar + zk * 50; hemi.intensity = dl.hemi + zk * 1.1;
       // reveal: waist-up, landmark behind him (workshop when it is lit and near, otherwise the fountain)
       const dWs = workshop ? Math.hypot(workshop.cx - player.x, workshop.cz - player.z) : Infinity;

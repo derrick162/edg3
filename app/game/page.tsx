@@ -29,6 +29,8 @@ import type { TownDef } from '@/lib/game/layout3d';
 import type { FrameHit } from './HomeScene';
 import { stageFor } from '@/lib/game/gardenStage';
 import { avatarById } from '@/lib/game/catalog';
+import { skyMoodToday, skyMoodLine } from '@/lib/game/skyMood';
+import { audioReady } from '@/lib/game/sfx';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 /** Days with the companion, 1 on the set-up day (the bunny and the birds arrive on day 2). */
 function daysWith(createdAt: string): number { const d = new Date(createdAt.replace(' ', 'T') + (createdAt.endsWith('Z') ? '' : 'Z')); return Number.isNaN(d.getTime()) ? 1 : Math.max(1, Math.floor((Date.now() - d.getTime()) / 86_400_000) + 1); }
@@ -72,7 +74,35 @@ export default function GamePage() {
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
   const [homePhotos, setHomePhotos] = useState<string[]>([]);
   // what the game has learned: items that came from calls and were found, newest first (the memory wall in Home)
-  const homeMementos = useMemo(() => (state?.items ?? []).filter(i => i.kind !== 'avatar' && i.discovered && i.id < 1_000_000).sort((a, b) => b.id - a.id).slice(0, 5).map(i => ({ itemId: i.itemId, name: i.name, note: i.note })), [state]);
+  const homeMementos = useMemo(() => (state?.items ?? []).filter(i => i.kind !== 'avatar' && i.discovered && i.id < 1_000_000).sort((a, b) => b.id - a.id).slice(0, 5).map(i => ({ itemId: i.itemId, name: i.name, note: i.note, picture: i.kind === 'town' ? itemPictureUrl(i.itemId) : null })), [state]);
+  // today's sky: every answered call tints the town's weather for the rest of the day (lib/game/skyMood)
+  const todayLocal = new Date().toLocaleDateString('en-CA');
+  const skyMood = useMemo(() => skyMoodToday(state?.calls ?? [], todayLocal), [state?.calls, todayLocal]);
+  // back from a call: a chime and the energy counting up, even when the call added no new item
+  const [afterCall, setAfterCall] = useState<{ from: number; to: number; shown: number; line: string; name: string } | null>(null);
+  useEffect(() => {
+    const p = state?.player; if (!p) return;
+    const newest = (state?.calls ?? []).filter(c => c.status === 'answered').sort((a, b) => b.id - a.id)[0];
+    if (!newest) return;
+    let seenCall: number | null = null, seenEnergy: number | null = null;
+    try { const a = localStorage.getItem('zo-seen-call'); const b = localStorage.getItem('zo-seen-energy'); seenCall = a ? Number(a) : null; seenEnergy = b ? Number(b) : null; } catch { /* private mode */ }
+    const isNew = seenCall === null ? newest.date === todayLocal : newest.id > seenCall;
+    try { localStorage.setItem('zo-seen-call', String(newest.id)); localStorage.setItem('zo-seen-energy', String(p.energy)); } catch { /* ignore */ }
+    if (!isNew) return;
+    const to = p.energy, from = Math.min(to, seenEnergy !== null && seenEnergy <= to ? seenEnergy : Math.max(0, to - 3));
+    const hour = new Date().getHours(); const isNight = hour >= 20 || hour < 6;
+    setAfterCall({ from, to, shown: from, line: skyMoodLine(skyMoodToday(state?.calls ?? [], todayLocal) ?? 'golden', isNight), name: p.avatarName });
+    // the chime needs the browser's audio; if it is still locked, play it on the first tap
+    playUi('energy');
+    window.setTimeout(() => { if (!audioReady()) window.addEventListener('pointerdown', () => playUi('energy'), { once: true }); }, 300);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.calls?.[0]?.id, state?.calls?.[0]?.status, state?.player?.energy]);
+  useEffect(() => {
+    if (!afterCall || afterCall.shown >= afterCall.to) return;
+    const t = window.setTimeout(() => setAfterCall(a => a ? { ...a, shown: Math.min(a.to, a.shown + 1) } : a), afterCall.shown === afterCall.from ? 600 : 220);
+    return () => window.clearTimeout(t);
+  }, [afterCall]);
+  useEffect(() => { if (!afterCall) return; const t = window.setTimeout(() => setAfterCall(null), 9000); return () => window.clearTimeout(t); }, [afterCall?.to, afterCall?.from]);
   useEffect(() => {
     if (panel !== 'home') return;
     let cancelled = false;
@@ -328,7 +358,7 @@ export default function GamePage() {
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
-        <Town3D key={visiting?.id ?? 'plaza'} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
+        <Town3D key={visiting?.id ?? 'plaza'} skyMood={visiting ? null : skyMood} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -494,10 +524,17 @@ export default function GamePage() {
           <div onClick={e => e.stopPropagation()} style={{ maxWidth: 'min(92vw, 900px)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
             {frameHit.kind === 'photo'
               ? <img src={frameHit.url} alt="" style={{ maxWidth: '100%', maxHeight: '78vh', borderRadius: 10, boxShadow: '0 20px 60px rgba(0,0,0,0.6)', border: '10px solid #f2ead8' }} />
-              : frameHit.artUrl
-                ? <img src={frameHit.artUrl} alt={frameHit.memento.name} style={{ maxWidth: '100%', maxHeight: '70vh', borderRadius: 10, border: '10px solid #f2ead8', background: '#f6efe2' }} />
-                : <div className="glass-card" style={{ padding: 24, maxWidth: 520, background: '#f6efe2', color: '#3a2a1c', borderRadius: 10, fontFamily: 'Georgia, serif' }}><div style={{ fontWeight: 700, fontSize: 26 }}>{frameHit.memento.name}</div>{frameHit.memento.note && <p style={{ fontStyle: 'italic', fontSize: 17, color: '#6b5440', margin: '10px 0 0' }}>&ldquo;{frameHit.memento.note}&rdquo;</p>}<div style={{ fontSize: 13, color: '#8a7560', marginTop: 12 }}>from one of our calls</div></div>}
-            {frameHit.kind === 'memento' && frameHit.artUrl && <div style={{ color: '#fff', fontSize: 14, textAlign: 'center' }}><b>{frameHit.memento.name}</b>{frameHit.memento.note ? <span style={{ color: 'rgba(255,255,255,0.75)' }}> · &ldquo;{frameHit.memento.note}&rdquo;</span> : null}</div>}
+              : (() => {
+                  const m = frameHit.memento; const pic = frameHit.artUrl ?? m.picture ?? null;
+                  return (
+                    <div style={{ background: '#f6efe2', color: '#3a2a1c', borderRadius: 10, padding: 14, maxWidth: 520, width: '100%', fontFamily: 'Georgia, serif', boxShadow: '0 20px 60px rgba(0,0,0,0.6)' }}>
+                      {pic && <div style={{ background: 'radial-gradient(circle at 50% 45%, #fffaf0, #e6d9c2)', borderRadius: 6, display: 'grid', placeItems: 'center', padding: 10 }}><img src={pic} alt={m.name} style={{ maxWidth: '100%', maxHeight: '48vh', objectFit: 'contain', imageRendering: 'auto' }} /></div>}
+                      <div style={{ fontWeight: 700, fontSize: 24, marginTop: 12 }}>{m.name}</div>
+                      <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: '#8a7560', marginTop: 10 }}>Why it&apos;s here</div>
+                      <p style={{ fontSize: 17, color: '#4f3d2c', margin: '4px 0 0', lineHeight: 1.45 }}>{m.note ? <>From one of our calls, when you talked about {m.note}.</> : <>It arrived after one of our calls.</>}</p>
+                    </div>
+                  );
+                })()}
             <button type="button" className="btn-secondary" style={{ padding: '8px 14px', fontSize: 13 }} onClick={() => setFrameHit(null)}>Close</button>
           </div>
         </div>
@@ -571,6 +608,16 @@ export default function GamePage() {
         </Modal>
       )}
 
+      {afterCall && (
+        <div onClick={() => setAfterCall(null)} style={{ position: 'absolute', top: 70, left: '50%', transform: 'translateX(-50%)', zIndex: 40, width: 'min(360px, calc(100% - 24px))' }}>
+          <div className="glass-card" style={{ padding: '16px 18px', textAlign: 'center', background: 'rgba(17,17,24,0.92)', border: '1px solid rgba(250,204,21,0.45)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
+            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>After your call with {afterCall.name}</div>
+            <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 1.1, margin: '6px 0 2px' }}>⚡ {afterCall.shown}</div>
+            <div style={{ fontSize: 15, color: '#facc15', fontWeight: 700 }}>{afterCall.to > afterCall.from ? `+${afterCall.to - afterCall.from} energy` : 'Energy saved'}</div>
+            <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.9)', marginTop: 8 }}>{afterCall.line}</div>
+          </div>
+        </div>
+      )}
       {toast && (
         <div style={{ position: 'absolute', bottom: 100, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
           <div className="glass-card" style={{ padding: '10px 16px', fontSize: 14, border: '1px solid rgba(99,102,241,0.4)', whiteSpace: 'nowrap' }}>{toast}</div>
@@ -611,14 +658,20 @@ function ItemIcon({ item, size }: { item: Pick<WorldStateItem, 'kind' | 'itemId'
 }
 const drawnCache = new Map<string, string | null>();
 /** The 2D town's drawing of a catalog object, rendered once to a data URL (the same art the lawn used before the 3D town). */
-function drawnItemDataUrl(itemId: string): string | null {
-  if (drawnCache.has(itemId)) return drawnCache.get(itemId)!;
+function drawnItemDataUrl(itemId: string, px = 96): string | null {
+  const key = `${itemId}@${px}`;
+  if (drawnCache.has(key)) return drawnCache.get(key)!;
   let url: string | null = null;
   try {
     const def = townObjectById(itemId);
-    if (def) { const c = document.createElement('canvas'); c.width = c.height = 96; const ctx = c.getContext('2d')!; ctx.scale(3, 3); drawObject(ctx, def.sprite as ObjectSprite, 0, 0, 0.3, false, false); url = c.toDataURL('image/png'); }
+    if (def) { const c = document.createElement('canvas'); c.width = c.height = px; const ctx = c.getContext('2d')!; ctx.scale(px / 32, px / 32); drawObject(ctx, def.sprite as ObjectSprite, 0, 0, 0.3, false, false); url = c.toDataURL('image/png'); }
   } catch { url = null; }
-  drawnCache.set(itemId, url); return url;
+  drawnCache.set(key, url); return url;
+}
+/** A picture for a memento frame: pack art where it exists, else a sharp copy of the town's own drawing. */
+function itemPictureUrl(itemId: string): string | null {
+  if (itemId === 'tw_record_player') return '/game/art/sprites/record-player.png';
+  return typeof document === 'undefined' ? null : drawnItemDataUrl(itemId, 256);
 }
 
 function Chip({ children }: { children: React.ReactNode }) {

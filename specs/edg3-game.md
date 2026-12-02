@@ -274,6 +274,15 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **Framing around the sheet:** the sheet reports the height it covers (phones only, `onInset` → `HomeScene bottomInset`), and the camera centres the companion in the part of the screen still open (`setViewOffset` on a taller virtual frame), so the picture reframes live when the sheet is minimised or grows. Desktop is unchanged. Frame taps still raycast correctly (the offset is in the projection).
 - Not checked in a browser (cloud session): verify on a phone that the companion is fully in view with the sheet open and minimised.
 
+### 5ag. Every call leaves a mark: today's sky, the after-call chime, pictures on the memory wall (2026-12-02)
+
+- **Why:** Derrick's gratitude call (the weather, going outside, his friend Gabby) changed nothing in the town. Each theme has only 2 town items + 1 ambient (`chooseDelta`), so once a player has found them a call on that theme adds nothing.
+- **Today's sky** (`lib/game/skyMood.ts`, client-only, no schema change): the newest answered call dated today sets a mood from its theme: `bright` (nature/travel/water/movement: more sun by day, a clear moonlit night), `starry` (stars/reading/writing), `golden` (everything else: warmer light, lamps a touch stronger). `applySkyMood(daylight(hour), mood)` tints the time-of-day lighting in `Town3D` (re-applied when the mood changes); night stays night. Visiting the Harbour shows an ordinary sky. +3 tests.
+- **Back from a call:** when the newest answered call is newer than the one the device last saw (`localStorage` `zo-seen-call` / `zo-seen-energy`; on first run, a call dated today counts), a card at the top shows "After your call with Orbit", the ⚡ total counting up from the last seen value, and a line about today's sky, with a new `playUi('energy')` chime (rising ticks + a soft chord). If the browser has not unlocked audio yet, the chime plays on the first tap. Auto-hides after 9 s or on tap.
+- **Memory wall pictures:** memento frames were text cards ("Basketball hoop") because generated art needs `OPENAI_API_KEY`. Frames now show a picture of the item on a cream mat with its name (pack art, else the town's own drawing rendered at 256 px); generated art still replaces it once it exists. Tapping a frame shows the picture large, the name, and "Why it's here: from one of our calls, when you talked about …" (the call's echo).
+- **Home panel buttons:** ▾ and × are 44 px round, light buttons (were small grey glyphs Derrick could not see).
+- Not checked in a browser (cloud session).
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 
