@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
+import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, CLOSING_STYLES, closingStyleFor, closingsFromTranscripts } from './prompt';
 import { nextQuestionFor, freshQuestion, SAME_TOPIC_OFFER_AFTER } from './calls';
 import { OPENING_QUESTION, GENERIC_FOLLOW_UPS, themeById } from './catalog';
 
@@ -18,13 +18,35 @@ describe('game prompt', () => {
     expect(p).toMatch(/Small talk is welcome/);
     expect(p).toMatch(/no coaching, no advice, no productivity talk, no calendar/);
   });
-  it('closes mysteriously, naming the avatar and never the object', () => {
+  it('closes mysteriously and never names the object', () => {
     const p = buildGameSystemPrompt(base);
-    expect(p).toContain('I learned a bit more about you today.');
-    expect(p).toContain('I might be getting a few more keys');
+    expect(p).toMatch(/CLOSING — MYSTERIOUS/);
     expect(p).toMatch(/Never name an object/);
     expect(p).toMatch(/never say "I'll build\/add\/work on"/);
     expect(p).not.toMatch(/I'll go build that into your town/);
+  });
+  it('hands the companion no stock ending to copy (the old example lines are gone)', () => {
+    const p = buildGameSystemPrompt(base);
+    expect(p).not.toContain('sitting alone at the table');
+    expect(p).not.toContain('I learned a bit more about you today.');
+    expect(p).not.toContain('Come take a look when you get a minute. Talk tomorrow.');
+    expect(p).not.toContain('a few more keys');
+  });
+  it('rotates the closing style call by call, with no repeat for ten calls', () => {
+    const seen = Array.from({ length: CLOSING_STYLES.length }, (_, i) => closingStyleFor(i));
+    expect(new Set(seen).size).toBe(CLOSING_STYLES.length);
+    for (let i = 0; i < 30; i++) expect(closingStyleFor(i)).not.toBe(closingStyleFor(i + 1));
+    expect(buildGameSystemPrompt({ ...base, callCount: 3 })).toContain(closingStyleFor(3));
+    expect(buildGameSystemPrompt({ ...base, callCount: 4 })).not.toContain(closingStyleFor(3));
+  });
+  it('lists recent endings and forbids repeating them', () => {
+    const t = "AI: Hey Derrick, it's Orbit.\nUser: My sister, coffee and music.\nAI: Oh I love that.\nAI: I have a feeling I might not be sitting alone at the table for long.\nAI: Come take a look. Talk tomorrow.";
+    const recent = closingsFromTranscripts([t, null, '']);
+    expect(recent).toEqual(['I have a feeling I might not be sitting alone at the table for long.', 'Come take a look. Talk tomorrow.']);
+    const p = buildGameSystemPrompt({ ...base, recentClosings: recent });
+    expect(p).toMatch(/NEVER repeat these lines/);
+    expect(p).toContain('sitting alone at the table for long');
+    expect(buildGameSystemPrompt(base)).not.toMatch(/NEVER repeat these lines/);
   });
   it('opener explains the game on the first call and references yesterday afterwards', () => {
     expect(buildGameOpener({ ...base, isFirstGameCall: true, previousEcho: null })).toMatch(/it's Vinyl, from your town/);

@@ -18,7 +18,7 @@ import { ttsSafeDate, todayInTz } from '../time';
 import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, themeById, companionPersona } from './catalog';
 import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
-import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
+import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts } from './prompt';
 import { reflectionById, reflectionGuide } from './reflections';
 
 export class GameCallError extends Error {
@@ -87,6 +87,15 @@ export function freshQuestion(avoidTheme: string | null, asked: string[]): strin
 function norm(s: string): string { return s.trim().toLowerCase().replace(/\s+/g, ' '); }
 
 /** The last answered call's echo (the note on its items), for the opener's one-line callback. */
+/** The companion's last lines from the player's three most recent answered calls (newest first), so today's ending can avoid them. */
+function recentClosingsFor(userId: number, history: { status: string; briefing_id: number | null }[]): string[] {
+  try {
+    const transcripts = history.filter(c => c.status === 'answered' && c.briefing_id).slice(0, 3)
+      .map(c => (briefingQueries.getByIdForUser(c.briefing_id as number, userId) as { transcript?: string | null } | undefined)?.transcript ?? null);
+    return closingsFromTranscripts(transcripts);
+  } catch { return []; } // never block a call over this
+}
+
 function previousEchoFor(userId: number): string | null {
   const calls = gameQueries.recentCalls(userId, 5);
   const last = calls.find(c => c.status === 'answered');
@@ -126,7 +135,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
   const offerNewTopic = q.sameTopicStreak >= SAME_TOPIC_OFFER_AFTER;
   const topicLabel = q.themeId ? (themeById(q.themeId)?.label ?? q.themeId) : null;
-  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel };
+  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history) };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 
