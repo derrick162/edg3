@@ -17,7 +17,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { loadAvatarRig, type CharacterRig } from './three/vinyl';
-import { loadGlb, cloneGlb, nodeByName, softDotTexture, disposeObject, MODEL_URLS } from './three/assets';
+import { softDotTexture, disposeObject } from './three/assets';
+import { box, roundedBox, buildWindowFrame, buildOrnament, buildCurtains, buildConsole, buildTurntable, buildSleeves } from './three/homeKit';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
 export interface Memento { itemId: string; name: string; note: string | null; /** a picture of the item (pack art or the town's drawing), shown in the frame */ picture?: string | null }
@@ -194,14 +195,6 @@ function mementoTex(name: string, note: string | null): THREE.CanvasTexture {
 }
 
 // ── mesh helpers ───────────────────────────────────────────────────────────────────────────────
-const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
-/** A box with rounded edges (upholstery, cushions). */
-function roundedBox(w: number, h: number, d: number, r: number, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
-  const shape = new THREE.Shape(); const hw = w / 2 - r, hh = h / 2 - r;
-  shape.moveTo(-hw, -h / 2); shape.lineTo(hw, -h / 2); shape.absarc(hw, -hh, r, -Math.PI / 2, 0, false); shape.lineTo(w / 2, hh); shape.absarc(hw, hh, r, 0, Math.PI / 2, false); shape.lineTo(-hw, h / 2); shape.absarc(-hw, hh, r, Math.PI / 2, Math.PI, false); shape.lineTo(-w / 2, -hh); shape.absarc(-hw, -hh, r, Math.PI, Math.PI * 1.5, false);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d - r * 2, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 5, curveSegments: 10 });
-  g.center(); const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); return mesh;
-}
 
 export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady, bottomInset = 0, rightInset = 0, view = 'room' }: HomeSceneProps) {
   const insetRef = useRef(bottomInset); insetRef.current = bottomInset;
@@ -231,7 +224,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     let disposed = false;
     // photo textures cut from Derrick's furniture sheet (public/game/art/home); the painted canvases stay until each loads
     const texLoader = new THREE.TextureLoader();
-    const photoTex = (file: string, repeat: number, onto: THREE.MeshStandardMaterial, color?: number) => {
+    const photoTex = (file: string, repeat: number, onto: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial, color?: number) => {
       texLoader.load(`/game/art/home/${file}`, (t) => {
         if (disposed) { t.dispose(); return; }
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = repeat === 1 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.repeat.set(repeat, repeat); track(t);
@@ -245,6 +238,8 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const plaster = surfaced(track(plasterTex()), { color: 0xd3bd9f, bump: 0.5, roughness: 0.93, spread: 0.08, normalScale: 0.35 }, track);
     const walnut = surfaced(track(walnutTex()), { bump: 0.6, roughness: 0.5, spread: 0.3, metalness: 0.05, normalScale: 0.5 }, track);
     photoTex('walnut-tile.jpg', 1.5, walnut);
+    // straight-grained walnut for the window frame, the record console and the turntable plinth (the figured tile reads busy on big flat faces)
+    const walnutGrain = surfaced(track(walnutTex()), { color: 0xc9a07a, bump: 0.5, roughness: 0.42, spread: 0.25, metalness: 0.05, normalScale: 0.4 }, track);
     const walnutDark = surfaced(track(walnutTex(true)), { bump: 0.6, roughness: 0.55, spread: 0.3, metalness: 0.05, normalScale: 0.5 }, track);
     const brass = track(new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 0.9 }));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), surfaced(track(plankFloorTex()), { bump: 0.8, roughness: 0.42, spread: 0.3, metalness: 0.06, normalScale: 0.7 }, track));
@@ -265,32 +260,23 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
 
     // window: a 2.0 × 1.9 m opening in the back wall, Art Deco mullions, curtains, hills backdrop behind glass
     const win = new THREE.Group(); win.position.set(WX, WY, wz); scene.add(win);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(WW, WH), track(new THREE.MeshPhysicalMaterial({ color: 0x9fb8d8, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0 })));
-    win.add(glass);
-    // window reveal (the wall's thickness) in walnut, and the hills 3.5 m behind the glass so they read as distance
-    for (const [w, h, x, y] of [[WW + 0.1, 0.1, 0, WH / 2], [WW + 0.1, 0.1, 0, -WH / 2], [0.1, WH, -WW / 2, 0], [0.1, WH, WW / 2, 0]] as const) win.add(box(w, h, 0.12, walnutDark, x, y, 0));
-    // recessed trim: a chamfered walnut casing proud of the wall, and a sill
-    for (const [w, h, x, y] of [[WW + 0.3, 0.1, 0, WH / 2 + 0.1], [0.1, WH + 0.3, -WW / 2 - 0.1, 0], [0.1, WH + 0.3, WW / 2 + 0.1, 0]] as const) win.add(roundedBox(w, h, 0.05, 0.015, walnut, x, y, 0.085));
-    win.add(roundedBox(WW + 0.4, 0.06, 0.16, 0.012, walnut, 0, -WH / 2 - 0.1, 0.12));   // sill
-    const hills = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), track(new THREE.MeshBasicMaterial({ map: track(hillsTex(dl.window)) })));
-    hills.position.set(0.6, 0.3, -3.5); win.add(hills);
-    const mullion = (w: number, h: number, x: number, y: number) => { const m = box(w, h, 0.05, walnutDark, x, y, 0.04); win.add(m); };
-    mullion(0.04, WH, -WW / 6, 0); mullion(0.04, WH, WW / 6, 0); mullion(WW, 0.04, 0, WH / 6); mullion(WW, 0.04, 0, -WH / 6);
-    // Art Deco fan inside the top-centre pane
-    for (const a of [-0.45, -0.22, 0, 0.22, 0.45]) { const spoke = box(0.02, 0.4, 0.03, brass, 0, 0.66, 0.07); spoke.rotation.z = a; spoke.position.x = Math.sin(a) * 0.12; win.add(spoke); }
-    win.add(box(0.5, 0.02, 0.03, brass, 0, 0.5, 0.07), box(0.3, 0.02, 0.03, brass, 0, 0.74, 0.07));
-    // folded linen curtains: deep regular pleats that soften toward the hem, a pleat-tape heading, rod with finials
+    // the window kit (app/game/three/homeKit.ts): deep walnut jambs, an outer casing proud of the plaster, lightly bevelled nine-pane
+    // mullions, a sill that projects into the room, and clear glass whose reflection grows at an angle
+    const satinBrass = track(new THREE.MeshStandardMaterial({ color: 0xd4ab52, roughness: 0.32, metalness: 1.0, envMapIntensity: 1.4 }));
+    const agedBrass = track(new THREE.MeshStandardMaterial({ color: 0xa6873f, roughness: 0.52, metalness: 0.9, envMapIntensity: 1.0 }));
+    const frame = buildWindowFrame(WW, WH, { walnut: walnutGrain, walnutDark, brass: satinBrass }, track); win.add(frame.group);
+    // the coast: one continuous backdrop 3.5 m behind the glass so it reads as distance and covers every pane from both cameras.
+    // The painted ridges are the fallback until public/game/art/home/coast.jpg loads; the picture's horizon sits 55% down, which the
+    // plane puts at y 1.5 in the room (eye height for the seated camera and the Look outside camera). Tinted by the time of day.
+    const coastMat = track(new THREE.MeshBasicMaterial({ map: track(hillsTex(dl.window)) }));
+    const hills = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), coastMat); hills.position.set(0.6, 1.9 - WY, -3.5); win.add(hills);
+    photoTex('coast.jpg', 1, coastMat, { day: 0xffffff, golden: 0xffd9b4, dusk: 0x8d8cc4, night: 0x4a5a86, dawn: 0xf0c8b8 }[dl.phase]);
+    // the brass fan: satin brass with bevelled edges, an eyelet and a fine cord from the top of the frame, just in front of the top-centre pane
+    const ornament = buildOrnament(satinBrass, track(new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.9 }))); ornament.position.set(0, WH / 2, 0.09); win.add(ornament);
+    // ivory linen curtains: separate panels with pinch pleats, irregular folds and an uneven hem, on rings on an aged-brass rod
     const curtainMat = surfaced(track(noiseTex(256, 256, ctx => { ctx.fillStyle = '#e6dcc6'; ctx.fillRect(0, 0, 256, 256); const r = rnd(4); for (let i = 0; i < 9000; i++) { const v = (r() - 0.5) * 22; ctx.fillStyle = `rgba(${v > 0 ? 255 : 60},${v > 0 ? 250 : 40},${v > 0 ? 230 : 20},${Math.abs(v) / 255})`; ctx.fillRect(r() * 256, r() * 256, 2, 1); } }, 2)), { bump: 0.5, roughness: 1, spread: 0, normalScale: 0.4 }, track);
     curtainMat.side = THREE.DoubleSide;
-    for (const sx of [-1, 1]) {
-      const c = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.4, 40, 6), curtainMat);
-      const pos = c.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); const t = (y + 1.2) / 2.4; const depth = 0.05 * (0.55 + 0.45 * t); pos.setZ(i, Math.sin(x * 38) * depth + Math.sin(x * 9 + 1) * depth * 0.4); }
-      c.geometry.computeVertexNormals(); c.position.set(sx * (WW / 2 + 0.28), 0.1, 0.2); c.castShadow = true; win.add(c);
-      win.add(box(0.5, 0.07, 0.06, curtainMat, sx * (WW / 2 + 0.28), 1.3, 0.2));   // heading
-    }
-    { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 3.2, 12), brass); rod.rotation.z = Math.PI / 2; rod.position.set(0, 1.36, 0.18); win.add(rod); }   // (group.add returns the group: never chain a rotation on it)
-    for (const sx of [-1, 1]) { const fin = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), brass); fin.position.set(sx * 1.62, 1.36, 0.18); win.add(fin); }
+    win.add(buildCurtains(WW, WH, curtainMat, agedBrass, track));
 
     // ── rug ──
     const rugMat = surfaced(track(rugTex()), { bump: 0.9, roughness: 1, spread: 0.0, normalScale: 0.8 }, track); photoTex('rug.jpg', 1, rugMat);
@@ -340,9 +326,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
 
     // ── walnut cabinet + shelving on the right, record player on the cabinet ──
     const cabinet = new THREE.Group(); cabinet.position.set(1.35, 0, -D / 2 + 0.3); scene.add(cabinet);
-    cabinet.add(box(1.5, 0.86, 0.5, walnut, 0, 0.43, 0)); cabinet.add(box(1.54, 0.04, 0.54, walnutDark, 0, 0.87, 0));
-    for (const sx of [-0.36, 0.36]) { cabinet.add(box(0.66, 0.7, 0.02, walnutDark, sx, 0.46, 0.26)); cabinet.add(box(0.02, 0.18, 0.02, brass, sx + (sx < 0 ? 0.3 : -0.3), 0.46, 0.28)); }
-    for (let i = 0; i < 4; i++) cabinet.add(box(0.3 - i * 0.05, 0.015, 0.02, brass, -0.36, 0.24 + i * 0.12, 0.275)); // deco fan lines
+    const consoleKit = buildConsole({ walnut: walnutGrain, walnutDark, brass: agedBrass }); cabinet.add(consoleKit.group);   // floor-standing walnut record console (homeKit)
     const shelving = new THREE.Group(); shelving.position.set(2.25, 0, -D / 2 + 0.25); scene.add(shelving);
     shelving.add(box(0.5, 2.4, 0.36, walnutDark, 0, 1.2, 0));
     for (let i = 0; i < 4; i++) { shelving.add(box(0.46, 0.025, 0.34, walnut, 0, 0.92 + i * 0.42, 0.01)); const n = 3 + (i % 3); for (let k = 0; k < n; k++) { const b = box(0.04, 0.2 + ((i + k) % 3) * 0.03, 0.26, track(new THREE.MeshStandardMaterial({ color: [0x7a3b2e, 0x3f5a4a, 0xa88a55, 0x4a4f7a, 0x8c5a2f][(i + k) % 5], roughness: 0.9 })), -0.16 + k * 0.08, 0.94 + i * 0.42 + 0.11, 0.02); shelving.add(b); } }
@@ -381,23 +365,24 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
 
 
     // framed painting + wall sconce
-    const painting = new THREE.Group(); painting.position.set(1.45, 1.95, -D / 2 + 0.07); scene.add(painting);
+    const painting = new THREE.Group(); painting.position.set(1.6, 1.95, -D / 2 + 0.07); scene.add(painting);
     painting.add(box(0.62, 0.48, 0.03, walnut, 0, 0, 0)); painting.add(box(0.54, 0.4, 0.035, track(new THREE.MeshStandardMaterial({ map: track(noiseTex(256, 192, ctx => { const g = ctx.createLinearGradient(0, 0, 0, 192); g.addColorStop(0, '#9fb6cf'); g.addColorStop(0.55, '#5f7f8f'); g.addColorStop(1, '#3f5a3e'); ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 192); ctx.fillStyle = '#2d4a3a'; ctx.beginPath(); ctx.moveTo(0, 150); ctx.lineTo(80, 90); ctx.lineTo(150, 130); ctx.lineTo(256, 100); ctx.lineTo(256, 192); ctx.lineTo(0, 192); ctx.fill(); })), roughness: 0.8 })), 0, 0, 0.004));
-    const sconce = new THREE.Group(); sconce.position.set(0.85, 1.9, -D / 2 + 0.1); scene.add(sconce);
+    const sconce = new THREE.Group(); sconce.position.set(1.15, 1.9, -D / 2 + 0.1); scene.add(sconce);
     sconce.add(box(0.1, 0.22, 0.06, brass, 0, 0, 0)); const sconceGlass = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 6, 1, true), track(new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc070, emissiveIntensity: 0.9, side: THREE.DoubleSide }))); sconceGlass.position.set(0, 0.04, 0.06); sconce.add(sconceGlass);
     const sconceLight = new THREE.PointLight(0xffc27a, 3, 4, 2); sconceLight.position.set(0, 0.08, 0.12); sconce.add(sconceLight);
-    // record player: the pack GLB on the cabinet (placeholder box until it loads)
-    const rpSlot = new THREE.Group(); rpSlot.position.set(0.2, 0.89, 0); cabinet.add(rpSlot);
-    const rpPlaceholder = box(0.42, 0.1, 0.34, walnutDark, 0, 0.05, 0); rpSlot.add(rpPlaceholder);
-    let platter: THREE.Object3D | null = null;
-    void loadGlb(MODEL_URLS.recordPlayer).then(src => {
-      if (!src || disposed) return;
-      const m = cloneGlb(src); m.scale.setScalar(0.55);
-      const plat = nodeByName(m, 'Platter'); if (plat) platter = plat;
-      rpSlot.remove(rpPlaceholder); rpSlot.add(m);
-    });
+    // turntable and record sleeves on the console (homeKit): the platter group spins while the music plays
+    const rpSlot = new THREE.Group(); rpSlot.position.set(0.2, consoleKit.top, 0); cabinet.add(rpSlot);
+    const ttMetal = track(new THREE.MeshStandardMaterial({ color: 0xb9b6ad, roughness: 0.38, metalness: 0.85 }));
+    const ttBlack = track(new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.4, metalness: 0.1 }));
+    const ttIvory = track(new THREE.MeshStandardMaterial({ color: 0xefe6d2, roughness: 0.8 }));
+    const ttRubber = track(new THREE.MeshStandardMaterial({ color: 0x1e1c1a, roughness: 0.95 }));
+    const ttSmoked = track(new THREE.MeshPhysicalMaterial({ color: 0x5c4e4a, transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.2 }));
+    const tt = buildTurntable({ walnut: walnutGrain, metal: ttMetal, black: ttBlack, ivory: ttIvory, rubber: ttRubber, smoked: ttSmoked }); rpSlot.add(tt.group);
+    const platter: THREE.Object3D | null = tt.platter;
+    const sleevePic = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 })); photoTex('sleeve-coast.jpg', 1, sleevePic);
+    const sleeves = buildSleeves(ttIvory, sleevePic); sleeves.position.set(0.56, consoleKit.top, 0.03); cabinet.add(sleeves);
     // a pothos on the cabinet corner
-    const planter = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 14), track(new THREE.MeshStandardMaterial({ color: 0x8e9c86, roughness: 0.6 }))); planter.position.set(-0.6, 0.96, 0.05); cabinet.add(planter);
+    const planter = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 14), track(new THREE.MeshStandardMaterial({ color: 0x8e9c86, roughness: 0.6 }))); planter.position.set(-0.6, consoleKit.top + 0.07, 0.05); cabinet.add(planter);
     for (let i = 0; i < 12; i++) { const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.05, 8), ivy); leaf.position.set(-0.6 + Math.sin(i * 2.1) * 0.14, 1.0 + Math.sin(i) * 0.06 - (i > 6 ? (i - 6) * 0.1 : 0), 0.05 + Math.cos(i * 1.7) * 0.12); leaf.rotation.set(-0.5 + Math.sin(i), i * 0.7, 0); cabinet.add(leaf); }
 
     // clutter (shown until the player declutters today): papers, a mug, socks, a thrown blanket
