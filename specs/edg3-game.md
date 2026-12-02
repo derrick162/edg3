@@ -267,6 +267,13 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **Jump.** Space or the right mouse button makes the companion hop (0.55 s, 0.55 m parabola on the rig root, shadow shrinks + fades while airborne; not while seated, no double jump; key repeat ignored). Space left the ACT keys (`JUMP_KEYS` in `lib/game/input.ts`); E / Enter still look. Right-click's context menu is suppressed on the canvas. Hint line shows `Jump: Space`.
 - **No companion voice in production:** `ELEVENLABS_API_KEY` on Railway holds the ElevenLabs *key ID*, not the secret (`sk_…`); ElevenLabs answers 400 `invalid_api_key` ("API key ID used as API key") and the page stays silent by design (no device-voice stand-in). Fix = paste the real key into the Railway variable. The reflection/garden voice is cached per item/player once it succeeds.
 
+### 5ae. Home on phones: minimise the sheet, wider room camera (2026-12-02)
+
+- **Minimise:** the docked Home sheet (and its Companion / All goals views) has a ▾ button beside ×. Minimised it shrinks to its title bar ("▴ Show" or a tap on the title brings it back); the state holds while switching views.
+- **Camera framing (phones):** the portrait camera used a fixed 60° vertical angle, which on a tall phone leaves only ~30° across, so the room read as a close crop of the chair back. The angle is now set from the screen width (~48° across, about 2.6 m of room at the chair) from a camera stood back at (0.35, 1.35, 3.3) aimed at the seated companion.
+- **Framing around the sheet:** the sheet reports the height it covers (phones only, `onInset` → `HomeScene bottomInset`), and the camera centres the companion in the part of the screen still open (`setViewOffset` on a taller virtual frame), so the picture reframes live when the sheet is minimised or grows. Desktop is unchanged. Frame taps still raycast correctly (the offset is in the projection).
+- Not checked in a browser (cloud session): verify on a phone that the companion is fully in view with the sheet open and minimised.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (10)** — **Zone3 Home on phones: the goals sheet can be minimised to its title bar, and the room camera stands back and frames the whole seated companion in the part of the screen the sheet leaves open (was a close crop of the chair back).** Spec §5ae.
 - **2026-12-02 (9)** — **Zone3: the companion jumps on Space or right mouse button.** Spec §5ad.
 - **2026-12-02 (8)** — **Zone3: empty garden is a timber raised bed (was a brown disc); the planted frame rests on the lawn (pivots on its bottom edge, leans to the camera) instead of floating; found why companions are silent in prod (Railway `ELEVENLABS_API_KEY` holds the key ID, not the `sk_` secret); gratitude tree leans to the camera (no more thin streak); browser cache headers for the game's art/model folders.** Spec §5ad.
 - **2026-12-02 (7)** — **Zone3 review fixes: fountain water pale aqua (was black), the pond rebuilt as a rounded sheet with an earth bank (it was hidden under the lawn and read as a grey fenced slab), a real wall-mounted basketball hoop with a bouncing ball.** Spec §5ac.

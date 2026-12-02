@@ -22,7 +22,7 @@ import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
 export interface Memento { itemId: string; name: string; note: string | null }
 export type FrameHit = { kind: 'photo'; url: string } | { kind: 'memento'; memento: Memento; artUrl: string | null };
-export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void }
+export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void; /** px at the bottom of the screen covered by the Home sheet (phones); the camera frames the companion in the part still visible */ bottomInset?: number }
 
 // ── canvas textures ────────────────────────────────────────────────────────────────────────────
 function noiseTex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
@@ -188,7 +188,9 @@ function roundedBox(w: number, h: number, d: number, r: number, m: THREE.Materia
   g.center(); const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); return mesh;
 }
 
-export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady }: HomeSceneProps) {
+export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady, bottomInset = 0 }: HomeSceneProps) {
+  const insetRef = useRef(bottomInset); insetRef.current = bottomInset;
+  const placeRef = useRef<(() => void) | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cleanRef = useRef(roomClean); cleanRef.current = roomClean;
   // rebuild the room only when the wall's contents change, not when the page hands over a fresh array with the same things
@@ -407,11 +409,31 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const side = new URLSearchParams(window.location.search).get('homecam') === 'side';
     const place = () => {
       const w = host.clientWidth || 1, h = host.clientHeight || 1; const portrait = h > w;
-      camera.aspect = w / h; camera.fov = portrait ? 60 : 40; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); composer?.setSize(w, h);
-      if (side) { camera.position.set(1.7, 1.15, 1.5); camera.lookAt(-0.55, 0.6, 0.45); }
-      else if (portrait) { camera.position.set(0.3, 1.3, 3.1); camera.lookAt(-0.55, 0.25, -0.2); } // phones: the goals sheet covers the lower half, so the chair sits in the top half
-      else { camera.position.set(1.05, 1.2, 3.1); camera.lookAt(-0.7, 0.92, -0.4); }
+      // the part of the screen the Home sheet leaves open (phones); the room is framed in that part only
+      const v = Math.max(120, Math.min(h, h - (insetRef.current || 0)));
+      let fovVis: number; // vertical field of view across the visible part, degrees
+      if (side) { fovVis = 40; camera.position.set(1.7, 1.15, 1.5); camera.lookAt(-0.55, 0.6, 0.45); }
+      else if (portrait || v / w < 0.9) {
+        // phones: stand back and frame the whole seated companion, the chair and the lamp. Narrow screens were
+        // cropping hard (a fixed vertical angle on a tall screen leaves a very thin slice of the room sideways),
+        // so the angle is set from the width: about 2.6 m of room across at the chair.
+        camera.position.set(0.35, 1.35, 3.3); camera.lookAt(-0.6, 0.72, 0.45);
+        const DEG = Math.PI / 180, hHalf = 24 * DEG;
+        fovVis = Math.min(78, Math.max(42, 2 * Math.atan(Math.tan(hHalf) * v / w) / DEG));
+      } else { fovVis = 40; camera.position.set(1.05, 1.2, 3.1); camera.lookAt(-0.7, 0.92, -0.4); }
+      if (v < h) {
+        // shift the picture up so its centre sits in the middle of the open part, not behind the sheet:
+        // render a taller virtual frame (height F) whose centre lands at row v/2 of the screen
+        const F = 2 * h - v;
+        camera.aspect = w / F;
+        camera.fov = 2 * Math.atan(Math.tan((fovVis / 2) * Math.PI / 180) * F / v) * 180 / Math.PI;
+        camera.setViewOffset(w, F, 0, h - v, w, h);
+      } else {
+        camera.clearViewOffset(); camera.aspect = w / h; camera.fov = fovVis;
+      }
+      camera.updateProjectionMatrix(); renderer.setSize(w, h, false); composer?.setSize(w, h);
     };
+    placeRef.current = place;
     // ambient occlusion: the contact darkening that makes a room read as solid. Desktop only (phones keep the plain pass).
     const aoParam = new URLSearchParams(window.location.search).get('homeao');   // dev: ?homeao=1 / 0 forces it
     const wantAO = aoParam ? aoParam === '1' : (host.clientWidth || 0) >= 900 && (window.devicePixelRatio || 1) <= 2;
@@ -458,7 +480,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     (window as unknown as { __home?: unknown }).__home = { render: () => { draw(); return renderer.domElement; }, step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) rig?.update(dt); }, debug: () => ({ rig: !!rig, mode: rig ? 'sit' : 'none', clean: cleanRef.current }) };
 
     return () => {
-      cancelled = true; disposed = true; cancelAnimationFrame(raf); ro.disconnect();
+      cancelled = true; disposed = true; cancelAnimationFrame(raf); ro.disconnect(); placeRef.current = null;
       renderer.domElement.removeEventListener('pointerdown', onDown); renderer.domElement.removeEventListener('pointerup', onUp);
       rig?.dispose(); scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry?.dispose(); });
       disposables.forEach(d => d.dispose()); disposeObject(clutter); env.dispose(); pm.dispose(); composer?.dispose(); renderer.dispose(); renderer.domElement.remove();
@@ -466,6 +488,9 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avatarId, photosKey, mementosKey]);
+
+  // the sheet grew, shrank or was minimised: reframe without rebuilding the room
+  useEffect(() => { placeRef.current?.(); }, [bottomInset]);
 
   return <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />;
 }
