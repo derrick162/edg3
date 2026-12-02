@@ -301,6 +301,14 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **✦ tap fix:** cards opened by ✦ closed instantly on phones (pointer-down opened them, the finger's lift landed on the backdrop as a click). `Modal` now closes only for a tap that starts on the backdrop, and ignores clicks in its first 350 ms.
 - Not checked in a browser (cloud session).
 
+### 5ai. Game text must be true: milestone fixes + the copy check (2026-12-02)
+
+- Derrick saw "Open. This part of the town is still being built" under Your first leaf after the Gratitude Tree leaves shipped. The garden milestone also promised watering and photo flowers that never existed.
+- Fixed: first_leaf is `built: true` with a 🌳 Go (opens the tree's leaves); its text now describes what happens (tell your companion what you are thankful for, a brass leaf, read them in your own words). Garden text now matches the real garden (grows a little each day for ten days, a note each visit, missed days do not stop it).
+- New `go` field on milestones; the panel's Go button comes from it. **Rule:** `built` ⇔ `go`.
+- `lib/game/copyTruth.test.ts` runs with every test run: built ⇔ go; built milestones never mention a `NOT_BUILT_YET` feature (watering, photo flowers, voice clips, your own voice, pet, letter, overlook, trail); "still being built" only renders behind `!m.built`; no visible "avatar" in the main game panels and toasts.
+- `specs/zone3-copy-check.md`: the daily review checklist (every player-visible and companion-spoken claim checked against the code, false lines reworded, lists kept current, fixes shipped through the normal checks and merged). Run once a day by a scheduled task.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

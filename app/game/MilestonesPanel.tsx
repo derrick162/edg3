@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
-interface Row { id: string; emoji: string; day: number; title: string; opens: string; why: string; cost: number; built: boolean; status: 'locked' | 'available' | 'unlocked'; unlockedAt: string | null; via: string | null; freeIn: number }
+interface Row { id: string; emoji: string; day: number; title: string; opens: string; why: string; cost: number; built: boolean; go?: 'tree' | 'garden' | 'travel'; status: 'locked' | 'available' | 'unlocked'; unlockedAt: string | null; via: string | null; freeIn: number }
 interface View { days: number; energy: number; milestones: Row[] }
 
 function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
@@ -24,7 +24,7 @@ function Sheet({ children, onClose, title }: { children: React.ReactNode; onClos
   );
 }
 
-export function MilestonesPanel({ onClose, avatarName, onTravel, onGarden, onEnergy }: { onClose: () => void; avatarName: string; onTravel: () => void; onGarden: () => void; onEnergy: () => void }) {
+export function MilestonesPanel({ onClose, avatarName, onTravel, onGarden, onTree, onEnergy }: { onClose: () => void; avatarName: string; onTravel: () => void; onGarden: () => void; onTree: () => void; onEnergy: () => void }) {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -56,9 +56,11 @@ export function MilestonesPanel({ onClose, avatarName, onTravel, onGarden, onEne
               <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Day {m.day}{m.status === 'unlocked' ? ` · open${m.via === 'energy' ? ' (with ⚡)' : ''}` : m.freeIn > 0 && m.cost > 0 ? ` · free in ${m.freeIn} ${m.freeIn === 1 ? 'day' : 'days'}` : ''}</div>
               <div style={{ fontWeight: 700, fontSize: 16 }}>{m.title}</div>
             </div>
-            {m.status === 'unlocked' && m.id === 'travel' && <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={onTravel}>⛵ Go</button>}
-            {m.status === 'unlocked' && m.id === 'garden' && <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={onGarden}>🌱 Go</button>}
-            {m.status === 'unlocked' && m.id !== 'travel' && m.id !== 'garden' && <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>}
+            {m.status === 'unlocked' && m.go && (() => {
+              const g = m.go; const label = g === 'travel' ? '⛵ Go' : g === 'garden' ? '🌱 Go' : '🌳 Go';
+              return <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={g === 'travel' ? onTravel : g === 'garden' ? onGarden : onTree}>{label}</button>;
+            })()}
+            {m.status === 'unlocked' && !m.go && <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>}
             {m.status === 'available' && <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy === m.id} onClick={() => void open(m)}>{m.freeIn === 0 || m.cost === 0 ? 'Open' : `Open for ${m.cost} ⚡`}</button>}
             {m.status === 'locked' && <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{m.cost === 0 ? 'first call' : `${m.cost} ⚡`}</span>}
           </div>
