@@ -14,10 +14,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { buildVinyl, VINYL_HEIGHT } from '../../three/vinylBuilder3';
 import { buildOrbit, ORBIT_HEIGHT } from '../../three/orbitBuilder';
 
-/** Which character this page builds + the file it exports (the game loads vinyl-head-fix.glb for a01, orbit-v2.glb for a04). */
+/** Which character this page builds + the file it exports (the game loads vinyl-head-fix.glb for a01, orbit-v3.glb for a04). */
 function pickAvatar(): { key: string; build: () => ReturnType<typeof buildVinyl>; height: number; glb: string } {
   const key = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('avatar') : null;
-  if (key === 'orbit') return { key, build: buildOrbit, height: ORBIT_HEIGHT, glb: 'orbit-v2.glb' };
+  if (key === 'orbit') return { key, build: buildOrbit, height: ORBIT_HEIGHT, glb: 'orbit-v3.glb' };
   return { key: 'vinyl', build: buildVinyl, height: VINYL_HEIGHT, glb: 'vinyl-head-fix.glb' };
 }
 
@@ -26,7 +26,7 @@ const W = 900, H = 640;
 export default function VinylBuilderPage() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [log, setLog] = useState<string[]>([]);
-  const api = useRef<{ render(): void; setClip(n: string): void; setGray(on: boolean): void; exportGlb(): Promise<Blob>; shot(view: string, time?: number): Promise<Blob>; walkFrames(n: number, view?: string): Promise<Blob[]>; reloadFromGlb(url: string): Promise<void> } | null>(null);
+  const api = useRef<{ render(): void; setClip(n: string): void; setGray(on: boolean): void; setWire(on: boolean): void; shotAt(p: [number, number, number], t: [number, number, number], fov?: number, time?: number): Promise<Blob>; exportGlb(): Promise<Blob>; shot(view: string, time?: number): Promise<Blob>; walkFrames(n: number, view?: string): Promise<Blob[]>; reloadFromGlb(url: string): Promise<void> } | null>(null);
   const avatar = useRef(pickAvatar());
   const say = (m: string) => setLog(l => [...l.slice(-30), m]);
 
@@ -84,6 +84,21 @@ export default function VinylBuilderPage() {
       if (view === 'feet-back') set(0, 0.42, -1.5, 0.19, 28);
       if (view === 'sit-profile') set(2.6, 0.9, 0.3, 0.55, 30);
       if (view === 'sit-three-quarter') set(2.0, 1.0, 2.0, 0.6, 30);
+      if (view === 'sit-front') set(0, 0.95, 2.6, 0.62, 30);
+      // off-axis close-ups (hand / face / boot repair): camera at p looking at t
+      const at = (p: [number, number, number], t: [number, number, number], fov = 24) => { camera.position.set(...p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...t); controls.target.set(...t); };
+      const HAND: [number, number, number] = [0.345, 0.85, 0.02], FACE: [number, number, number] = [0, 1.565, 0.02], BOOT: [number, number, number] = [0.1, 0.13, 0.02];
+      if (view === 'hand-front') at([0.36, 0.87, 0.85], HAND);
+      if (view === 'hand-three-quarter') at([0.95, 0.95, 0.62], HAND);
+      if (view === 'hand-profile') at([1.15, 0.87, 0.02], HAND);
+      if (view === 'hand-back') at([0.36, 0.87, -0.8], HAND);
+      if (view === 'face-front') at([0, 1.575, 0.78], FACE, 22);
+      if (view === 'face-three-quarter') at([0.55, 1.62, 0.55], FACE, 22);
+      if (view === 'face-profile') at([0.78, 1.575, 0.02], FACE, 22);
+      if (view === 'boot-profile') at([1.3, 0.2, 0.02], BOOT, 24);
+      if (view === 'boot-low') at([1.25, 0.06, 0.45], [0.1, 0.1, 0.02], 24);          // from the side and slightly below: sole contact
+      if (view === 'boot-three-quarter') at([0.9, 0.35, 0.95], BOOT, 24);
+      if (view === 'boot-front') at([0.1, 0.25, 1.2], BOOT, 24);
     };
     // plain gray clay override (skinning follows the mesh), to judge geometry apart from the texture
     const grayMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.75, metalness: 0 });
@@ -95,6 +110,7 @@ export default function VinylBuilderPage() {
         else if (saved.has(m)) { m.material = saved.get(m)!; saved.delete(m); }
       });
     };
+    const setWire = (on: boolean) => { built.root.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).wireframe = on; }); grayMat.wireframe = on; };
     const shotNow = (): Promise<Blob> => { renderer.render(scene, camera); return new Promise(res => renderer.domElement.toBlob(b => res(b!), 'image/png')); };
 
     api.current = {
@@ -106,6 +122,8 @@ export default function VinylBuilderPage() {
         return new Blob([buf], { type: 'model/gltf-binary' });
       },
       setGray(on) { setGray(on); },
+      setWire(on) { setWire(on); },
+      async shotAt(p, t, fov = 24, time = 0) { camera.position.set(...p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...t); controls.target.set(...t); mixer.setTime(time); return shotNow(); },
       async shot(view, time = 0) { frame(view); mixer.setTime(time); return shotNow(); },
       async walkFrames(n, view = 'three-quarter') {
         frame(view); api.current!.setClip('Walk');

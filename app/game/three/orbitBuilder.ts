@@ -14,6 +14,14 @@
  * box and heel counter, a fitted shaft, a continuous rounded sole with a heel block, and the pant cuff gathers
  * over the shaft. Lower-leg samples are moved onto the drawn legs (the sheet's legs stand wider than the rig's,
  * and the side figure's leg sits behind centre), which also removes the gray inner strip on the shins.
+ *
+ * v3 (2026-12-02, hands / face / boots): the glove was one stretched sphere (an oval); it is now a palm, four fingers
+ * and a thumb hanging from the wrist, textured from the sheet's own glove. The nose was a separate sphere pushed into
+ * the skull (its rim drew a ring around the nose); it is now a bump sculpted into the skull itself. The skull was a
+ * wide ball (0.22 at the eyes); it now follows the sheet's outline (0.19 at the eyes, a fuller oval below them that
+ * tapers to the chin). The sole was a rounded-rectangle slab wider than the boot (a plate under each foot); the sole
+ * and heel now follow the boot's own footprint, the boot is as tall as the sheet's (shaft to 0.335, pant cuff
+ * bloused over it) and the toe box is longer and rounder (reference video, profile at 0:09–0:12).
  */
 import * as THREE from 'three';
 import { assembleCharacter, loadSheetTex, makeBones, ringTube, seeded, smooth, standardClips, type BuiltCharacter, type Part, type SheetSpec, type Weights } from './avatarKit';
@@ -59,20 +67,33 @@ export function buildOrbit(): BuiltCharacter {
 
   // ── head: a round, youthful skull. Full cheeks around the nose/mouth line, a soft jaw that narrows to a short
   //    chin, the chin flattened into an underside plane that eases into the neck; the back of the skull a little deeper.
-  { const headG = new THREE.SphereGeometry(HEAD_R, 56, 40);
+  { const headG = new THREE.SphereGeometry(HEAD_R, 80, 52);
     const p = headG.attributes.position as THREE.BufferAttribute;
+    // half-width by height, measured off the front cutout: a 0.192-wide sphere from the eyes up, a fuller oval below
+    // them (0.186 at the cheeks 1.52–1.54, 0.13 at 1.50) that tapers to the chin point at 1.486
+    const fullness = (t: number) => Math.pow(1 - Math.pow(Math.min(1, -t), 2.8), 1 / 2.8) / Math.sqrt(Math.max(1e-6, 1 - t * t));   // lower-half oval ÷ sphere
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const t = y / HEAD_R;                                                    // -1 chin … +1 crown
-      const jaw = t < 0 ? 1 - 0.22 * Math.pow(-t, 2.2) : 1;
-      const cheek = 1 + 0.11 * Math.exp(-Math.pow((t + 0.3) / 0.4, 2)) * (z > 0 ? 1 : 0.5);
+      const t = Math.max(-1, Math.min(1, y / HEAD_R));                         // -1 chin … +1 crown
+      const full = t < 0 ? fullness(t) : 1;
       const chinZ = t < -0.5 && z > 0 ? 1 + 0.08 * (-t - 0.5) : 1;
-      x *= 1.02 * jaw * cheek; z *= (z > 0 ? 0.97 * chinZ : 1.1) * jaw;
+      const backJaw = t < 0 ? 1 - 0.12 * t * t : 1;                              // the back of the jaw narrows toward the neck
+      x *= 0.96 * full; z *= z > 0 ? 0.97 * full * chinZ : 1.1 * backJaw;
       if (t < -0.8) {                                                           // chin underside → neck
         const under = (-t - 0.8) / 0.2;
         y = -0.095 - under * 0.005;
         const rad = Math.hypot(x, z), want = THREE.MathUtils.lerp(rad, 0.05, under * under);
         if (rad > 1e-6) { x *= want / rad; z *= want / rad; }
+      }
+      // nose: a bump sculpted into the skull (no separate mesh, so no rim ring). Bridge from the brows (1.605) down to
+      // the tip (1.553, 1.7 cm proud), nostrils widening at the base, gone by 1.538
+      if (z > 0.05) {
+        const a = (y + 0.045) / 0.07;                                           // 0 at the base under the tip … 1 at the brows
+        if (a > 0 && a < 1.1) {
+          const alongY = a < 0.25 ? smooth(0, 0.25, a) : 1 - 0.65 * smooth(0.25, 1, a);
+          const sigma = 0.013 + 0.006 * Math.max(0, 1 - a);
+          z += 0.017 * alongY * Math.exp(-(x * x) / (sigma * sigma)) * (a > 1 ? 1 - (a - 1) / 0.1 : 1);
+        }
       }
       p.setXYZ(i, x, y, z);
     }
@@ -83,7 +104,6 @@ export function buildOrbit(): BuiltCharacter {
   // brow ridge, eyelids, nose, ears: real bumps so the face reads in three-quarter and profile, each sampling the sheet's own feature
   { for (const s of [-1, 1]) { const brow = new THREE.SphereGeometry(0.012, 14, 8); brow.scale(2.6, 0.45, 0.55); brow.rotateZ(s * 0.15); brow.translate(s * 0.036, 1.615, 0.086); add(brow, one('head'), { front: 2 }); }
     for (const s of [-1, 1]) { const lid = new THREE.SphereGeometry(0.012, 14, 8); lid.scale(1.9, 0.62, 0.8); lid.translate(s * 0.034, 1.585, 0.083); add(lid, one('head'), { front: 2 }); }
-    const nose = new THREE.SphereGeometry(0.013, 14, 10); nose.scale(0.75, 1.15, 0.9); nose.translate(0, 1.553, 0.094); add(nose, one('head'), { front: 3 }, 0.85);
     for (const s of [-1, 1]) { const ear = new THREE.SphereGeometry(0.019, 12, 10); ear.scale(0.45, 1.1, 0.8); ear.translate(s * 0.093, 1.575, -0.012); add(ear, one('head'), { side: 0.4 }); } }
   // hair: a cap hugging the skull above the swept hairline (its lower edge dips inside the skull so there is no lip),
   // plus tousled clumps lying along the scalp. Textured by facing from the sheet, samples pulled toward the skull centre.
@@ -140,7 +160,23 @@ export function buildOrbit(): BuiltCharacter {
     const side = s > 0 ? 'L' : 'R';
     const sleeve = ringTube(ARM.map(([y, cx, r]) => ({ y, cx: s * cx, rx: r, rz: r * 0.92, cz: 0.028 })), 22, false, true);
     add(sleeve, (y) => y > 1.16 ? [['upperArm' + side, 1]] : y > 0.99 ? [['upperArm' + side, 1 - smooth(1.16, 1.08, y)], ['forearm' + side, smooth(1.16, 1.08, y)]] : [['forearm' + side, 1 - smooth(0.99, 0.92, y)], ['hand' + side, smooth(0.99, 0.92, y)]], { front: 1.2, back: 1.0 }, 0.9);
-    const hand = new THREE.SphereGeometry(0.048, 16, 12); hand.scale(0.8, 1.45, 0.52); hand.rotateZ(-s * 0.1); hand.translate(s * 0.33, 0.835, 0.03); add(hand, one('hand' + side), { front: 1.2, back: 1.0 }, 0.8);
+    // glove: a flattened palm hanging from the wrist (palm toward the thigh), four fingers with a little curl and a thumb
+    // pointing forward-down, textured from the sheet's own glove (samples pulled toward the glove's centre so no face
+    // reaches the gray background). Sheet: cuff 0.95 → fingertips 0.75, ~0.05 thick (front view), ~0.09 wide (side view).
+    { const HX = s * 0.345, HZ = 0.012;
+      const gloveAt: Part['sampleAt'] = (x, y, z) => [HX + (x - HX) * 0.6, y, HZ + (z - HZ) * 0.6];
+      const palm = ringTube([[0.848, 0.02, 0.047, 0.013], [0.868, 0.023, 0.049, 0.013], [0.9, 0.025, 0.046, 0.012], [0.93, 0.025, 0.04, 0.01], [0.955, 0.023, 0.034, 0.008]].map(([y, rx, rz, cz]) => ({ y, cx: HX + s * (0.945 - y) * 0.12, rx, rz, cz })), 20, true, true);
+      add(palm, one('hand' + side), { front: 1.2, back: 1.0 }, undefined, gloveAt);
+      // fingers: index at the front (+z) … little finger at the back, each curling a little toward the palm
+      const FINGERS: Array<[number, number]> = [[0.036, 0.058], [0.012, 0.064], [-0.012, 0.06], [-0.036, 0.048]];
+      for (const [fz, len] of FINGERS) {
+        const f = new THREE.CapsuleGeometry(0.0115, len, 4, 10); f.translate(0, -len / 2 - 0.0115, 0);   // top at the knuckle line
+        f.rotateZ(s * 0.18); f.translate(HX + s * 0.004, 0.852, HZ + fz);
+        add(f, one('hand' + side), { front: 1.2, back: 1.0 }, undefined, gloveAt);
+      }
+      const thumb = new THREE.CapsuleGeometry(0.0125, 0.042, 4, 10); thumb.translate(0, -0.021 - 0.0125, 0);
+      thumb.rotateX(-0.42); thumb.rotateZ(s * 0.12); thumb.translate(HX - s * 0.01, 0.9, HZ + 0.036);   // lies along the front edge of the palm, pointing down and a little forward
+      add(thumb, one('hand' + side), { front: 1.2, back: 1.0 }, undefined, gloveAt); }
     // legs: cargo thigh, then the pant leg gathering over the boot shaft
     const th = new THREE.CapsuleGeometry(0.095, 0.24, 6, 22); th.scale(1, 1, 0.95); th.translate(s * 0.1, 0.6, 0);
     add(th, (y) => [['thigh' + side, 1 - smooth(0.48, 0.36, y)], ['shin' + side, smooth(0.48, 0.36, y)]], undefined, 0.9);
@@ -150,21 +186,23 @@ export function buildOrbit(): BuiltCharacter {
       const xc = 0.14 + Math.max(0, 0.2 - y) * 0.22;
       return [s * (xc + (Math.abs(x) - 0.1) * 0.6), Math.max(0.012, y), y < 0.2 && z > -0.06 ? -0.055 + z * 1.05 : -0.06 + z * 0.6];
     };
-    const sn = ringTube([[0.42, 0.083], [0.36, 0.084], [0.3, 0.08], [0.265, 0.082], [0.24, 0.079], [0.218, 0.07]].map(([y, r]) => ({ y, cx: s * 0.1, rx: r, rz: r * 0.96, cz: 0.004 })).reverse(), 24, false, true);
-    add(sn, (y) => [['shin' + side, 1 - 0.4 * smooth(0.27, 0.218, y)], ['foot' + side, 0.4 * smooth(0.27, 0.218, y)]], undefined, undefined, legAt);
-    // boot: fitted shaft (ankle in, a little flare at the top, the cuff covers the opening)
-    const shaft = ringTube([[0.06, 0.062, 0.075, -0.004], [0.09, 0.058, 0.07, -0.01], [0.13, 0.056, 0.066, -0.012], [0.18, 0.06, 0.07, -0.01], [0.235, 0.066, 0.076, -0.008]].map(([y, rx, rz, cz]) => ({ y, cx: s * 0.1, rx, rz, cz })), 28, true, false);
-    add(shaft, (y) => [['foot' + side, 1 - 0.7 * smooth(0.14, 0.235, y)], ['shin' + side, 0.7 * smooth(0.14, 0.235, y)]], undefined, undefined, legAt);
+    // pant cuff: bloused over the boot top (sheet: boot top 0.34, pants from 0.35)
+    const sn = ringTube([[0.42, 0.083, 0.004], [0.385, 0.086, 0.004], [0.355, 0.087, 0.002], [0.335, 0.084, 0], [0.312, 0.079, -0.002]].map(([y, r, cz]) => ({ y, cx: s * 0.1, rx: r, rz: r * 0.96, cz })).reverse(), 24, false, false);
+    add(sn, one('shin' + side), undefined, undefined, legAt);
+    // boot shaft to mid-calf (sheet 0.11 wide at the ankle, 0.15 at the top with the buckles; ~0.13 deep in profile)
+    const shaft = ringTube([[0.06, 0.062, 0.076, -0.004], [0.1, 0.057, 0.068, -0.01], [0.16, 0.056, 0.065, -0.012], [0.24, 0.06, 0.069, -0.01], [0.3, 0.066, 0.075, -0.006], [0.335, 0.07, 0.079, -0.004]].map(([y, rx, rz, cz]) => ({ y, cx: s * 0.1, rx, rz, cz })), 28, true, false);
+    add(shaft, (y) => [['foot' + side, 1 - smooth(0.1, 0.22, y)], ['shin' + side, smooth(0.1, 0.22, y)]], undefined, undefined, legAt);
     // vamp + toe box + heel counter: elliptical sections lofted along the foot (built along y, laid down onto z);
-    // each entry is [world z, half-width, half-height, centre height]; the section bottoms sit inside the sole
-    const FOOT: Array<[number, number, number, number]> = [[0.168, 0.012, 0.012, 0.045], [0.155, 0.035, 0.028, 0.05], [0.13, 0.052, 0.042, 0.055], [0.09, 0.062, 0.055, 0.065], [0.04, 0.066, 0.068, 0.075], [0.0, 0.066, 0.08, 0.085], [-0.04, 0.064, 0.078, 0.086], [-0.07, 0.055, 0.068, 0.08], [-0.088, 0.03, 0.045, 0.068], [-0.095, 0.01, 0.015, 0.06]];
+    // each entry is [world z, half-width, half-height, centre height]; the section bottoms sit inside the sole.
+    // Heel 10 cm behind the ankle, toe 20.5 cm in front (sheet side view, boot 0.31 long); wide rounded toe box.
+    const FOOT: Array<[number, number, number, number]> = [[0.205, 0.014, 0.014, 0.05], [0.195, 0.04, 0.03, 0.052], [0.175, 0.056, 0.045, 0.058], [0.14, 0.066, 0.058, 0.066], [0.09, 0.07, 0.07, 0.076], [0.04, 0.07, 0.08, 0.086], [0.0, 0.068, 0.086, 0.09], [-0.04, 0.064, 0.085, 0.09], [-0.075, 0.055, 0.075, 0.085], [-0.095, 0.03, 0.045, 0.07], [-0.102, 0.01, 0.015, 0.06]];
     const vamp = ringTube(FOOT.map(([z, w, h, cy]) => ({ y: -z, cx: 0, rx: w, rz: h, cz: cy })), 28, true, true);
     vamp.rotateX(-Math.PI / 2); vamp.translate(s * 0.1, 0, 0);   // build-frame y → world -z, build-frame z → world y
     add(vamp, one('foot' + side), undefined, undefined, legAt);
-    // continuous sole (rounded footprint, flat on the ground) with a taller heel block under the back
-    const sole = roundedSlab(0.14, 0.03, 0.275, 0.03); sole.translate(s * 0.1, 0, 0.0375);
+    // sole + heel block on the boot's own footprint (the vamp sections plus a welt), so the outline follows toe and heel
+    const sole = footprintSlab(FOOT, 0.007, 0.036); sole.translate(s * 0.1, 0, 0);
     add(sole, one('foot' + side), undefined, undefined, legAt);
-    const heel = roundedSlab(0.136, 0.042, 0.085, 0.025); heel.translate(s * 0.1, 0, -0.057);
+    const heel = footprintSlab(FOOT.filter(([z]) => z <= -0.03), 0.006, 0.05, -0.028); heel.translate(s * 0.1, 0, 0);
     add(heel, one('foot' + side), undefined, undefined, legAt);
   }
 
@@ -177,12 +215,27 @@ export function buildOrbit(): BuiltCharacter {
 
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-/** A slab with a rounded footprint (w across x, d along z, h tall from y 0, corner radius r) and a soft top edge. */
-function roundedSlab(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape(); const hw = w / 2 - r, hd = d / 2 - r;
-  shape.moveTo(-hw, -d / 2); shape.lineTo(hw, -d / 2); shape.absarc(hw, -hd, r, -Math.PI / 2, 0, false); shape.lineTo(w / 2, hd); shape.absarc(hw, hd, r, 0, Math.PI / 2, false); shape.lineTo(-hw, d / 2); shape.absarc(-hw, hd, r, Math.PI / 2, Math.PI, false); shape.lineTo(-w / 2, -hd); shape.absarc(-hw, -hd, r, Math.PI, Math.PI * 1.5, false);
+/**
+ * A slab (h tall from y 0, soft top edge) whose footprint follows the boot's sections ([z, half-width, …], any order)
+ * plus a welt margin: a smooth outline round the toe and heel instead of a rectangle. `frontZ` cuts the slab off
+ * square at that z (the heel block's front edge).
+ */
+function footprintSlab(sections: Array<[number, number, number, number]>, margin: number, h: number, frontZ?: number): THREE.BufferGeometry {
+  const secs = [...sections].sort((a, b) => b[0] - a[0]);                      // toe first
+  const right = secs.map(([z, w]) => new THREE.Vector2(w + margin, -z));        // shape y = -world z
+  const toe = secs[0], heel = secs[secs.length - 1];
+  const shape = new THREE.Shape();
+  if (frontZ !== undefined) {                                                   // heel block: straight front edge, curved back
+    const back = right.filter(v => v.y >= -frontZ);
+    shape.moveTo(-(toe[1] + margin), -frontZ); shape.lineTo(toe[1] + margin, -frontZ);
+    shape.splineThru([...back, new THREE.Vector2(0, -(heel[0] - margin)), ...back.map(v => new THREE.Vector2(-v.x, v.y)).reverse()]);
+  } else {
+    shape.moveTo(0, -(toe[0] + margin));
+    shape.splineThru([...right, new THREE.Vector2(0, -(heel[0] - margin)), ...right.map(v => new THREE.Vector2(-v.x, v.y)).reverse()]);
+  }
+  shape.closePath();
   const bev = Math.min(0.006, h * 0.2);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: h - bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 8 });
+  const g = new THREE.ExtrudeGeometry(shape, { depth: h - bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 10 });
   g.rotateX(-Math.PI / 2);                                   // shape (x, y) → world (x, -z); extrude depth → world y
   g.computeBoundingBox(); g.translate(0, -g.boundingBox!.min.y, 0); g.computeVertexNormals();
   return g;
