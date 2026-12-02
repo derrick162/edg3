@@ -8,8 +8,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
 interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null }
-interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; inPlan: boolean }
-interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number }
+interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
+interface GoalCategory { id: string; label: string; emoji: string }
+interface Companion { id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number; answeredCalls: number; goalsDone: number; energy: number; voice: { own: boolean; label: string }; renameable: boolean }
+interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number; suggested: string[]; categories: GoalCategory[] }
 
 function Sheet({ children, onClose, title, docked }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean }) {
   // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop
@@ -32,9 +34,9 @@ function Sheet({ children, onClose, title, docked }: { children: React.ReactNode
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onEnergy, docked, onRoom }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onCalls, onReflections, onEnergy, docked, onRoom }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
-  onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onEnergy: () => void;
+  onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onCalls: () => void; onReflections: () => void; onEnergy: () => void;
   docked?: boolean; onRoom?: (clean: boolean) => void;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
@@ -47,11 +49,15 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const [catalog, setCatalog] = useState<CatalogGoal[]>([]);
   const [max, setMax] = useState(7);
   const [inventory, setInventory] = useState(false);   // the all-goals view
+  const [tab, setTab] = useState<string>('suggested');  // inventory tab: 'suggested' or a category id
+  const [suggested, setSuggested] = useState<string[]>([]);
+  const [categories, setCategories] = useState<GoalCategory[]>([]);
+  const [profile, setProfile] = useState<Companion | null | 'loading'>(null);   // the companion card (tap the header)
   const [saving, setSaving] = useState(false);
   const withAvatar = (t: string) => t.replace(/\{avatar\}/g, avatarName);
 
   const load = useCallback(async () => {
-    try { const res = await fetch('/api/game/goals', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); const j = (await res.json()) as GoalsView; setGoals(j.goals); setEnergy(j.energy); setCallingGoal(j.callingGoalId); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); onRoom?.(j.roomClean); }
+    try { const res = await fetch('/api/game/goals', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); const j = (await res.json()) as GoalsView; setGoals(j.goals); setEnergy(j.energy); setCallingGoal(j.callingGoalId); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); setSuggested(j.suggested ?? []); setCategories(j.categories ?? []); onRoom?.(j.roomClean); }
     catch { setError('Could not load your goals.'); }
   }, [onRoom]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -77,8 +83,13 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       const res = await fetch('/api/game/goals', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
       const j = (await res.json().catch(() => ({}))) as GoalsView & { error?: string };
       if (!res.ok) { setError(j.error ?? 'Could not change your goals.'); return; }
-      setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); onRoom?.(j.roomClean);
+      setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); setSuggested(j.suggested ?? []); setCategories(j.categories ?? []); onRoom?.(j.roomClean);
     } finally { setSaving(false); }
+  };
+  const openProfile = async () => {
+    setProfile('loading');
+    try { const res = await fetch('/api/game/companion', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); setProfile((await res.json()) as Companion); }
+    catch { setProfile(null); setError('Could not load the companion card.'); }
   };
   const planIds = goals?.map(g => g.id) ?? [];
   const addGoal = (id: string) => { if (planIds.length >= max || planIds.includes(id)) return; void savePlan([...planIds, id]); };
@@ -89,34 +100,64 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const allDone = !!goals && goals.length > 0 && doneCount === goals.length;
   const bigBtn: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', fontSize: 15, fontWeight: 600, marginTop: 8 };
 
+  if (profile) return (
+    <Sheet onClose={onClose} title={<span>{profile === 'loading' ? '…' : profile.name}</span>} docked={docked}>
+      {profile === 'loading' ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>Loading…</p> : (
+        <>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
+            <img src={`/game/avatars/${profile.id}.webp`} alt="" width={96} height={96} style={{ width: 96, height: 96, borderRadius: 16, objectFit: 'cover', objectPosition: 'top', background: '#0b0b12' }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 22, lineHeight: 1.1 }}>{profile.name}</div>
+              <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>{profile.tagline}</div>
+              <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>Age {profile.age} · {profile.daysTogether} {profile.daysTogether === 1 ? 'day' : 'days'} with {firstName}</div>
+            </div>
+          </div>
+          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Traits</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+            {profile.traits.map(t => <span key={t} className="glass-card" style={{ padding: '6px 12px', fontSize: 13, borderRadius: 999, textTransform: 'capitalize' }}>{t}</span>)}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
+            {[[`⚡ ${profile.energy}`, 'energy'], [`${profile.answeredCalls}`, profile.answeredCalls === 1 ? 'call answered' : 'calls answered'], [`${profile.goalsDone}`, profile.goalsDone === 1 ? 'goal done' : 'goals done']].map(([v, l]) => (
+              <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{v}</div><div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
+            ))}
+          </div>
+          <div className="glass-card" style={{ padding: '10px 12px', marginBottom: 8, fontSize: 13 }}>🎙️ {profile.voice.label}</div>
+          <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 10px' }}>{profile.name} keeps this name; renaming is not open yet.</p>
+        </>
+      )}
+      <button type="button" className="btn-primary" style={bigBtn} onClick={() => setProfile(null)}><span>← Back to today</span></button>
+    </Sheet>
+  );
+
   if (inventory) return (
     <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked}>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Pick up to {max} for your day. {planIds.length} of {max} on your list.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
-      {(['check', 'photo', 'call'] as const).map(kind => (
-        <div key={kind} style={{ marginBottom: 10 }}>
-          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>{kind === 'check' ? 'Quick ones' : kind === 'photo' ? 'With a photo' : `${avatarName} calls`}</div>
-          {catalog.filter(g => g.kind === kind).map(g => (
-            <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8 }}>
-              <span style={{ fontSize: 22, width: 30, textAlign: 'center' }}>{g.emoji}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
-              </div>
-              {g.inPlan
-                ? <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>On my list ✓</button>
-                : <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length >= max} onClick={() => addGoal(g.id)}>Add</button>}
-            </div>
-          ))}
+      <div className="no-scrollbar" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 8 }}>
+        {[{ id: 'suggested', label: 'Suggested', emoji: '💡' }, ...categories].map(c => (
+          <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}>{c.emoji} {c.label}</button>
+        ))}
+      </div>
+      {(tab === 'suggested' ? suggested.map(id => catalog.find(g => g.id === id)).filter((g): g is CatalogGoal => !!g) : catalog.filter(g => g.category === tab)).map(g => (
+        <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8 }}>
+          <span style={{ fontSize: 22, width: 30, textAlign: 'center' }}>{g.emoji}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
+          </div>
+          {g.inPlan
+            ? <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>On my list ✓</button>
+            : <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length >= max} onClick={() => addGoal(g.id)}>Add</button>}
         </div>
       ))}
+      {tab === 'suggested' && suggested.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>Finish the welcome questions and suggestions will show up here.</p>}
       <button type="button" className="btn-primary" style={bigBtn} onClick={() => setInventory(false)}><span>← Back to today</span></button>
     </Sheet>
   );
 
   return (
     <Sheet onClose={onClose} title={<span>🏠 Home</span>} docked={docked}>
-      <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12 }}>
+      <div className="glass-card" role="button" tabIndex={0} title={`About ${avatarName}`} onClick={() => void openProfile()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') void openProfile(); }} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12, cursor: 'pointer' }}>
         <img src={`/game/avatars/h${avatarId.slice(1)}.webp`} alt="" width={56} height={56} style={{ width: 56, height: 56, borderRadius: 28, objectFit: 'cover' }} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 16 }}>{avatarName}</div>
@@ -126,6 +167,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>⚡ {energy ?? '…'}</div>
           <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>energy{flash ? ` · ${flash}` : ''}</div>
         </div>
+        <span style={{ color: 'var(--muted)', fontSize: 18, marginLeft: 2 }}>›</span>
       </div>
 
       <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Today&apos;s goals</div>
@@ -161,8 +203,12 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
         </div>
       )}
       <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
+      <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '16px 0 6px' }}>Reflections</div>
+      <button type="button" className="btn-secondary" style={{ ...bigBtn, marginTop: 0 }} onClick={onReflections}><span>🎙️ Guided calls with {avatarName}</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
+      <button type="button" className="btn-secondary" style={{ ...bigBtn, display: 'none' }} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
       <p style={{ color: 'var(--muted)', fontSize: 12, margin: '12px 0 4px' }}>Goals reset every day. Energy stays with {avatarName}.</p>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onCaptures}><span>📸 Photo album</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={onCalls}><span>📞 Calls with {avatarName}</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onStorage}><span>🗃️ Your storage</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{storedCount > 0 ? `${storedCount} ${storedCount === 1 ? 'thing' : 'things'} ›` : 'empty ›'}</span></button>
     </Sheet>
   );

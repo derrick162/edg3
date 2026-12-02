@@ -3,7 +3,7 @@ import { getSession } from '@/lib/auth';
 import { scheduleGameCall, GameCallError } from '@/lib/game/calls';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
-// POST /api/game/call { goalId? } — "Call me now": the avatar phones the player with today's question, or with one Home goal's question.
+// POST /api/game/call { goalId? | reflectionId? } — "Call me now": the companion phones the player with today's question, one Home goal's question, or a guided reflection.
 // Used for the demo + testing; the daily call is placed by the scheduler at the chosen time.
 export async function POST(req: NextRequest) {
   const user = await getSession();
@@ -14,9 +14,9 @@ export async function POST(req: NextRequest) {
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
 
   try {
-    let goalId: string | null = null;
-    try { const body = (await req.json()) as { goalId?: unknown }; if (typeof body.goalId === 'string') goalId = body.goalId; } catch { /* no body */ }
-    const gameCallId = await scheduleGameCall(user.id, 'manual', { goalId });
+    let goalId: string | null = null, reflectionId: string | null = null;
+    try { const body = (await req.json()) as { goalId?: unknown; reflectionId?: unknown }; if (typeof body.goalId === 'string') goalId = body.goalId; if (typeof body.reflectionId === 'string') reflectionId = body.reflectionId; } catch { /* no body */ }
+    const gameCallId = await scheduleGameCall(user.id, 'manual', { goalId, reflectionId });
     return NextResponse.json({ success: true, gameCallId });
   } catch (err) {
     if (err instanceof GameCallError) {

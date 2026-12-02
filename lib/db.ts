@@ -882,6 +882,7 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   // Zone3 Home: energy earned from daily goals; a call can be placed for one specific goal
   "ALTER TABLE game_players ADD COLUMN energy INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE game_calls ADD COLUMN goal_id TEXT",
+  "ALTER TABLE game_calls ADD COLUMN reflection_id TEXT",   // Home → Reflections: the guided reflection this call was placed for
   // the avatar's spoken reflection on an item (encrypted text) and its cached mp3
   "ALTER TABLE game_world_items ADD COLUMN reflection TEXT",
   "ALTER TABLE game_world_items ADD COLUMN voice BLOB",
@@ -3760,6 +3761,7 @@ export interface GameCall {
   processed_at: string | null;
   created_at: string;
   goal_id: string | null;         // set when the call was placed for one Home goal
+  reflection_id: string | null;   // set when the call was placed for a Home reflection
 }
 
 export interface GameWorldItem {
@@ -3817,10 +3819,10 @@ export const gameQueries = {
   },
 
   // ── calls ──
-  createCall: (userId: number, callDate: string, questionId: string, questionText: string, trigger: 'scheduled' | 'manual', goalId: string | null = null): number => {
+  createCall: (userId: number, callDate: string, questionId: string, questionText: string, trigger: 'scheduled' | 'manual', goalId: string | null = null, reflectionId: string | null = null): number => {
     const r = getDb().prepare(
-      'INSERT INTO game_calls (user_id, call_date, question_id, question_text, trigger, goal_id) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(userId, callDate, questionId, questionText, trigger, goalId);
+      'INSERT INTO game_calls (user_id, call_date, question_id, question_text, trigger, goal_id, reflection_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(userId, callDate, questionId, questionText, trigger, goalId, reflectionId);
     return Number(r.lastInsertRowid);
   },
   // ── Home goals + energy ──
@@ -3829,6 +3831,14 @@ export const gameQueries = {
   /** True when this is the first completion of the goal today. */
   logGoal: (userId: number, date: string, goalId: string, source: string, refId: number | null): boolean =>
     getDb().prepare('INSERT OR IGNORE INTO game_goal_log (user_id, date, goal_id, source, ref_id) VALUES (?, ?, ?, ?, ?)').run(userId, date, goalId, source, refId).changes > 0,
+  /** For the companion card: calls answered, goals done, and when the companion was set up. */
+  companionStats: (userId: number): { answeredCalls: number; goalsDone: number; since: string | null } => {
+    const db = getDb();
+    const a = db.prepare("SELECT COUNT(*) n FROM game_calls WHERE user_id = ? AND status = 'answered'").get(userId) as { n: number };
+    const g = db.prepare('SELECT COUNT(*) n FROM game_goal_log WHERE user_id = ?').get(userId) as { n: number };
+    const p = db.prepare('SELECT created_at FROM game_players WHERE user_id = ?').get(userId) as { created_at: string } | undefined;
+    return { answeredCalls: a.n, goalsDone: g.n, since: p?.created_at ?? null };
+  },
   getEnergy: (userId: number): number => ((getDb().prepare('SELECT energy FROM game_players WHERE user_id = ?').get(userId) as { energy: number } | undefined)?.energy ?? 0),
   addEnergy: (userId: number, n: number): number => { getDb().prepare('UPDATE game_players SET energy = energy + ? WHERE user_id = ?').run(n, userId); return gameQueries.getEnergy(userId); },
   linkCallBriefing: (id: number, briefingId: number): void => {

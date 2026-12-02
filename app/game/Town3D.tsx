@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { daylight, localHour } from '../../lib/game/daylight';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { MAP_W, MAP_H } from '@/lib/game/town';
@@ -75,24 +76,33 @@ export default function Town3D(props: Town3DProps) {
     host.prepend(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const sky = new THREE.Color(0x0b1026);
-    scene.background = sky; const fog = new THREE.Fog(sky, 16, 34); scene.fog = fog;
+    // time of day: the player's local clock (lib/game/daylight.ts); ?hour= overrides for checks
+    let dl = daylight(localHour());
+    const sky = new THREE.Color(dl.sky);
+    scene.background = sky; const fog = new THREE.Fog(sky, dl.fogNear, dl.fogFar); scene.fog = fog;
     // A soft studio environment so brushed brass and the pack's metals read instead of going black
     // (metallic PBR needs something to reflect). Kept dim so the blue-hour lighting still leads.
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; pmrem.dispose();
     scene.environment = envTex; scene.environmentIntensity = 0.16;
-    const hemi = new THREE.HemisphereLight(0x5b6fc9, 0x141a2e, 1.7); scene.add(hemi);
-    const moon = new THREE.DirectionalLight(0xa3b4ff, 1.5); moon.position.set(-6, 12, -5); scene.add(moon);
+    const hemi = new THREE.HemisphereLight(dl.hemiSky, dl.hemiGround, dl.hemi); scene.add(hemi);
+    const moon = new THREE.DirectionalLight(dl.sun, dl.sunIntensity); moon.position.set(-6, dl.sunHeight, -5); scene.add(moon);
     // a few stars
     const starGeo = new THREE.BufferGeometry();
     const starPos = new Float32Array(300 * 3);
     for (let i = 0; i < 300; i++) { const a = Math.random() * Math.PI * 2, e = Math.random() * 0.9 + 0.15, r = 60; starPos[i * 3] = MAP_W / 2 + Math.cos(a) * Math.cos(e) * r; starPos[i * 3 + 1] = Math.sin(e) * r; starPos[i * 3 + 2] = MAP_H / 2 + Math.sin(a) * Math.cos(e) * r; }
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 0.35, transparent: true, opacity: 0.8, fog: false })); scene.add(stars);
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 0.35, transparent: true, opacity: dl.stars, fog: false })); scene.add(stars);
+    const applyDaylight = (d: ReturnType<typeof daylight>) => {
+      dl = d; sky.setHex(d.sky); fog.color.setHex(d.sky); fog.near = d.fogNear; fog.far = d.fogFar;
+      hemi.color.setHex(d.hemiSky); hemi.groundColor.setHex(d.hemiGround); moon.color.setHex(d.sun); moon.intensity = d.sunIntensity; moon.position.y = d.sunHeight;
+      (stars.material as THREE.PointsMaterial).opacity = d.stars;
+    };
+    let lastDaylightMinute = -1;
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 90);
     const town: TownHandles = buildTown(scene);
+    scene.traverse(o => { const l = o as THREE.PointLight; if (l.isPointLight && l.intensity > 0) l.intensity *= 0.3 + 0.7 * dl.lamps; });
     if (process.env.NODE_ENV !== 'production') {
       (window as unknown as { __town?: TownHandles }).__town = town;
       // dev capture hook: render one frame on demand and hand back the canvas (for frame-exact captures)
@@ -328,7 +338,8 @@ export default function Town3D(props: Town3DProps) {
       // the ambient a little, so the overview reads as the whole lit town rather than a dark horizon
       // walking view a few degrees lower than before (4.4/5.0 → 4.0/5.4) so faces are seen less from above
       followPos.set(cx, (portrait ? 5.3 : 4.0) * zoom * (1 + zk * 1.0), cz + (portrait ? 6.6 : 5.4) * zoom * (1 - zk * 0.5)); followLook.set(cx, 1.05 - zk, cz - 0.5 - zk * 1.5);
-      fog.near = 16 + zk * 30; fog.far = 34 + zk * 50; hemi.intensity = 1.7 + zk * 1.1;
+      const minuteNow = Math.floor(Date.now() / 60000); if (minuteNow !== lastDaylightMinute) { lastDaylightMinute = minuteNow; applyDaylight(daylight(localHour())); }
+      fog.near = dl.fogNear + zk * 30; fog.far = dl.fogFar + zk * 50; hemi.intensity = dl.hemi + zk * 1.1;
       // reveal: waist-up, landmark behind him (workshop when it is lit and near, otherwise the fountain)
       const dWs = Math.hypot(workshop.cx - player.x, workshop.cz - player.z);
       const lm = p.workshopActive && dWs < 7 ? { x: workshop.cx, z: workshop.cz } : { x: FOUNTAIN.x, z: FOUNTAIN.z };

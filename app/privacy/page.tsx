@@ -56,6 +56,8 @@ export default function PrivacyPage() {
               <div>
                 <p className="font-semibold mb-2" style={{ color: 'var(--text-strong)' }}>Zone3 Onboarding Answers</p>
                 <p>When you set up Zone3 you answer a short questionnaire (age range, sleep, activity, how life is going, what you want support with, and an optional question about conditions you live with). We use it only to build your starter plan and shape your calls. It is stored encrypted at rest; the optional health question is never shown in your town, never sent to the call, and can be skipped. All of it is deleted with your account.</p>
+                <p className="font-semibold mb-2 mt-4" style={{ color: 'var(--text-strong)' }}>Zone3 Call Recordings</p>
+                <p>Calls with your companion are transcribed and, from December 2026, recorded so you can read or replay them under Home → Calls. Transcripts are stored encrypted at rest; recordings are held by our call provider and reachable only through your signed-in account. Both are deleted with your account.</p>
               </div>
               <div>
                 <p className="font-semibold mb-2" style={{ color: 'var(--text-strong)' }}>Game Photos &amp; Videos</p>

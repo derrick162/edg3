@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { daylight, localHour, type Daylight } from '../../lib/game/daylight';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -19,7 +20,8 @@ import { loadAvatarRig, type CharacterRig } from './three/vinyl';
 import { loadGlb, cloneGlb, nodeByName, softDotTexture, disposeObject, MODEL_URLS } from './three/assets';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
-export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; onReady?: () => void }
+export interface Memento { itemId: string; name: string; note: string | null }
+export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; onReady?: () => void }
 
 // ── canvas textures ────────────────────────────────────────────────────────────────────────────
 function noiseTex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
@@ -101,9 +103,9 @@ function lampShadeTex(): THREE.CanvasTexture {
   }, 1);
 }
 /** Misty blue-hour hills with a far coastline of lights: the backdrop behind the window. */
-function hillsTex(): THREE.CanvasTexture {
+function hillsTex(p: Daylight['window']): THREE.CanvasTexture {
   return noiseTex(2048, 1024, ctx => {
-    const sky = ctx.createLinearGradient(0, 0, 0, 1024); sky.addColorStop(0, '#1b2a4a'); sky.addColorStop(0.55, '#3a5a86'); sky.addColorStop(0.8, '#6d8cb0'); sky.addColorStop(1, '#8aa5c4'); ctx.fillStyle = sky; ctx.fillRect(0, 0, 2048, 1024);
+    const sky = ctx.createLinearGradient(0, 0, 0, 1024); sky.addColorStop(0, p.sky[0]); sky.addColorStop(0.55, p.sky[1]); sky.addColorStop(0.8, p.sky[2]); sky.addColorStop(1, p.sky[3]); ctx.fillStyle = sky; ctx.fillRect(0, 0, 2048, 1024);
     const r = rnd(13);
     const ridge = (base: number, amp: number, col: string, lights: boolean) => {
       ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, 1024);
@@ -111,11 +113,29 @@ function hillsTex(): THREE.CanvasTexture {
       ctx.lineTo(2048, 1024); ctx.closePath(); ctx.fill();
       if (lights) for (let i = 0; i < 60; i++) { const x = 700 + r() * 900, y = base + 40 + r() * 30; ctx.fillStyle = `rgba(255,${190 + r() * 50},120,${0.5 + r() * 0.5})`; ctx.fillRect(x, y, 3, 2); }
     };
-    ridge(560, 60, '#4c6a92', false); ridge(640, 80, '#3b5478', true); ridge(740, 90, '#2a3f5d', false);
-    const mist = ctx.createLinearGradient(0, 560, 0, 820); mist.addColorStop(0, 'rgba(170,190,215,0)'); mist.addColorStop(0.6, 'rgba(170,190,215,0.45)'); mist.addColorStop(1, 'rgba(170,190,215,0)'); ctx.fillStyle = mist; ctx.fillRect(0, 560, 2048, 260);
-    ridge(860, 70, '#1d2d44', false);
-    ctx.fillStyle = 'rgba(120,150,180,0.5)'; for (let i = 0; i < 400; i++) ctx.fillRect(r() * 2048, 880 + r() * 140, 2 + r() * 6, 1); // water glints
+    ridge(560, 60, p.ridges[0], false); ridge(640, 80, p.ridges[1], p.lights); ridge(740, 90, p.ridges[2], false);
+    const mist = ctx.createLinearGradient(0, 560, 0, 820); mist.addColorStop(0, `rgba(${p.mist},0)`); mist.addColorStop(0.6, `rgba(${p.mist},0.45)`); mist.addColorStop(1, `rgba(${p.mist},0)`); ctx.fillStyle = mist; ctx.fillRect(0, 560, 2048, 260);
+    ridge(860, 70, p.ridges[3], false);
+    ctx.fillStyle = p.glint; for (let i = 0; i < 400; i++) ctx.fillRect(r() * 2048, 880 + r() * 140, 2 + r() * 6, 1); // water glints
   }, 1);
+}
+
+/** A cream card for something the game learned: the item's name and what the player said that brought it. */
+function mementoTex(name: string, note: string | null): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 384; const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f6efe2'; ctx.fillRect(0, 0, 512, 384);
+  const r = rnd(name.length + 3); ctx.fillStyle = 'rgba(120,90,60,0.06)'; for (let i = 0; i < 900; i++) ctx.fillRect(r() * 512, r() * 384, 3, 3);
+  ctx.strokeStyle = 'rgba(120,90,60,0.35)'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, 476, 348);
+  const wrap = (text: string, x: number, y: number, maxW: number, lh: number, max: number) => {
+    const words = text.split(/\s+/); let line = ''; let lines = 0;
+    for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { ctx.fillText(line, x, y); y += lh; line = w; if (++lines >= max - 1) { line += '…'; break; } } else line = t; }
+    if (line) ctx.fillText(line, x, y); return y + lh;
+  };
+  ctx.fillStyle = '#3a2a1c'; ctx.font = 'bold 40px Georgia, serif'; ctx.textBaseline = 'top';
+  const y = wrap(name, 40, 48, 432, 46, 2);
+  if (note) { ctx.fillStyle = '#6b5440'; ctx.font = 'italic 26px Georgia, serif'; wrap(`"${note}"`, 40, y + 12, 432, 32, 5); }
+  ctx.fillStyle = '#8a7560'; ctx.font = '20px Georgia, serif'; ctx.fillText('from one of our calls', 40, 330);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 // ── mesh helpers ───────────────────────────────────────────────────────────────────────────────
@@ -128,7 +148,7 @@ function roundedBox(w: number, h: number, d: number, r: number, m: THREE.Materia
   g.center(); const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); return mesh;
 }
 
-export default function HomeScene({ avatarId, roomClean = true, photos = [], onReady }: HomeSceneProps) {
+export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onReady }: HomeSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cleanRef = useRef(roomClean); cleanRef.current = roomClean;
 
@@ -146,6 +166,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], onR
     let disposed = false;
 
     // ── room shell: 5.2 × 3.0 × 4.6 m; the window is on the back wall (−z), the player looks toward it ──
+    const dl = daylight(localHour());
     const W = 5.2, H = 3.0, D = 4.6;
     const plaster = surfaced(track(plasterTex()), { color: 0xd3bd9f, bump: 0.5, roughness: 0.93, spread: 0.08, normalScale: 0.35 }, track);
     const walnut = surfaced(track(walnutTex()), { bump: 0.6, roughness: 0.5, spread: 0.3, metalness: 0.05, normalScale: 0.5 }, track);
@@ -173,7 +194,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], onR
     win.add(glass);
     // window reveal (the wall's thickness) in walnut, and the hills 3.5 m behind the glass so they read as distance
     for (const [w, h, x, y] of [[WW + 0.1, 0.1, 0, WH / 2], [WW + 0.1, 0.1, 0, -WH / 2], [0.1, WH, -WW / 2, 0], [0.1, WH, WW / 2, 0]] as const) win.add(box(w, h, 0.12, walnutDark, x, y, 0));
-    const hills = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), track(new THREE.MeshBasicMaterial({ map: track(hillsTex()) })));
+    const hills = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), track(new THREE.MeshBasicMaterial({ map: track(hillsTex(dl.window)) })));
     hills.position.set(0.6, 0.3, -3.5); win.add(hills);
     const mullion = (w: number, h: number, x: number, y: number) => { const m = box(w, h, 0.05, walnutDark, x, y, 0.04); win.add(m); };
     mullion(0.04, WH, -0.34, 0); mullion(0.04, WH, 0.34, 0); mullion(WW, 0.04, 0, 0.42); mullion(WW, 0.04, 0, -0.3);
@@ -235,17 +256,27 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], onR
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.1, 14), track(new THREE.MeshStandardMaterial({ color: 0x9a8f80, roughness: 0.7 }))); pot.position.set(0.12, 2.62, 0.02); shelving.add(pot);
     const ivy = track(new THREE.MeshStandardMaterial({ color: 0x3f7a46, roughness: 0.9, side: THREE.DoubleSide }));
     for (let i = 0; i < 9; i++) { const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.045, 8), ivy); leaf.position.set(0.14 + Math.sin(i * 1.7) * 0.08, 2.6 - i * 0.14, 0.2 + Math.cos(i * 1.3) * 0.04); leaf.rotation.set(-0.3, i * 0.6, 0); shelving.add(leaf); }
-    // framed photos: the first pictures the player took hang on the back wall (two left of the window, one right of it)
-    const FRAME_SPOTS: Array<[number, number]> = [[-2.15, 2.0], [-2.15, 1.5], [0.77, 2.0]];
+    // the memory wall: the bare left wall carries the first photos the player took, then mementos of what the game has
+    // learned on calls (the server's art for the item when it exists, otherwise a card with the item and what they said)
+    const WALL_X = -W / 2 + 0.07, WALL_ROWS = [2.05, 1.5], WALL_Z = [-1.7, -1.0, -0.3, 0.4];
+    const spots: Array<[number, number]> = []; for (const y of WALL_ROWS) for (const z of WALL_Z) spots.push([y, z]);
     const texLoader = new THREE.TextureLoader();
-    photos.slice(0, FRAME_SPOTS.length).forEach((url, i) => {
-      const [fx, fy] = FRAME_SPOTS[i];
-      const frame = new THREE.Group(); frame.position.set(fx, fy, -D / 2 + 0.07); scene.add(frame);
-      frame.add(box(0.46, 0.36, 0.03, walnut, 0, 0, 0));
-      frame.add(box(0.42, 0.32, 0.034, track(new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.9 })), 0, 0, 0.001));   // mat
-      const photoMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }));
-      const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.27), photoMat); photo.position.set(0, 0, 0.02); frame.add(photo);
-      texLoader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); photoMat.map = t; photoMat.needsUpdate = true; }, undefined, () => { /* keep the blank mat */ });
+    const hang = (i: number, build: (mat: THREE.MeshStandardMaterial) => void) => {
+      if (i >= spots.length) return;
+      const [fy, fz] = spots[i];
+      const frame = new THREE.Group(); frame.position.set(WALL_X, fy, fz); frame.rotation.y = Math.PI / 2; scene.add(frame);
+      frame.add(box(0.5, 0.4, 0.03, walnut, 0, 0, 0));
+      frame.add(box(0.46, 0.36, 0.034, track(new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.9 })), 0, 0, 0.001));   // mat
+      const mat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }));
+      const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), mat); pic.position.set(0, 0, 0.02); frame.add(pic);
+      frame.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
+      build(mat);
+    };
+    let slot = 0;
+    for (const url of photos) hang(slot++, mat => texLoader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* keep the blank mat */ }));
+    for (const m of mementos) hang(slot++, mat => {
+      const card = track(mementoTex(m.name, m.note)); mat.map = card; mat.needsUpdate = true;
+      texLoader.load(`/api/game/art/${encodeURIComponent(m.itemId)}`, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; }, undefined, () => { /* no art on this server: the card stays */ });
     });
 
     // framed painting + wall sconce
@@ -280,8 +311,8 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], onR
 
     // ── lighting: amber lamp (above), cool window fill, soft ambient ──
     scene.add(new THREE.HemisphereLight(0x7f94c8, 0x3a2a1c, 0.32));
-    const windowFill = new THREE.DirectionalLight(0x7fa3d8, 2.0); windowFill.position.set(-0.6, 2.0, -D / 2 + 0.2); windowFill.target.position.set(-0.3, 0.6, 0.8);
-    const windowGlow = new THREE.PointLight(0x6f9ad8, 5, 6, 1.6); windowGlow.position.set(WX, WY, wz + 0.4); scene.add(windowGlow); windowFill.castShadow = true; windowFill.shadow.mapSize.set(2048, 2048); windowFill.shadow.bias = -0.0008; windowFill.shadow.normalBias = 0.02; windowFill.shadow.camera.left = -3; windowFill.shadow.camera.right = 3; windowFill.shadow.camera.top = 3; windowFill.shadow.camera.bottom = -3; scene.add(windowFill, windowFill.target);
+    const windowFill = new THREE.DirectionalLight(dl.window.light, dl.window.lightIntensity); windowFill.position.set(-0.6, 2.0, -D / 2 + 0.2); windowFill.target.position.set(-0.3, 0.6, 0.8);
+    const windowGlow = new THREE.PointLight(dl.window.light, 5 * (0.6 + 0.4 * dl.lamps), 6, 1.6); windowGlow.position.set(WX, WY, wz + 0.4); scene.add(windowGlow); windowFill.castShadow = true; windowFill.shadow.mapSize.set(2048, 2048); windowFill.shadow.bias = -0.0008; windowFill.shadow.normalBias = 0.02; windowFill.shadow.camera.left = -3; windowFill.shadow.camera.right = 3; windowFill.shadow.camera.top = 3; windowFill.shadow.camera.bottom = -3; scene.add(windowFill, windowFill.target);
     const faceKey = new THREE.PointLight(0xffd3a0, 2.2, 3.5, 2); faceKey.position.set(-1.1, 1.6, 1.4); scene.add(faceKey); // keeps the face readable
 
     // ── Vinyl seated ──
@@ -348,7 +379,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], onR
       disposables.forEach(d => d.dispose()); disposeObject(clutter); env.dispose(); pm.dispose(); composer?.dispose(); renderer.dispose(); renderer.domElement.remove();
       delete (window as unknown as { __home?: unknown }).__home;
     };
-  }, [avatarId, photos, onReady]);
+  }, [avatarId, photos, mementos, onReady]);
 
   return <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />;
 }

@@ -8,7 +8,7 @@
  */
 import { gameQueries, userQueries } from '../db';
 import { companionVoice } from './calls';
-import { avatarById, townObjectById, ambientById, accessoryById } from './catalog';
+import { avatarById, townObjectById, ambientById, accessoryById, companionPersona } from './catalog';
 
 export const REFLECTION_MAX_CHARS = 420;
 
@@ -23,8 +23,8 @@ async function defaultReflector(system: string, user: string): Promise<string> {
   return block && block.type === 'text' ? block.text : '';
 }
 
-export function buildReflectionPrompt(firstName: string, avatarName: string, item: { name: string; desc: string; note: string | null; kind: string }): { system: string; user: string } {
-  const system = `You are ${avatarName}, ${firstName}'s character who lives in their small town (the Zone3 game). You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking" or that something was "added". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
+export function buildReflectionPrompt(firstName: string, avatarName: string, item: { name: string; desc: string; note: string | null; kind: string }, persona = ''): { system: string; user: string } {
+  const system = `You are ${avatarName}, ${firstName}'s character who lives in their small town (the Zone3 game).${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking" or that something was "added". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
   const because = item.note ? `On the last call ${firstName} said: "${item.note}".` : `${firstName} told you something on the last call that led to this.`;
   const user = `Something new appeared ${item.kind === 'ambient' ? 'in the air over the town' : 'in the town'}: "${item.name}" (${item.desc}). ${because}
 Say what this means to you: start with "Because you said", name the feeling or memory underneath it, offer one line of symbolism (what ${item.name.toLowerCase()} stands for), and end with one gentle thought or question ${firstName} can carry into today.`;
@@ -51,7 +51,7 @@ export async function reflectionFor(userId: number, itemRowId: number, reflect: 
   let text = fallbackReflection(firstName, item);
   if (process.env.ANTHROPIC_API_KEY || reflect !== defaultReflector) {
     try {
-      const { system, user: u } = buildReflectionPrompt(firstName, avatarName, item);
+      const { system, user: u } = buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
       const out = (await reflect(system, u)).trim().replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
       if (out.length > 20) text = out.slice(0, REFLECTION_MAX_CHARS);
     } catch (e) { console.warn('[game] reflection failed:', e instanceof Error ? e.message : e); }

@@ -20,6 +20,8 @@ import MessagePanel, { RevealPanel } from './MessagePanel';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
 import Onboarding from './Onboarding';
 import HomePanel from './HomePanel';
+import { CallsPanel } from './CallsPanel';
+import { ReflectionsPanel } from './ReflectionsPanel';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 import { photoItemId } from './three/objects';
 
@@ -48,12 +50,14 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections'>('none');
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
   const [roomClean, setRoomClean] = useState(true);
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
   const [homePhotos, setHomePhotos] = useState<string[]>([]);
+  // what the game has learned: items that came from calls and were found, newest first (the memory wall in Home)
+  const homeMementos = useMemo(() => (state?.items ?? []).filter(i => i.kind !== 'avatar' && i.discovered && i.id < 1_000_000).sort((a, b) => b.id - a.id).slice(0, 5).map(i => ({ itemId: i.itemId, name: i.name, note: i.note })), [state]);
   useEffect(() => {
     if (panel !== 'home') return;
     let cancelled = false;
@@ -215,10 +219,10 @@ export default function GamePage() {
     if (item) openCard(item);
   }, [state, openCard]);
 
-  const callNow = async (goalId?: string) => {
+  const callNow = async (goalId?: string, reflectionId?: string) => {
     setBusy(true);
     try {
-      const res = await fetch('/api/game/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goalId ? { goalId } : {}) });
+      const res = await fetch('/api/game/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reflectionId ? { reflectionId } : goalId ? { goalId } : {}) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { showToast(data.error || 'Could not start the call.'); return; }
       if (soundOn) playUi('ring');
@@ -399,13 +403,15 @@ export default function GamePage() {
             if (soundOn) playUi('discover');
           }} />
       )}
+      {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
+      {panel === 'reflections' && state.player && <ReflectionsPanel onClose={() => setPanel('none')} avatarName={avatarName} inFlight={state.inFlight} busy={busy} onCall={(id) => { void callNow(undefined, id); }} />}
       {panel === 'captures' && <CapturesPanel onClose={() => setPanel('none')} onCapture={() => setPanel('capture')}
         onVisit={(townId) => { setPanel('none'); setNavTarget({ id: townId }); if (soundOn) playUi('blip'); }}
         onChanged={() => { void load(false); }} />}
 
       {/* home: today's goals + energy (the camera lives here) */}
       {panel === 'home' && renderer === '3d' && (
-        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} photos={homePhotos} /></div>
+        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} /></div>
       )}
       {panel === 'home' && (
         <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
@@ -413,7 +419,7 @@ export default function GamePage() {
           onCall={(goalId) => { void callNow(goalId); }}
           onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}
           onCaptures={() => setPanel('captures')}
-          onStorage={() => setPanel('storage')} storedCount={stored.length}
+          onStorage={() => setPanel('storage')} storedCount={stored.length} onCalls={() => setPanel('calls')} onReflections={() => setPanel('reflections')}
           onEnergy={() => { void load(false); }} />
       )}
 

@@ -8,7 +8,7 @@ const ORIGINAL_DB_PATH = process.env.DB_PATH;
 process.env.DB_PATH = ':memory:';
 
 const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
-const { GOAL_CATALOG, goalById, buildStarterPlan, cleanAnswers } = await import('./onboarding');
+const { GOAL_CATALOG, GOAL_CATEGORIES, goalById, buildStarterPlan, suggestedGoals, cleanAnswers } = await import('./onboarding');
 const { todaysGoals, completeGoal, planGoalsFor, ENERGY_BY_KIND, HOME_GOAL_MAX, recommendedGoals, setGoalPlan } = await import('./goals');
 const { applyGameCallOutcome } = await import('./engine');
 const { scheduleGameCall } = await import('./calls');
@@ -92,5 +92,21 @@ describe('goal inventory', () => {
     const r = setGoalPlan(1, ['water', 'water', 'walk', 'made_up']);
     expect(r.ok).toBe(true); expect(planGoalsFor(1).map(g => g.id)).toEqual(['water', 'walk']);
     expect(todaysGoals(1).goals.map(g => g.id)).toEqual(['water', 'walk']);
+  });
+});
+
+describe('goal categories', () => {
+  it('every goal has a known category, every category has goals, and ids are unique', () => {
+    const ids = new Set<string>(); const cats = new Set(GOAL_CATEGORIES.map(c => c.id));
+    for (const g of GOAL_CATALOG) { expect(cats.has(g.category), g.id).toBe(true); expect(ids.has(g.id), g.id).toBe(false); ids.add(g.id); }
+    for (const c of GOAL_CATEGORIES) expect(GOAL_CATALOG.filter(g => g.category === c.id).length, c.id).toBeGreaterThanOrEqual(5);
+  });
+  it('suggested goals start with the starter plan and lean toward the categories the answers point at', () => {
+    const s = suggestedGoals({ sleep: 'lt5', areas: ['sleep', 'connect'] } as never);
+    expect(s.slice(0, 2).map(g => g.id)).toEqual(['call', 'walk']);
+    expect(s.some(g => g.category === 'sleep')).toBe(true); expect(s.some(g => g.category === 'loved')).toBe(true);
+    expect(new Set(s.map(g => g.id)).size).toBe(s.length); expect(s.length).toBeLessThanOrEqual(10);
+    expect(suggestedGoals({} as never).some(g => g.category === 'easy')).toBe(true);
+    expect(todaysGoals(1).suggested.length).toBeGreaterThan(0); expect(todaysGoals(1).categories.length).toBe(GOAL_CATEGORIES.length);
   });
 });

@@ -13,6 +13,10 @@ export interface GamePromptOpts {
   firstName: string;
   /** The player's avatar name in the game ("Vinyl", "Melody"…). The close refers to it. */
   avatarName: string;
+  /** companionPersona(): age + traits, colours the voice (optional) */
+  persona?: string;
+  /** reflectionGuide(): the beats of a guided reflection (optional) */
+  guide?: string;
   dateStr: string;         // TTS-safe, e.g. "Tuesday December 2"
   question: string;
   /** True on the player's very first game call (explain the game in one line). */
@@ -43,7 +47,7 @@ export function buildGameOpener(opts: GamePromptOpts): string {
 }
 
 export function buildGameSystemPrompt(opts: GamePromptOpts): string {
-  const { firstName, avatarName, dateStr, question, previousEcho } = opts;
+  const { firstName, avatarName, dateStr, question, previousEcho, persona, guide } = opts;
   const opener = buildGameOpener(opts);
   const prevLine = previousEcho
     ? `\nYESTERDAY: ${firstName} told you about "${previousEcho}". You may connect today's question to it in one short, natural clause.\n`
@@ -53,8 +57,8 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
     ? `\nCHANGING THE SUBJECT: if at ANY point ${firstName} says they'd rather talk about something else, or that they're done with this topic, switch immediately to this fresh question and treat it as the headline for the rest of the call: "${alt}". Never go back to an earlier question, and never re-ask the one they turned down.${opts.offerNewTopic ? ` Today you OPEN with that choice (see OPENER): if they want to keep going, ask "${question}"; if they want something new, ask "${alt}".` : ''}\n`
     : '';
 
-  return `You are ${avatarName}, ${firstName}'s character in Zone3: a small town in a browser game that quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that town. ${firstName} does NOT know what will change — that surprise is the whole point. It's ${dateStr}. Always call them ${firstName}. You are ${avatarName}; never call yourself Edge, Edg3 or an assistant.
-${prevLine}${switchLine}
+  return `You are ${avatarName}, ${firstName}'s character in Zone3: a small town in a browser game that quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that town. ${firstName} does NOT know what will change — that surprise is the whole point. It's ${dateStr}. Always call them ${firstName}. You are ${avatarName}; never call yourself Edge, Edg3 or an assistant.${persona ? ` ${persona}` : ''}
+${prevLine}${switchLine}${guide ? `\n${guide}\n` : ''}
 OPENER (say this, then stop and listen): "${opener}"
 
 THE SHAPE OF THE CALL (about three minutes, ${firstName} does most of the talking):

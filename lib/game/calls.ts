@@ -15,10 +15,11 @@
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
 import { initiateCall, VOICES_11LABS } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
-import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, themeById } from './catalog';
+import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, themeById, companionPersona } from './catalog';
 import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS } from './prompt';
+import { reflectionById, reflectionGuide } from './reflections';
 
 export class GameCallError extends Error {
   constructor(message: string, public code: string) { super(message); this.name = 'GameCallError'; }
@@ -98,7 +99,7 @@ function previousEchoFor(userId: number): string | null {
  * Place a game call for a player right now. `trigger` is 'scheduled' (daily sweep) or 'manual'
  * (the "call me now" button used for testing / the demo). Returns the game_calls row id.
  */
-export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'manual', opts: { goalId?: string | null } = {}): Promise<number> {
+export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'manual', opts: { goalId?: string | null; reflectionId?: string | null } = {}): Promise<number> {
   const user = userQueries.findById(userId) as User | undefined;
   if (!user) throw new GameCallError('User not found', 'no_user');
   const player = gameQueries.getPlayer(userId);
@@ -112,9 +113,12 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const history = gameQueries.recentCalls(userId, 60);
   const goal = opts.goalId ? goalById(opts.goalId) : undefined;
   const goalId = goal?.kind === 'call' ? goal.id : null;
+  const reflection = opts.reflectionId ? reflectionById(opts.reflectionId) : undefined;
+  if (opts.reflectionId && !reflection) throw new GameCallError('Unknown reflection', 'bad_request');
   const daily = nextQuestionFor(history);
   // a Home goal call asks that goal's own question; the plain "take the call" goal is today's question
-  const q = goal?.question ? { ...daily, id: `goal:${goal.id}`, text: goal.question, sameTopicStreak: 0 } : daily;
+  const q = reflection ? { ...daily, id: `reflection:${reflection.id}`, text: reflection.opener, altText: undefined, sameTopicStreak: 0 }
+    : goal?.question ? { ...daily, id: `goal:${goal.id}`, text: goal.question, sameTopicStreak: 0 } : daily;
   const firstName = user.name.split(' ')[0] || user.name;
   const dateStr = ttsSafeDate(new Date(new Date().toLocaleString('en-US', { timeZone: timezone })));
   const isFirstGameCall = !history.some(c => c.status === 'answered');
@@ -122,11 +126,11 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
   const offerNewTopic = q.sameTopicStreak >= SAME_TOPIC_OFFER_AFTER;
   const topicLabel = q.themeId ? (themeById(q.themeId)?.label ?? q.themeId) : null;
-  const promptOpts = { firstName, avatarName, dateStr, question: q.text, isFirstGameCall, previousEcho, altQuestion: q.altText, offerNewTopic, topicLabel };
+  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 
-  const gameCallId = gameQueries.createCall(userId, callDate, q.id, q.text, trigger, goalId);
+  const gameCallId = gameQueries.createCall(userId, callDate, q.id, q.text, trigger, goalId, reflection?.id ?? null);
   const scheduledFor = new Date().toISOString();
   const b = briefingQueries.create(userId, `[Game] ${q.text}`, scheduledFor) as { lastInsertRowid: number | bigint };
   const briefingId = Number(b.lastInsertRowid);
@@ -150,7 +154,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
       (user.voice_speed === 'slow' || user.voice_speed === 'fast' ? user.voice_speed : 'default'),
       null, user.language || 'en', '',
       systemPrompt,            // promptOverride — the game prompt wins precedence
-      false,                   // recordCall — no audio needed for the game
+      true,                    // recordCall — kept so the player can replay the call in Home (Calls)
       GAME_CALL_MAX_SECONDS,   // ≤3 min answer + margin
       gameCallTuning(player.avatar_id),   // the companion's own ElevenLabs voice + patient turn-taking
     );

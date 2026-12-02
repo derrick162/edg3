@@ -10,31 +10,38 @@
  * sits on open ground and no two objects share a tile.
  */
 
-export interface AvatarDef { id: string; name: string; tagline: string }
+export interface AvatarDef { id: string; name: string; tagline: string; /** fixed by design, shown on the companion card */ age: number; /** three traits that colour how the companion talks */ traits: [string, string, string] }
 
 /** The 20 portraits in public/game/avatars (a01…a20 full, h01…h20 head crops), row-major. */
 export const AVATARS: AvatarDef[] = [
-  { id: 'a01', name: 'Vinyl',   tagline: 'Brass headphones, warm grin' },
-  { id: 'a02', name: 'Prism',   tagline: 'Stained-glass cloak, head in the clouds' },
-  { id: 'a03', name: 'Kitsune', tagline: 'Fox mask, plum blossoms, a toolbelt' },
-  { id: 'a04', name: 'Orbit',   tagline: 'Violet hair, nebula spacesuit' },
-  { id: 'a05', name: 'Comet',   tagline: 'Star jacket, knee pads, big laugh' },
-  { id: 'a06', name: 'Bloom',   tagline: 'Silver hair, basket of wildflowers' },
-  { id: 'a07', name: 'Lumen',   tagline: 'Moth scholar with a stack of books' },
-  { id: 'a08', name: 'Echo',    tagline: 'Orange hoodie, long braid, headphones' },
-  { id: 'a09', name: 'Patch',   tagline: 'Patchwork wanderer, stitched smile' },
-  { id: 'a10', name: 'Tide',    tagline: 'Sea-glass skin, iridescent raincoat' },
-  { id: 'a11', name: 'Melody',  tagline: 'Rose curls, studio microphone' },
-  { id: 'a12', name: 'Biscuit', tagline: 'Bunny chef, plaid overalls' },
-  { id: 'a13', name: 'Nova',    tagline: 'Starry cloak, silver locs' },
-  { id: 'a14', name: 'Hopper',  tagline: 'Graffiti frog, peace sign' },
-  { id: 'a15', name: 'Summit',  tagline: 'Puffer jacket, goggles, ready for snow' },
-  { id: 'a16', name: 'Facet',   tagline: 'Crystal tailor with golden shears' },
-  { id: 'a17', name: 'Spark',   tagline: 'Lime mohawk, chains, flames' },
-  { id: 'a18', name: 'Morel',   tagline: 'Mushroom cap, moss cloak, old maps' },
-  { id: 'a19', name: 'Breeze',  tagline: 'Blue turban, two kites in tow' },
-  { id: 'a20', name: 'Boulder', tagline: 'Mossy stone giant, daisies in the cracks' },
+  { id: 'a01', name: 'Vinyl',   tagline: 'Brass headphones, warm grin', age: 31, traits: ['warm', 'nostalgic', 'steady'] },
+  { id: 'a02', name: 'Prism',   tagline: 'Stained-glass cloak, head in the clouds', age: 27, traits: ['dreamy', 'curious', 'gentle'] },
+  { id: 'a03', name: 'Kitsune', tagline: 'Fox mask, plum blossoms, a toolbelt', age: 34, traits: ['crafty', 'playful', 'loyal'] },
+  { id: 'a04', name: 'Orbit',   tagline: 'Violet hair, nebula spacesuit', age: 24, traits: ['curious', 'restless', 'hopeful'] },
+  { id: 'a05', name: 'Comet',   tagline: 'Star jacket, knee pads, big laugh', age: 22, traits: ['bold', 'cheerful', 'quick'] },
+  { id: 'a06', name: 'Bloom',   tagline: 'Silver hair, basket of wildflowers', age: 29, traits: ['calm', 'generous', 'patient'] },
+  { id: 'a07', name: 'Lumen',   tagline: 'Moth scholar with a stack of books', age: 41, traits: ['thoughtful', 'wry', 'bookish'] },
+  { id: 'a08', name: 'Echo',    tagline: 'Orange hoodie, long braid, headphones', age: 26, traits: ['upbeat', 'musical', 'loyal'] },
+  { id: 'a09', name: 'Patch',   tagline: 'Patchwork wanderer, stitched smile', age: 33, traits: ['resourceful', 'kind', 'wandering'] },
+  { id: 'a10', name: 'Tide',    tagline: 'Sea-glass skin, iridescent raincoat', age: 28, traits: ['serene', 'deep', 'watchful'] },
+  { id: 'a11', name: 'Melody',  tagline: 'Rose curls, studio microphone', age: 30, traits: ['expressive', 'warm', 'brave'] },
+  { id: 'a12', name: 'Biscuit', tagline: 'Bunny chef, plaid overalls', age: 25, traits: ['cozy', 'nurturing', 'funny'] },
+  { id: 'a13', name: 'Nova',    tagline: 'Starry cloak, silver locs', age: 37, traits: ['wise', 'calm', 'mysterious'] },
+  { id: 'a14', name: 'Hopper',  tagline: 'Graffiti frog, peace sign', age: 23, traits: ['playful', 'rebellious', 'loyal'] },
+  { id: 'a15', name: 'Summit',  tagline: 'Puffer jacket, goggles, ready for snow', age: 35, traits: ['steady', 'adventurous', 'practical'] },
+  { id: 'a16', name: 'Facet',   tagline: 'Crystal tailor with golden shears', age: 32, traits: ['precise', 'elegant', 'encouraging'] },
+  { id: 'a17', name: 'Spark',   tagline: 'Lime mohawk, chains, flames', age: 21, traits: ['fiery', 'honest', 'loud'] },
+  { id: 'a18', name: 'Morel',   tagline: 'Mushroom cap, moss cloak, old maps', age: 58, traits: ['patient', 'earthy', 'curious'] },
+  { id: 'a19', name: 'Breeze',  tagline: 'Blue turban, two kites in tow', age: 27, traits: ['light', 'hopeful', 'free'] },
+  { id: 'a20', name: 'Boulder', tagline: 'Mossy stone giant, daisies in the cracks', age: 120, traits: ['slow', 'kind', 'ancient'] },
 ];
+
+/** One line for the prompts: who this companion is, so calls, chat and reflections sound like them. */
+export function companionPersona(id: string | null | undefined): string {
+  const av = id ? avatarById(id) : undefined;
+  if (!av) return '';
+  return `${av.name} is ${av.age} and ${av.traits[0]}, ${av.traits[1]} and ${av.traits[2]}. Let that colour your word choice, pace and what you notice; never announce or list these traits.`;
+}
 
 export function avatarById(id: string): AvatarDef | undefined {
   return AVATARS.find(a => a.id === id);

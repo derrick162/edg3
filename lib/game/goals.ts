@@ -7,7 +7,8 @@
  */
 import { gameQueries, userQueries, effectiveTimezone, type GameCall } from '../db';
 import { todayInTz } from '../time';
-import { buildStarterPlan, GOAL_CATALOG, goalById, type Goal, type GoalKind } from './onboarding';
+import { buildStarterPlan, suggestedGoals, GOAL_CATALOG, GOAL_CATEGORIES, goalById, type Goal, type GoalKind } from './onboarding';
+import { reflectionById } from './reflections';
 
 export const ENERGY_BY_KIND: Record<GoalKind, number> = { call: 3, photo: 2, check: 1 };
 export const HOME_GOAL_MAX = 7;
@@ -50,7 +51,7 @@ export function setGoalPlan(userId: number, ids: unknown): { ok: true; goals: Go
   return { ok: true, goals: out };
 }
 
-export interface GoalsView { date: string; energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; /** shown once every goal is done */ recommended: Goal[]; /** the whole catalog with what is on the list, for the inventory */ catalog: Array<Goal & { inPlan: boolean }>; max: number }
+export interface GoalsView { date: string; energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; /** shown once every goal is done */ recommended: Goal[]; /** the whole catalog with what is on the list, for the inventory */ catalog: Array<Goal & { inPlan: boolean }>; max: number; /** the Suggested tab: ids from the onboarding answers (on-list ones included, the UI marks them) */ suggested: string[]; categories: typeof GOAL_CATEGORIES; /** reflections completed today */ reflectionsDone: string[] }
 
 export function todaysGoals(userId: number): GoalsView {
   const date = todayFor(userId);
@@ -62,7 +63,9 @@ export function todaysGoals(userId: number): GoalsView {
   const allDone = goals.length > 0 && goals.every(g => g.done);
   const have = new Set(goals.map(g => g.id));
   return { date, energy: gameQueries.getEnergy(userId), goals, roomClean: ROOM_CLEAN_GOALS.some(id => log.has(id)), callingGoalId,
-    recommended: allDone ? recommendedGoals(userId) : [], catalog: GOAL_CATALOG.map(g => ({ ...g, inPlan: have.has(g.id) })), max: HOME_GOAL_MAX };
+    recommended: allDone ? recommendedGoals(userId) : [], catalog: GOAL_CATALOG.map(g => ({ ...g, inPlan: have.has(g.id) })), max: HOME_GOAL_MAX,
+    suggested: suggestedGoals(gameQueries.getOnboarding(userId)?.answers ?? {}).map(g => g.id), categories: GOAL_CATEGORIES,
+    reflectionsDone: [...log.keys()].filter(k => k.startsWith('reflection:')).map(k => k.slice('reflection:'.length)) };
 }
 
 export type CompleteResult = { ok: true; created: boolean; energy: number; gained: number; goal: Goal } | { ok: false; error: string };
@@ -82,9 +85,11 @@ export function completeGoal(userId: number, goalId: string, source: 'call' | 'p
 }
 
 /** An answered call completes the plain "take the call" goal, plus the goal the call was placed for (if any). */
-export function completeGoalsForCall(call: Pick<GameCall, 'id' | 'user_id' | 'goal_id'>): string[] {
+export function completeGoalsForCall(call: Pick<GameCall, 'id' | 'user_id' | 'goal_id'> & { reflection_id?: string | null }): string[] {
   const done: string[] = [];
   const list = planGoalsFor(call.user_id);
+  // a guided reflection earns its energy once per day (logged under reflection:<id>, so Home can show it as done today)
+  if (call.reflection_id) { const r = reflectionById(call.reflection_id); if (r && gameQueries.logGoal(call.user_id, todayFor(call.user_id), `reflection:${r.id}`, 'call', call.id)) { gameQueries.addEnergy(call.user_id, r.energy); gameQueries.recordEvent(call.user_id, 'reflection_completed', { reflection: r.id, energy: r.energy }); done.push(`reflection:${r.id}`); } }
   if (list.some(g => g.id === 'call')) { const r = completeGoal(call.user_id, 'call', 'call', call.id); if (r.ok && r.created) done.push('call'); }
   if (call.goal_id && call.goal_id !== 'call' && list.some(g => g.id === call.goal_id)) { const r = completeGoal(call.user_id, call.goal_id, 'call', call.id); if (r.ok && r.created) done.push(call.goal_id); }
   return done;
