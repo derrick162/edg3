@@ -406,7 +406,7 @@ export default function GamePage() {
 
       {/* hint for desktop */}
       <div style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', color: 'var(--muted)', fontSize: 12, pointerEvents: 'none' }}>
-        Move: arrows / WASD · Look: E
+        Move: arrows / WASD · Look: E · Jump: Space
       </div>
 
       {/* item card */}

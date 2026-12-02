@@ -18,7 +18,7 @@ import type { ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { MAP_W, MAP_H } from '@/lib/game/town';
 import { walkable, objectTileSet, findPath, standTileFor, benches3d, workshop3d, landmarks3d, buildings3d, doorTile, spawn3d, PLAZA, type TownDef } from '@/lib/game/layout3d';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
-import { isTypingTarget, MOVE_KEYS, ACT_KEYS } from '@/lib/game/input';
+import { isTypingTarget, MOVE_KEYS, ACT_KEYS, JUMP_KEYS } from '@/lib/game/input';
 import { playFootstep } from '@/lib/game/sfx';
 import { buildTown, type TownHandles } from './three/town';
 import { buildCritters, type Critters } from './three/critters';
@@ -202,10 +202,15 @@ export default function Town3D(props: Town3DProps) {
     const onKey = (down: boolean) => (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) { keys.clear(); return; }
       const k = e.key.toLowerCase();
-      if ((MOVE_KEYS as readonly string[]).includes(k) || (ACT_KEYS as readonly string[]).includes(k)) e.preventDefault();
-      if (down) { if ((ACT_KEYS as readonly string[]).includes(k)) { interactRef.current++; return; } if ((MOVE_KEYS as readonly string[]).includes(k)) keys.add(k); }
+      if ((MOVE_KEYS as readonly string[]).includes(k) || (ACT_KEYS as readonly string[]).includes(k) || (JUMP_KEYS as readonly string[]).includes(k)) e.preventDefault();
+      if (down) { if ((JUMP_KEYS as readonly string[]).includes(k)) { if (!e.repeat) jump(); return; } if ((ACT_KEYS as readonly string[]).includes(k)) { interactRef.current++; return; } if ((MOVE_KEYS as readonly string[]).includes(k)) keys.add(k); }
       else keys.delete(k);
     };
+    // jump: a short hop (space or the right mouse button); not while seated, no double jumps
+    const JUMP_DUR = 0.55, JUMP_H = 0.55; let jumpT = -1;
+    const jump = () => { if (player.sitting || jumpT >= 0) return; jumpT = 0; };
+    const onCtx = (e: MouseEvent) => { e.preventDefault(); jump(); };
+    renderer.domElement.addEventListener('contextmenu', onCtx);
     const kd = onKey(true), ku = onKey(false);
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
@@ -344,7 +349,10 @@ export default function Town3D(props: Town3DProps) {
       const wantMode: RigMode = player.sitting ? 'sit' : player.moving ? 'walk' : 'idle';
       if (wantMode !== rigMode) { rigMode = wantMode; rig?.setMode(rigMode); }
       if (rig) {
-        rig.root.position.set(player.x, player.sitting ? 0.0 : 0, player.z);
+        let lift = 0, air = 0;
+        if (jumpT >= 0) { jumpT += fdt; const u = jumpT / JUMP_DUR; if (u >= 1) { jumpT = -1; } else { air = 4 * u * (1 - u); lift = JUMP_H * air; } }
+        rig.root.position.set(player.x, player.sitting ? 0.0 : lift, player.z);
+        shadow.scale.setScalar(1 - 0.35 * air); (shadow.material as THREE.MeshBasicMaterial).opacity = 0.35 * (1 - 0.5 * air);
         const targetYaw = (revealing ? Math.atan2(camPos.x - player.x, camPos.z - player.z) : player.yaw) + rig.yawOffset;
         let dy = targetYaw - rig.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         rig.root.rotation.y += dy * Math.min(1, fdt * 12);
@@ -424,7 +432,7 @@ export default function Town3D(props: Town3DProps) {
       cancelled = true;
       cancelAnimationFrame(raf); ro.disconnect();
       if (critters) { scene.remove(critters.group); critters.dispose(); }
-      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur); renderer.domElement.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur); renderer.domElement.removeEventListener('wheel', onWheel); renderer.domElement.removeEventListener('contextmenu', onCtx);
       for (const h of items.values()) { scene.remove(h.group); h.dispose(); }
       rig?.dispose(); town.dispose();
       starGeo.dispose(); (stars.material as THREE.Material).dispose(); pGeo.dispose(); pMat.dispose(); shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();

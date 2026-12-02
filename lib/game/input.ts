@@ -9,4 +9,6 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export const MOVE_KEYS = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'] as const;
-export const ACT_KEYS = ['e', 'enter', ' '] as const;
+export const ACT_KEYS = ['e', 'enter'] as const;
+/** Space makes the companion hop (the right mouse button does too, in the 3D town). */
+export const JUMP_KEYS = [' '] as const;
