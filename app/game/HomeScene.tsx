@@ -216,6 +216,9 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // the drawing surface is up to 2× the screen's pixels (sharper on phones); pin its on-screen size to the host,
+    // or a 2× phone shows only the top-left quarter of the picture (Derrick, 2026-12-02: companion cut off at the edge)
+    Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block' });
     host.appendChild(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x120d0a);
     const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = env; scene.environmentIntensity = 0.4;
