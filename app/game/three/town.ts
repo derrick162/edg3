@@ -122,6 +122,41 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const flagMat = track(new THREE.MeshStandardMaterial({ map: groundTex('flagstone'), roughness: 0.9, metalness: 0, color: 0xd8d4c8 }));
   const gravelMat = track(new THREE.MeshStandardMaterial({ map: groundTex('gravel'), roughness: 1, metalness: 0, color: 0xd6cfc2 }));
   const path = tileLayer(tilesOf('='), 0.02, cobbleMat); if (path) group.add(path);
+  // roads out of town (Derrick, 2026-12-02: "this road should go to the edge of the screen, just to show that it
+  // could lead somewhere"). Every path tile that meets the border hedge continues outward across the lawn to its edge
+  // (the lawn runs 15 m past the map). Scenery only: the border still blocks walking. Hedge and outer trees leave a gap.
+  const ROAD_OUT = 15;
+  const exits: Array<{ x: number; y: number; dx: number; dy: number }> = [];
+  for (const t of tilesOf('=', def)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    if (def.rows[t.y + dy]?.[t.x + dx] === '#') exits.push({ x: t.x, y: t.y, dx, dy });
+  }
+  const roadRects: Array<{ x0: number; x1: number; z0: number; z1: number }> = [];
+  for (const e of exits) {
+    // from the far side of the path tile (through the border tile) out to the lawn's edge
+    const r = e.dx > 0 ? { x0: e.x + 1, x1: e.x + 1 + ROAD_OUT, z0: e.y, z1: e.y + 1 }
+      : e.dx < 0 ? { x0: e.x - ROAD_OUT, x1: e.x, z0: e.y, z1: e.y + 1 }
+      : e.dy > 0 ? { x0: e.x, x1: e.x + 1, z0: e.y + 1, z1: e.y + 1 + ROAD_OUT }
+      : { x0: e.x, x1: e.x + 1, z0: e.y - ROAD_OUT, z1: e.y };
+    roadRects.push(r);
+    const w = r.x1 - r.x0, d = r.z1 - r.z0;
+    const geo = new THREE.PlaneGeometry(w, d);
+    const uv = geo.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * d); // one texture repeat per metre, like the tiles
+    const m = new THREE.Mesh(geo, cobbleMat); m.rotation.x = -Math.PI / 2; m.position.set(r.x0 + w / 2, 0.02, r.z0 + d / 2); m.receiveShadow = true; group.add(m);
+  }
+  { // gravel edging along each road's outer sides (not between the two lanes of a two-tile road)
+    const isRoadAt = (x: number, z: number) => roadRects.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+    for (const r of roadRects) {
+      const w = r.x1 - r.x0, d = r.z1 - r.z0, horiz = w > d;
+      const sides = horiz ? [[r.z0 - 0.11, r.z0 - 0.5], [r.z1 + 0.11, r.z1 + 0.5]] : [[r.x0 - 0.11, r.x0 - 0.5], [r.x1 + 0.11, r.x1 + 0.5]];
+      for (const [pos, probe] of sides) {
+        if (horiz ? isRoadAt(r.x0 + w / 2, probe) : isRoadAt(probe, r.z0 + d / 2)) continue;
+        const e = new THREE.Mesh(new THREE.PlaneGeometry(horiz ? w : 0.22, horiz ? 0.22 : d), gravelMat);
+        e.rotation.x = -Math.PI / 2; e.position.set(horiz ? r.x0 + w / 2 : pos, 0.012, horiz ? pos : r.z0 + d / 2); group.add(e);
+      }
+    }
+  }
+  /** keep trees off the roads out of town (with a little verge) */
+  const onRoadOut = (x: number, z: number, verge = 1.4) => roadRects.some(r => x > r.x0 - verge && x < r.x1 + verge && z > r.z0 - verge && z < r.z1 + verge);
   { // gravel edging: a 22 cm strip on every path edge that touches grass
     const isGrass = (x: number, y: number) => def.rows[y]?.[x] === '.';
     for (const t of tilesOf('=', def)) {
@@ -639,9 +674,11 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2 + hash01(i, 9, 61) * 0.25, rr = 2.5 + hash01(i, 8, 62) * 4;
     const x = MAP_W / 2 + Math.cos(a) * (MAP_W / 2 + rr), z = MAP_H / 2 + Math.sin(a) * (MAP_H / 2 + rr);
+    if (onRoadOut(x, z, 2.2)) continue;
     goldSpots.push({ x, z, s: 1.1 + hash01(i, 7, 63) * 0.5 }); placeholderTrees.add(goldTree(x, z, 1.2));
   }
   for (const t of trees3d(def)) {
+    if (t.kind === 'teal' && onRoadOut(t.x, t.z)) continue; // a gap in the hedge where a road leaves town
     if (t.kind === 'gold') { placeholderTrees.add(goldTree(t.x, t.z)); goldSpots.push({ x: t.x, z: t.z, s: 1 }); continue; }
     const g = new THREE.Group(); g.position.set(t.x, 0, t.z);
     g.add(cyl(0.08, 0.12, 0.9, trunk, 0, 0.45, 0, 8));
@@ -657,7 +694,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     if (greenT) foliage.push(greenT); if (goldT) foliage.push(goldT);
     const packTrees = new THREE.Group();
     // border hedge: every other hedge spot, bigger, so the skyline stays closed with half the draw calls
-    const hedge = trees3d(def).filter(t => t.kind === 'teal');
+    const hedge = trees3d(def).filter(t => t.kind === 'teal' && !onRoadOut(t.x, t.z));
     hedge.forEach((t, i) => {
       if (i % 2 === 1 || !greenT) return;
       const s = 0.55 + hash01(t.x, t.z, 1) * 0.2;
