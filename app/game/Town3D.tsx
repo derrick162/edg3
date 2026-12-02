@@ -110,6 +110,9 @@ export default function Town3D(props: Town3DProps) {
 
     // ── character ──
     const player = { x: SPAWN_3D.x, z: SPAWN_3D.z, yaw: 0, moving: false, sitting: false, phase: 0 }; // yaw 0 = facing the camera (south)
+    // sitting puts the player ON the bench tile (a solid): standing up must step off it or every direction is blocked
+    let seat: { x: number; z: number; facing: number } | null = null;
+    const standUp = () => { player.sitting = false; if (seat) { player.x = seat.x + Math.sin(seat.facing) * 0.85; player.z = seat.z + Math.cos(seat.facing) * 0.85; seat = null; } };
     if (process.env.NODE_ENV !== 'production') { // dev captures: ?spawn=x,z
       const sp = new URLSearchParams(window.location.search).get('spawn')?.split(',').map(Number);
       if (sp && sp.length === 2 && sp.every(Number.isFinite)) { player.x = sp[0]; player.z = sp[1]; }
@@ -219,7 +222,7 @@ export default function Town3D(props: Town3DProps) {
         const path = stand ? findPath(from, stand, objectTiles) : null;
         navPath = path ? path.map(s => ({ x: s.x + 0.5, z: s.y + 0.5 })) : [];
         if (!navPath.length) { navFor = null; p.onNavDone(); }
-        player.sitting = false;
+        if (player.sitting) standUp();
       }
       if (!p.navTarget) { navFor = null; navPath = []; }
 
@@ -236,7 +239,7 @@ export default function Town3D(props: Town3DProps) {
         }
         const manual = Math.hypot(dx, dz) > 0.01;
         if (manual && navPath.length) { navPath = []; navFor = null; p.onNavDone(); }
-        if (manual && player.sitting) { player.sitting = false; player.z += 0.0; }
+        if (manual && player.sitting) standUp();
         if (!manual && navPath.length && !p.paused) {
           const next = navPath[0];
           const vx = next.x - player.x, vz = next.z - player.z, d = Math.hypot(vx, vz);
@@ -276,9 +279,9 @@ export default function Town3D(props: Town3DProps) {
         interactRef.current = 0;
         if (!p.paused) {
           if (best) p.onInteract(best);
-          else if (bench && !player.sitting) { player.sitting = true; player.x = bench.x - Math.sin(bench.facing) * 0.0; player.z = bench.z; player.yaw = bench.facing; }
+          else if (bench && !player.sitting) { player.sitting = true; seat = bench; player.x = bench.x; player.z = bench.z; player.yaw = bench.facing; }
           else if (landmark) { player.yaw = Math.atan2(landmark.x - player.x, landmark.z - player.z); p.onLandmark?.(landmark.id); }
-          else if (player.sitting) player.sitting = false;
+          else if (player.sitting) standUp();
         }
       }
 

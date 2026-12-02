@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null }
+interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; inPlan: boolean }
+interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number }
 
 function Sheet({ children, onClose, title, docked }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean }) {
   // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop
@@ -30,9 +32,9 @@ function Sheet({ children, onClose, title, docked }: { children: React.ReactNode
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onEnergy, docked, onRoom }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onEnergy, docked, onRoom }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
-  onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onEnergy: () => void;
+  onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onEnergy: () => void;
   docked?: boolean; onRoom?: (clean: boolean) => void;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
@@ -41,10 +43,15 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const [checking, setChecking] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [callingGoal, setCallingGoal] = useState<string | null>(null); // the goal whose call is in flight (server truth, local until it answers)
+  const [recommended, setRecommended] = useState<CatalogGoal[]>([]);
+  const [catalog, setCatalog] = useState<CatalogGoal[]>([]);
+  const [max, setMax] = useState(7);
+  const [inventory, setInventory] = useState(false);   // the all-goals view
+  const [saving, setSaving] = useState(false);
   const withAvatar = (t: string) => t.replace(/\{avatar\}/g, avatarName);
 
   const load = useCallback(async () => {
-    try { const res = await fetch('/api/game/goals', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); const j = (await res.json()) as { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null }; setGoals(j.goals); setEnergy(j.energy); setCallingGoal(j.callingGoalId); onRoom?.(j.roomClean); }
+    try { const res = await fetch('/api/game/goals', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); const j = (await res.json()) as GoalsView; setGoals(j.goals); setEnergy(j.energy); setCallingGoal(j.callingGoalId); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); onRoom?.(j.roomClean); }
     catch { setError('Could not load your goals.'); }
   }, [onRoom]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -63,7 +70,50 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
     } finally { setChecking(null); }
   };
 
+  /** Replace the goal list (catalog ids only). */
+  const savePlan = async (ids: string[]) => {
+    setSaving(true); setError(null);
+    try {
+      const res = await fetch('/api/game/goals', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+      const j = (await res.json().catch(() => ({}))) as GoalsView & { error?: string };
+      if (!res.ok) { setError(j.error ?? 'Could not change your goals.'); return; }
+      setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); onRoom?.(j.roomClean);
+    } finally { setSaving(false); }
+  };
+  const planIds = goals?.map(g => g.id) ?? [];
+  const addGoal = (id: string) => { if (planIds.length >= max || planIds.includes(id)) return; void savePlan([...planIds, id]); };
+  const removeGoal = (id: string) => { if (planIds.length <= 1) return; void savePlan(planIds.filter(x => x !== id)); };
+  const kindLabel = (k: CatalogGoal['kind']) => k === 'call' ? `${avatarName} calls and asks` : k === 'photo' ? 'take a photo' : 'tap when done';
+
   const doneCount = goals?.filter(g => g.done).length ?? 0;
+  const allDone = !!goals && goals.length > 0 && doneCount === goals.length;
+  const bigBtn: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', fontSize: 15, fontWeight: 600, marginTop: 8 };
+
+  if (inventory) return (
+    <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked}>
+      <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Pick up to {max} for your day. {planIds.length} of {max} on your list.</p>
+      {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
+      {(['check', 'photo', 'call'] as const).map(kind => (
+        <div key={kind} style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>{kind === 'check' ? 'Quick ones' : kind === 'photo' ? 'With a photo' : `${avatarName} calls`}</div>
+          {catalog.filter(g => g.kind === kind).map(g => (
+            <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8 }}>
+              <span style={{ fontSize: 22, width: 30, textAlign: 'center' }}>{g.emoji}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
+              </div>
+              {g.inPlan
+                ? <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>On my list ✓</button>
+                : <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length >= max} onClick={() => addGoal(g.id)}>Add</button>}
+            </div>
+          ))}
+        </div>
+      ))}
+      <button type="button" className="btn-primary" style={bigBtn} onClick={() => setInventory(false)}><span>← Back to today</span></button>
+    </Sheet>
+  );
+
   return (
     <Sheet onClose={onClose} title={<span>🏠 Home</span>} docked={docked}>
       <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12 }}>
@@ -94,10 +144,26 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
         </div>
       ))}
       {goals && goals.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>No goals yet.</p>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-        <p style={{ color: 'var(--muted)', fontSize: 12, margin: 0 }}>Goals reset every day. Energy stays with {avatarName}.</p>
-        <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={onCaptures}>📸 Photo album</button>
-      </div>
+      {allDone && (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>All done today. Up for one more?</div>
+          {recommended.map(g => (
+            <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8 }}>
+              <span style={{ fontSize: 22, width: 30, textAlign: 'center' }}>{g.emoji}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
+              </div>
+              <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length >= max} title={planIds.length >= max ? `Your list is full (${max}). Remove one in All goals.` : undefined} onClick={() => addGoal(g.id)}>Add</button>
+            </div>
+          ))}
+          {planIds.length >= max && <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 6px' }}>Your list is full ({max}). Swap one out in All goals.</p>}
+        </div>
+      )}
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
+      <p style={{ color: 'var(--muted)', fontSize: 12, margin: '12px 0 4px' }}>Goals reset every day. Energy stays with {avatarName}.</p>
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={onCaptures}><span>📸 Photo album</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={onStorage}><span>🗃️ Your storage</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{storedCount > 0 ? `${storedCount} ${storedCount === 1 ? 'thing' : 'things'} ›` : 'empty ›'}</span></button>
     </Sheet>
   );
 }

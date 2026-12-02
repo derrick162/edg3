@@ -149,7 +149,7 @@ export function buildOrbit(): BuiltCharacter {
   const hairC: [number, number, number] = [0, 1.62, -0.03];   // hair samples are pulled well inside the drawn hair mass so no clump reaches the gray background
   const { mesh, skeleton, group } = assembleCharacter({ name: 'Orbit', parts, bones, root, materials, sheet: SHEET,
     hairUV: (x, y, z) => ['back', hairC[0] + (x - hairC[0]) * 0.42, hairC[1] + (y - hairC[1]) * 0.42, hairC[2] + (z - hairC[2]) * 0.42] });
-  const clips = standardClips({ hipsY: 0.82, sitHipsY: 0.5 });
+  const clips = standardClips({ hipsY: 0.82, sitHipsY: 0.535 });
   return { root: group, mesh, skeleton, clips, atlas: null };
 }
 

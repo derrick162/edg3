@@ -52,6 +52,18 @@ export default function GamePage() {
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
   const [roomClean, setRoomClean] = useState(true);
+  // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
+  const [homePhotos, setHomePhotos] = useState<string[]>([]);
+  useEffect(() => {
+    if (panel !== 'home') return;
+    let cancelled = false;
+    fetch('/api/game/captures', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((j: { captures?: Array<{ id: number; kind: string }> } | null) => {
+      if (cancelled || !j?.captures) return;
+      const photos = j.captures.filter(c => c.kind === 'photo').sort((a, b) => a.id - b.id).slice(0, 3).map(c => `/api/game/captures/${c.id}`);
+      setHomePhotos(photos);
+    }).catch(() => { /* no frames */ });
+    return () => { cancelled = true; };
+  }, [panel]);
   const onRoom = useCallback((clean: boolean) => setRoomClean(clean), []);
   // the avatar's spoken reflection for the open card
   const [reflection, setReflection] = useState<{ id: number; text: string; voiceUrl: string | null } | null>(null);
@@ -124,7 +136,7 @@ export default function GamePage() {
   useEffect(() => {
     if (!state) return; // first real state sets the baseline; only a later increase is news
     const prev = storedCountRef.current; storedCountRef.current = stored.length;
-    if (prev !== null && stored.length > prev) showToast(`${stored.length - prev} things were tidied into storage. Tap 🗃️ to revisit them.`);
+    if (prev !== null && stored.length > prev) showToast(`${stored.length - prev} things were tidied into storage. Find them in Home under Your storage.`);
   }, [state, stored.length, showToast]);
   // Earned accessories. The in-world sprite only changes when a fitted variant exists for the
   // avatar + item; otherwise the item lives in the inventory (top bar) and the reveal card.
@@ -300,7 +312,6 @@ export default function GamePage() {
               ✨ {pending.length} new
             </button>
           )}
-          {stored.length > 0 && <IconBtn label="Storage" onClick={() => { setPanel(p => p === 'storage' ? 'none' : 'storage'); if (soundOn) playUi('blip'); }}>🗃️</IconBtn>}
           <IconBtn label={state.inFlight ? 'Calling…' : `Call me now (${avatarName})`} onClick={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }}>📞</IconBtn>
           <span className="game-desktop-only"><IconBtn label={chatHidden ? 'Show chat' : 'Hide chat'} onClick={toggleChat}>{chatHidden ? '💬' : '◨'}</IconBtn></span>
           <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
@@ -394,7 +405,7 @@ export default function GamePage() {
 
       {/* home: today's goals + energy (the camera lives here) */}
       {panel === 'home' && renderer === '3d' && (
-        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} /></div>
+        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} roomClean={roomClean} photos={homePhotos} /></div>
       )}
       {panel === 'home' && (
         <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
@@ -402,6 +413,7 @@ export default function GamePage() {
           onCall={(goalId) => { void callNow(goalId); }}
           onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}
           onCaptures={() => setPanel('captures')}
+          onStorage={() => setPanel('storage')} storedCount={stored.length}
           onEnergy={() => { void load(false); }} />
       )}
 

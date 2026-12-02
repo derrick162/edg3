@@ -30,14 +30,39 @@ export function todayFor(userId: number): string {
   return todayInTz(u ? effectiveTimezone(u) : 'UTC');
 }
 
-export function todaysGoals(userId: number): { date: string; energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null } {
+/** Catalog goals not on the player's list, easiest first (check, then photo, then call); up to `n`. */
+export function recommendedGoals(userId: number, n = 3): Goal[] {
+  const have = new Set(planGoalsFor(userId).map(g => g.id));
+  const rank: Record<GoalKind, number> = { check: 0, photo: 1, call: 2 };
+  return GOAL_CATALOG.filter(g => !have.has(g.id)).sort((a, b) => rank[a.kind] - rank[b.kind]).slice(0, n);
+}
+
+/** Replace the player's goal list with catalog ids (deduped, unknown ids dropped, 1…HOME_GOAL_MAX). Custom goals are not a thing yet. */
+export function setGoalPlan(userId: number, ids: unknown): { ok: true; goals: Goal[] } | { ok: false; error: string } {
+  if (!Array.isArray(ids)) return { ok: false, error: 'ids must be a list' };
+  const out: Goal[] = [];
+  for (const id of ids) { if (typeof id !== 'string') continue; const g = goalById(id); if (g && !out.some(o => o.id === g.id)) out.push(g); }
+  if (out.length === 0) return { ok: false, error: 'Keep at least one goal' };
+  if (out.length > HOME_GOAL_MAX) return { ok: false, error: `Up to ${HOME_GOAL_MAX} goals a day` };
+  const existing = gameQueries.getOnboarding(userId);
+  gameQueries.setOnboarding(userId, existing?.answers ?? {}, out.map(g => ({ id: g.id, emoji: g.emoji, text: g.text })));
+  gameQueries.recordEvent(userId, 'goals_updated', { ids: out.map(g => g.id).join(',') });
+  return { ok: true, goals: out };
+}
+
+export interface GoalsView { date: string; energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; /** shown once every goal is done */ recommended: Goal[]; /** the whole catalog with what is on the list, for the inventory */ catalog: Array<Goal & { inPlan: boolean }>; max: number }
+
+export function todaysGoals(userId: number): GoalsView {
   const date = todayFor(userId);
   const log = new Map(gameQueries.goalLogFor(userId, date).map(r => [r.goal_id, r]));
   const goals = planGoalsFor(userId).map(g => { const r = log.get(g.id); return { ...g, done: !!r, doneAt: r?.created_at ?? null, source: r?.source ?? null }; });
   const inFlight = gameQueries.inFlightCall(userId);
   // which goal the in-flight call belongs to (the plain daily call counts as the 'call' goal) so only that row says Calling…
   const callingGoalId = inFlight ? (inFlight.goal_id ?? 'call') : null;
-  return { date, energy: gameQueries.getEnergy(userId), goals, roomClean: ROOM_CLEAN_GOALS.some(id => log.has(id)), callingGoalId };
+  const allDone = goals.length > 0 && goals.every(g => g.done);
+  const have = new Set(goals.map(g => g.id));
+  return { date, energy: gameQueries.getEnergy(userId), goals, roomClean: ROOM_CLEAN_GOALS.some(id => log.has(id)), callingGoalId,
+    recommended: allDone ? recommendedGoals(userId) : [], catalog: GOAL_CATALOG.map(g => ({ ...g, inPlan: have.has(g.id) })), max: HOME_GOAL_MAX };
 }
 
 export type CompleteResult = { ok: true; created: boolean; energy: number; gained: number; goal: Goal } | { ok: false; error: string };

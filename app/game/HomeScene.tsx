@@ -15,7 +15,7 @@ import { loadAvatarRig, type CharacterRig } from './three/vinyl';
 import { loadGlb, cloneGlb, nodeByName, softDotTexture, disposeObject, MODEL_URLS } from './three/assets';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
-export interface HomeSceneProps { avatarId: string; roomClean?: boolean; onReady?: () => void }
+export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; onReady?: () => void }
 
 // ── canvas textures ────────────────────────────────────────────────────────────────────────────
 function noiseTex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
@@ -93,7 +93,7 @@ function roundedBox(w: number, h: number, d: number, r: number, m: THREE.Materia
   g.center(); const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); return mesh;
 }
 
-export default function HomeScene({ avatarId, roomClean = true, onReady }: HomeSceneProps) {
+export default function HomeScene({ avatarId, roomClean = true, photos = [], onReady }: HomeSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cleanRef = useRef(roomClean); cleanRef.current = roomClean;
 
@@ -170,7 +170,7 @@ export default function HomeScene({ avatarId, roomClean = true, onReady }: HomeS
     }
     chair.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
     // seat anchor: where the hips bone lands (cushion top ≈ 0.53, compressed a little by sitting)
-    const seatAnchor = new THREE.Object3D(); seatAnchor.position.set(0, 0.0, 0.0); chair.add(seatAnchor); // hips over the cushion middle, knees at its front edge
+    const seatAnchor = new THREE.Object3D(); seatAnchor.position.set(0, 0.0, 0.11); chair.add(seatAnchor); // hips forward on the cushion so the knees clear the chair's front and the shins hang in front of it
     // contact shadow on the cushion (soft dark oval under the hips)
     const seatShadow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.35, depthWrite: false })));
     seatShadow.rotation.x = -Math.PI / 2; seatShadow.position.set(0, 0.427, 0.1); seatShadow.scale.set(1, 0.8, 1); chair.add(seatShadow);
@@ -200,6 +200,19 @@ export default function HomeScene({ avatarId, roomClean = true, onReady }: HomeS
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.1, 14), track(new THREE.MeshStandardMaterial({ color: 0x9a8f80, roughness: 0.7 }))); pot.position.set(0.12, 2.62, 0.02); shelving.add(pot);
     const ivy = track(new THREE.MeshStandardMaterial({ color: 0x3f7a46, roughness: 0.9, side: THREE.DoubleSide }));
     for (let i = 0; i < 9; i++) { const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.045, 8), ivy); leaf.position.set(0.14 + Math.sin(i * 1.7) * 0.08, 2.6 - i * 0.14, 0.2 + Math.cos(i * 1.3) * 0.04); leaf.rotation.set(-0.3, i * 0.6, 0); shelving.add(leaf); }
+    // framed photos: the first pictures the player took hang on the back wall (two left of the window, one right of it)
+    const FRAME_SPOTS: Array<[number, number]> = [[-2.15, 2.0], [-2.15, 1.5], [0.77, 2.0]];
+    const texLoader = new THREE.TextureLoader();
+    photos.slice(0, FRAME_SPOTS.length).forEach((url, i) => {
+      const [fx, fy] = FRAME_SPOTS[i];
+      const frame = new THREE.Group(); frame.position.set(fx, fy, -D / 2 + 0.07); scene.add(frame);
+      frame.add(box(0.46, 0.36, 0.03, walnut, 0, 0, 0));
+      frame.add(box(0.42, 0.32, 0.034, track(new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.9 })), 0, 0, 0.001));   // mat
+      const photoMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }));
+      const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.27), photoMat); photo.position.set(0, 0, 0.02); frame.add(photo);
+      texLoader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); photoMat.map = t; photoMat.needsUpdate = true; }, undefined, () => { /* keep the blank mat */ });
+    });
+
     // framed painting + wall sconce
     const painting = new THREE.Group(); painting.position.set(1.45, 1.95, -D / 2 + 0.07); scene.add(painting);
     painting.add(box(0.62, 0.48, 0.03, walnut, 0, 0, 0)); painting.add(box(0.54, 0.4, 0.035, track(new THREE.MeshStandardMaterial({ map: track(noiseTex(256, 192, ctx => { const g = ctx.createLinearGradient(0, 0, 0, 192); g.addColorStop(0, '#9fb6cf'); g.addColorStop(0.55, '#5f7f8f'); g.addColorStop(1, '#3f5a3e'); ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 192); ctx.fillStyle = '#2d4a3a'; ctx.beginPath(); ctx.moveTo(0, 150); ctx.lineTo(80, 90); ctx.lineTo(150, 130); ctx.lineTo(256, 100); ctx.lineTo(256, 192); ctx.lineTo(0, 192); ctx.fill(); })), roughness: 0.8 })), 0, 0, 0.004));
@@ -243,7 +256,7 @@ export default function HomeScene({ avatarId, roomClean = true, onReady }: HomeS
       if (cancelled) { r.dispose(); return; }
       rig = r;
       r.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });
-      // seat anchor: the rig's feet are at y 0 and its hips at 0.49 in the Sit clip (7 cm above the 0.42 cushion top); the anchor is the floor point under the hips
+      // seat anchor: the rig's feet are at y 0 and its hips at ~0.53 in the Sit clip (thighs resting on the 0.42 cushion top); the anchor is the floor point under the hips
       const a = new THREE.Vector3(); seatAnchor.getWorldPosition(a);
       r.root.position.set(a.x, 0, a.z); r.root.rotation.y = chair.rotation.y + r.yawOffset; // facing the room, same turn as the chair
       r.setMode(r.canSit ? 'sit' : 'idle');
@@ -286,7 +299,7 @@ export default function HomeScene({ avatarId, roomClean = true, onReady }: HomeS
       disposables.forEach(d => d.dispose()); disposeObject(clutter); env.dispose(); pm.dispose(); renderer.dispose(); renderer.domElement.remove();
       delete (window as unknown as { __home?: unknown }).__home;
     };
-  }, [avatarId, onReady]);
+  }, [avatarId, photos, onReady]);
 
   return <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />;
 }

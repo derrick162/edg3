@@ -191,7 +191,7 @@ export function hairByFacing(headCentre: [number, number, number], pull = 0.8) {
  * armchair pose for the Home room (hips at `sitHipsY`, ping-pong breathing). Rotations are the same for every
  * humanoid; only the hips heights come from the layout.
  */
-export function standardClips(L: { hipsY: number; sitHipsY: number; headPitch?: number }): THREE.AnimationClip[] {
+export function standardClips(L: { hipsY: number; sitHipsY: number; headPitch?: number }): THREE.AnimationClip[] {   // sitHipsY: thighs ON the cushion (Home cushion top 0.42)
   const e = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
   const rot = (name: string, times: number[], eul: Array<[number, number, number]>) => new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, eul.flatMap(([x, y, z]) => e(x, y, z).toArray()));
   const posT = (name: string, times: number[], vals: Array<[number, number, number]>) => new THREE.VectorKeyframeTrack(`${name}.position`, times, vals.flat());

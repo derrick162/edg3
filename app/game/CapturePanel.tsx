@@ -240,15 +240,16 @@ export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onCl
     await fetch(`/api/game/captures/${id}`, { method: 'DELETE' }).catch(() => null); void load();
   };
   const when = (iso: string) => { const d = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z')); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  const visibleItems = items.filter(it => !(it.status === 'failed' && /not set up/i.test(it.error ?? '')));   // nothing to retry when generation is off
   return (
     <Sheet onClose={onClose} title="📸 Photo album">
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Every photo you take for a goal lands here. Only you can see them.</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}><button type="button" className="btn-primary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={onCapture}>📷 New capture</button></div>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
-      {items.length > 0 && (
+      {visibleItems.length > 0 && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Town items from your photos</div>
-          {items.map(it => (
+          {visibleItems.map(it => (
             <div key={it.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 44, height: 44, borderRadius: 8, background: '#0b0b12', display: 'grid', placeItems: 'center', overflow: 'hidden', flex: 'none' }}>
                 {it.assetUrl ? <img src={it.assetUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: 18 }}>{it.status === 'failed' ? '⚠️' : '⏳'}</span>}

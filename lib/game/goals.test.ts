@@ -9,7 +9,7 @@ process.env.DB_PATH = ':memory:';
 
 const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
 const { GOAL_CATALOG, goalById, buildStarterPlan, cleanAnswers } = await import('./onboarding');
-const { todaysGoals, completeGoal, planGoalsFor, ENERGY_BY_KIND, HOME_GOAL_MAX } = await import('./goals');
+const { todaysGoals, completeGoal, planGoalsFor, ENERGY_BY_KIND, HOME_GOAL_MAX, recommendedGoals, setGoalPlan } = await import('./goals');
 const { applyGameCallOutcome } = await import('./engine');
 const { scheduleGameCall } = await import('./calls');
 
@@ -72,5 +72,25 @@ describe('calls and goals', () => {
     expect(t.goals.find(g => g.id === 'call')?.done).toBe(true);
     expect(t.energy).toBe(ENERGY_BY_KIND.call * (t.goals.some(g => g.id === 'grateful') ? 2 : 1));
     expect(USER_SCOPED_DELETE_ORDER).toContain('game_goal_log');
+  });
+});
+
+describe('goal inventory', () => {
+  it('recommends catalog goals that are not on the list, easiest first, only once every goal is done', () => {
+    const have = new Set(planGoalsFor(1).map(g => g.id));
+    const recs = recommendedGoals(1);
+    expect(recs.length).toBe(3); for (const r of recs) { expect(have.has(r.id)).toBe(false); expect(r.kind).toBe('check'); }
+    expect(todaysGoals(1).recommended).toEqual([]);
+    for (const g of planGoalsFor(1)) completeGoal(1, g.id, g.kind === 'check' ? 'check' : g.kind === 'photo' ? 'photo' : 'call');
+    const v = todaysGoals(1); expect(v.goals.every(g => g.done)).toBe(true); expect(v.recommended.map(r => r.id)).toEqual(recs.map(r => r.id));
+    expect(v.catalog.filter(c => c.inPlan).map(c => c.id).sort()).toEqual(v.goals.map(g => g.id).sort()); expect(v.max).toBe(HOME_GOAL_MAX);
+  });
+  it('setGoalPlan keeps only known catalog ids, dedupes, caps at the max and needs at least one', () => {
+    expect(setGoalPlan(1, 'nope').ok).toBe(false);
+    expect(setGoalPlan(1, ['made_up']).ok).toBe(false);
+    expect(setGoalPlan(1, GOAL_CATALOG.slice(0, HOME_GOAL_MAX + 1).map(g => g.id)).ok).toBe(false);
+    const r = setGoalPlan(1, ['water', 'water', 'walk', 'made_up']);
+    expect(r.ok).toBe(true); expect(planGoalsFor(1).map(g => g.id)).toEqual(['water', 'walk']);
+    expect(todaysGoals(1).goals.map(g => g.id)).toEqual(['water', 'walk']);
   });
 });

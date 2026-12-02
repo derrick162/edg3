@@ -17,6 +17,7 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
   if (typeof body.captureId !== 'number' || typeof body.questId !== 'string') return NextResponse.json({ error: 'captureId and questId required' }, { status: 400 });
 
+  if (!generationAvailable()) return NextResponse.json({ skipped: true, generationAvailable: false });   // the photo is kept; no town item is attempted
   const r = startPhotoItem(user.id, body.captureId, body.questId);
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 400 });
   return NextResponse.json({ id: r.item.id, status: r.item.status, created: r.created, generationAvailable: generationAvailable() });
