@@ -33,14 +33,15 @@ function Sheet({ children, onClose, title, docked, onInset }: { children: React.
   const inner: React.CSSProperties = docked
     ? { position: 'absolute', pointerEvents: 'auto', right: 12, top: 64, bottom: min ? 'auto' : 12, width: 'min(460px, calc(100% - 24px))', overflowY: min ? 'hidden' : 'auto', padding: min ? '10px 14px' : 14, color: 'var(--foreground)', background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }
     : { width: 'min(560px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' };
-  const iconBtn: React.CSSProperties = { background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer', padding: '2px 8px', lineHeight: 1 };
+  // big, light, round targets: easy to see on the dark glass and easy to hit on a phone
+  const iconBtn: React.CSSProperties = { background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.22)', color: 'rgba(255,255,255,0.95)', fontSize: 26, fontWeight: 600, cursor: 'pointer', minWidth: 44, height: 44, borderRadius: 22, display: 'grid', placeItems: 'center', padding: '0 12px', lineHeight: 1 };
   return (
     <div onClick={docked ? undefined : onClose} style={outer}>
       <div ref={ref} onClick={e => e.stopPropagation()} className={`glass-card zo-home-sheet${min ? ' zo-home-sheet-min' : ''}`} style={inner}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: min ? 0 : 10, gap: 4 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: min ? 0 : 10, gap: 8 }}>
           <h2 onClick={min ? () => setMin(false) : undefined} style={{ margin: 0, fontSize: 18, flex: 1, cursor: min ? 'pointer' : 'default' }}>{title}</h2>
           {docked && (
-            <button type="button" aria-label={min ? 'Show panel' : 'Minimize panel'} title={min ? 'Show' : 'Minimize'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, fontSize: 15 }}>
+            <button type="button" aria-label={min ? 'Show panel' : 'Minimize panel'} title={min ? 'Show' : 'Minimize'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, fontSize: min ? 16 : 22 }}>
               {min ? '▴ Show' : '▾'}
             </button>
           )}

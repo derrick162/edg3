@@ -85,13 +85,15 @@ function hiss(dur: number, o: NoiseOpts = {}): void {
 
 // ── UI ────────────────────────────────────────────────────────────────────────────────────────
 
-export function playUi(kind: 'blip' | 'open' | 'close' | 'discover' | 'ring'): void {
+export function playUi(kind: 'blip' | 'open' | 'close' | 'discover' | 'ring' | 'energy'): void {
   if (!ensureAudio()) return;
   switch (kind) {
     case 'blip': tone(660, 0.06, { type: 'square', gain: 0.05 }); break;
     case 'open': tone(523, 0.08, { gain: 0.12 }); tone(784, 0.12, { gain: 0.12, at: 0.07 }); break;
     case 'close': tone(784, 0.08, { gain: 0.1 }); tone(523, 0.12, { gain: 0.1, at: 0.07 }); break;
     case 'discover': [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, { gain: 0.14, at: i * 0.09, type: 'triangle' })); tone(1568, 0.6, { gain: 0.08, at: 0.4 }); break;
+    // energy points ticking up after a call: a rising run of bright coin ticks, then a soft chord
+    case 'energy': [784, 880, 988, 1047, 1175, 1319].forEach((f, i) => tone(f, 0.12, { gain: 0.09, at: i * 0.11, type: 'triangle' })); [523, 659, 784].forEach(f => tone(f, 0.9, { gain: 0.07, at: 0.72 })); break;
     case 'ring': [0, 0.9].forEach(at => { tone(880, 0.25, { gain: 0.1, at }); tone(1100, 0.25, { gain: 0.1, at: at + 0.3 }); }); break;
   }
 }

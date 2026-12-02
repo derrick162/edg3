@@ -20,7 +20,7 @@ import { loadAvatarRig, type CharacterRig } from './three/vinyl';
 import { loadGlb, cloneGlb, nodeByName, softDotTexture, disposeObject, MODEL_URLS } from './three/assets';
 import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
-export interface Memento { itemId: string; name: string; note: string | null }
+export interface Memento { itemId: string; name: string; note: string | null; /** a picture of the item (pack art or the town's drawing), shown in the frame */ picture?: string | null }
 export type FrameHit = { kind: 'photo'; url: string } | { kind: 'memento'; memento: Memento; artUrl: string | null };
 export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void; /** px at the bottom of the screen covered by the Home sheet (phones); the camera frames the companion in the part still visible */ bottomInset?: number }
 
@@ -158,6 +158,21 @@ function piping(w: number, d: number, r: number, m: THREE.Material, y: number): 
   path.add(new THREE.QuadraticBezierCurve3(P(-w / 2, -hd), P(-w / 2, -d / 2), P(-hw, -d / 2)));
   g.add(new THREE.Mesh(new THREE.TubeGeometry(path, 120, 0.008, 8, true), m));
   return g;
+}
+
+/** A framed picture of the item on a cream mat, with its name underneath (a picture, not a text card). */
+function mementoPictureTex(img: HTMLImageElement, name: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 384; const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f6efe2'; ctx.fillRect(0, 0, 512, 384);
+  // soft backdrop behind the subject, like a studio print
+  const g = ctx.createRadialGradient(256, 165, 20, 256, 165, 230); g.addColorStop(0, '#fffaf0'); g.addColorStop(1, '#e6d9c2');
+  ctx.fillStyle = g; ctx.fillRect(28, 24, 456, 282);
+  const s = Math.min(420 / img.width, 262 / img.height); const w = img.width * s, h = img.height * s;
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(img, 256 - w / 2, 165 - h / 2, w, h);
+  ctx.strokeStyle = 'rgba(120,90,60,0.3)'; ctx.lineWidth = 2; ctx.strokeRect(28, 24, 456, 282);
+  ctx.fillStyle = '#3a2a1c'; ctx.font = 'bold 30px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(name.length > 28 ? name.slice(0, 27) + '…' : name, 256, 344);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 /** A cream card for something the game learned: the item's name and what the player said that brought it. */
@@ -345,6 +360,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
       const artUrl = `/api/game/art/${encodeURIComponent(m.itemId)}`; const hit: FrameHit = { kind: 'memento', memento: m, artUrl: null };
       hang(MEMENTO_SPOTS[i], hit, mat => {
         const card = track(mementoTex(m.name, m.note)); mat.map = card; mat.needsUpdate = true;
+        if (m.picture) { const img = new Image(); img.onload = () => { if (disposed || hit.artUrl) return; mat.map = track(mementoPictureTex(img, m.name)); mat.needsUpdate = true; }; img.src = m.picture; }
         texLoader.load(artUrl, t => { t.colorSpace = THREE.SRGBColorSpace; track(t); mat.map = t; mat.needsUpdate = true; hit.artUrl = artUrl; }, undefined, () => { /* no art on this server: the card stays */ });
       });
     });
