@@ -7,9 +7,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { AVATARS } from '@/lib/game/catalog';
+import { AVATARS, townObjectById } from '@/lib/game/catalog';
 import type { WorldState, WorldStateItem } from '@/lib/game/engine';
 import type { CanvasTownItem } from './GameCanvas';
+import { drawObject } from './GameCanvas';
 import { ensureAudio, setMuted, startBed, playLoop, playUi, type BedHandle } from '@/lib/game/sfx';
 import type { AmbientBed, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { hasFittedVariant } from '@/lib/game/avatarSprite';
@@ -82,7 +83,10 @@ export default function GamePage() {
   }, [panel]);
   const onRoom = useCallback((clean: boolean) => setRoomClean(clean), []);
   // the avatar's spoken reflection for the open card
-  const [reflection, setReflection] = useState<{ id: number; text: string; voiceUrl: string | null } | null>(null);
+  const [reflection, setReflection] = useState<{ id: number; text: string; button: string | null; voiceUrl: string | null } | null>(null);
+  // Storage → Look: the item comes back to its spot for the visit, the companion walks there, then the card opens
+  const [visitItemId, setVisitItemId] = useState<number | null>(null);
+  const visitPendingRef = useRef<WorldStateItem | null>(null);
   const [reflectionLoading, setReflectionLoading] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -140,8 +144,8 @@ export default function GamePage() {
 
   // ── derived world ──
   const townItems: CanvasTownItem[] = useMemo(() => (state?.items ?? [])
-    .filter(i => i.kind === 'town' && !i.stored && typeof i.x === 'number' && typeof i.y === 'number')
-    .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered })), [state]);
+    .filter(i => i.kind === 'town' && (!i.stored || i.id === visitItemId) && typeof i.x === 'number' && typeof i.y === 'number')
+    .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered })), [state, visitItemId]);
   // The player's own photo cutouts on their quest stands (latest ready per quest). Id space is separate.
   const photoTownItems: CanvasTownItem[] = useMemo(() => (state?.photoItems ?? [])
     .map(p => ({ id: p.id, itemId: photoItemId(p.mode, p.stand, p.size, p.assetUrl), name: p.name, x: p.x, y: p.y, sprite: 'snapshot' as ObjectSprite, discovered: true })), [state]);
@@ -216,15 +220,24 @@ export default function GamePage() {
     setReflection(null);
     if (item.kind !== 'avatar' && item.id < 1_000_000) {
       setReflectionLoading(true);
-      fetch(`/api/game/items/${item.id}/reflection`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((j: { text: string; voiceUrl: string | null } | null) => {
-        if (!j) return; setReflection({ id: item.id, text: j.text, voiceUrl: j.voiceUrl }); speak(j.text, j.voiceUrl);
+      fetch(`/api/game/items/${item.id}/reflection`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((j: { text: string; button?: string | null; voiceUrl: string | null } | null) => {
+        if (!j) return; setReflection({ id: item.id, text: j.text, button: j.button ?? null, voiceUrl: j.voiceUrl }); speak(j.text, j.voiceUrl);
       }).catch(() => null).finally(() => setReflectionLoading(false));
     }
     if (soundOn) { playUi('open'); loopStopRef.current?.(); if (item.loop) loopStopRef.current = playLoop(item.loop as Parameters<typeof playLoop>[0]); }
     void discover(item);
   }, [soundOn, discover]);
 
-  const closeCard = () => { setCard(null); stopVoice(); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
+  const closeCard = () => { setCard(null); setVisitItemId(null); stopVoice(); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
+  /** Storage → Look: bring the item back to where it stood, walk the companion there, then open its card (with the voice). */
+  const lookAtStored = (item: WorldStateItem) => {
+    setPanel('none');
+    if (typeof item.x !== 'number' || renderer !== '3d') { openCard(item); return; }
+    setVisitItemId(item.id); visitPendingRef.current = item;
+    window.setTimeout(() => setNavTarget({ id: item.id }), 50);   // after the item is back in the scene
+    if (soundOn) playUi('blip');
+    showToast(`${avatarName} is taking you back to the ${item.name.toLowerCase()}.`);
+  };
 
   const onInteract = useCallback((it: CanvasTownItem) => {
     const item = state?.items.find(i => i.id === it.id);
@@ -290,7 +303,7 @@ export default function GamePage() {
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null}
-          navTarget={navTarget} onNavDone={() => setNavTarget(null)}
+          navTarget={navTarget} onNavDone={() => { setNavTarget(null); const p = visitPendingRef.current; if (p) { visitPendingRef.current = null; openCard(p); } }}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
           onLandmark={() => showToast(`The gratitude tree. Tell ${avatarName} on a call about something you are thankful for, and a leaf will light up here.`, 6000)}
@@ -391,7 +404,7 @@ export default function GamePage() {
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
-            <button type="button" className="btn-primary" onClick={closeCard}>Nice</button>
+            <button type="button" className="btn-primary" onClick={closeCard}>{reflection?.id === card.id && reflection.button ? reflection.button : 'Nice'}</button>
           </div>
         </Modal>
       )}
@@ -478,7 +491,7 @@ export default function GamePage() {
                 <div style={{ fontWeight: 600 }}>{i.name}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>{i.desc}</div>
               </div>
-              <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => openCard(i)}>Look</button>
+              <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => lookAtStored(i)}>Look</button>
             </div>
           ))}
         </Modal>
@@ -527,10 +540,32 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 /** Art-pack icon for items that have one (headphones, record player); an emoji otherwise. */
+/** A picture of the item: pack art where it exists, the server's generated art when it has it, else the town's own drawing of it. */
 function ItemIcon({ item, size }: { item: Pick<WorldStateItem, 'kind' | 'itemId'>; size: number }) {
-  const art = item.itemId === 'av_headphones' ? '/game/art/sprites/headphones.png' : item.itemId === 'tw_record_player' ? '/game/art/sprites/record-player.png' : null;
-  if (art) return <img src={art} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} />;
+  const pack = item.itemId === 'av_headphones' ? '/game/art/sprites/headphones.png' : item.itemId === 'tw_record_player' ? '/game/art/sprites/record-player.png' : null;
+  const [src, setSrc] = useState<string | null>(pack);
+  useEffect(() => {
+    if (pack) { setSrc(pack); return; }
+    const drawn = item.kind === 'town' ? drawnItemDataUrl(item.itemId) : null;
+    setSrc(drawn);
+    if (item.kind === 'town' || item.kind === 'ambient') {
+      const probe = new Image(); probe.onload = () => setSrc(`/api/game/art/${encodeURIComponent(item.itemId)}`); probe.src = `/api/game/art/${encodeURIComponent(item.itemId)}`;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.itemId, item.kind]);
+  if (src) return <img src={src} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} />;
   return <>{item.kind === 'avatar' ? '🧢' : item.kind === 'ambient' ? '🌤️' : '📍'}</>;
+}
+const drawnCache = new Map<string, string | null>();
+/** The 2D town's drawing of a catalog object, rendered once to a data URL (the same art the lawn used before the 3D town). */
+function drawnItemDataUrl(itemId: string): string | null {
+  if (drawnCache.has(itemId)) return drawnCache.get(itemId)!;
+  let url: string | null = null;
+  try {
+    const def = townObjectById(itemId);
+    if (def) { const c = document.createElement('canvas'); c.width = c.height = 96; const ctx = c.getContext('2d')!; ctx.scale(3, 3); drawObject(ctx, def.sprite as ObjectSprite, 0, 0, 0.3, false, false); url = c.toDataURL('image/png'); }
+  } catch { url = null; }
+  drawnCache.set(itemId, url); return url;
 }
 
 function Chip({ children }: { children: React.ReactNode }) {

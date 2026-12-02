@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (3)** — **Zone3 storage: item pictures instead of pins, Look walks the companion back to the item and opens its card there; reflections open conversationally with a per-item reply button.** Spec §5z.
 - **2026-12-02 (2)** — **Zone3 day-2 review: tree moved to open lawn, companion card legible, memory wall photos centred + tap to zoom, day-2 bunny + birds, editable today's goals (reorder/remove), session handoff brief (`specs/zone3-handoff.md`).** Spec §5z.
 - **2026-12-02** — **Zone3: Derrick's gratitude tree art is in** (`public/game/art/sprites/gratitude-tree.png`, 1200×800 with the file's own alpha; stands at tile (20,5) beside the workshop, brass leaves lit by the lamps).
 - **2026-12-01 (late, 23)** — **Zone3: Milestones (first-month path, open by day or for ⚡) + the Harbour, the first visitable town with three resident companions you can knock for; Home Activities section; room no longer rebuilds every refresh (blink + lag); door-step fix.** Spec §5y.

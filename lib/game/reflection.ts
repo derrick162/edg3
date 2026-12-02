@@ -27,8 +27,23 @@ export function buildReflectionPrompt(firstName: string, avatarName: string, ite
   const system = `You are ${avatarName}, ${firstName}'s character who lives in their small town (the Zone3 game).${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking" or that something was "added". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
   const because = item.note ? `On the last call ${firstName} said: "${item.note}".` : `${firstName} told you something on the last call that led to this.`;
   const user = `Something new appeared ${item.kind === 'ambient' ? 'in the air over the town' : 'in the town'}: "${item.name}" (${item.desc}). ${because}
-Say what this means to you: start with "Because you said", name the feeling or memory underneath it, offer one line of symbolism (what ${item.name.toLowerCase()} stands for), and end with one gentle thought or question ${firstName} can carry into today.`;
+Say what this means to you. Open casually, like a friend bringing it back up: "Hey, you said" and then ${firstName}'s own words, lightly, in your voice (not a formal quote). Then name the feeling or memory underneath it, offer one line of symbolism (what ${item.name.toLowerCase()} stands for), and end with one gentle thought or question ${firstName} can carry into today.
+On the very last line, write BUTTON: followed by two to four words ${firstName} might say back to you after hearing this (for example "That was inspiring", "I needed that", "Okay, I will try"), no quotes.`;
   return { system, user };
+}
+
+/** The reflection column holds the spoken text and, after this marker, the button label the player answers with. */
+const BUTTON_MARK = '\n§BUTTON§';
+export function splitReflection(stored: string): { text: string; button: string | null } {
+  const i = stored.indexOf(BUTTON_MARK);
+  return i < 0 ? { text: stored, button: null } : { text: stored.slice(0, i), button: stored.slice(i + BUTTON_MARK.length).trim() || null };
+}
+/** Pull the trailing "BUTTON: …" line out of a model reply. */
+export function parseReflectionReply(raw: string): { text: string; button: string | null } {
+  const m = /\n\s*BUTTON:\s*(.+)\s*$/i.exec(raw);
+  if (!m) return { text: raw.trim(), button: null };
+  const button = m[1].replace(/^["'“”]+|["'“”.!]+$/g, '').trim().slice(0, 32);
+  return { text: raw.slice(0, m.index).trim(), button: button || null };
 }
 
 export function fallbackReflection(firstName: string, item: { name: string; desc: string; note: string | null }): string {
@@ -37,10 +52,10 @@ export function fallbackReflection(firstName: string, item: { name: string; desc
 }
 
 /** The reflection text for one of the player's items (cached after the first call). */
-export async function reflectionFor(userId: number, itemRowId: number, reflect: Reflector = defaultReflector): Promise<{ text: string; cached: boolean } | null> {
+export async function reflectionFor(userId: number, itemRowId: number, reflect: Reflector = defaultReflector): Promise<{ text: string; button: string | null; cached: boolean } | null> {
   const row = gameQueries.getItemRow(userId, itemRowId);
   if (!row) return null;
-  if (row.reflection) return { text: row.reflection, cached: true };
+  if (row.reflection) return { ...splitReflection(row.reflection), cached: true };
   const def = row.kind === 'town' ? townObjectById(row.item_id) : row.kind === 'ambient' ? ambientById(row.item_id) : accessoryById(row.item_id);
   if (!def) return null;
   const item = { name: def.name, desc: def.desc, note: row.note, kind: row.kind };
@@ -48,16 +63,17 @@ export async function reflectionFor(userId: number, itemRowId: number, reflect: 
   const firstName = (user?.name ?? '').split(' ')[0] || 'friend';
   const player = gameQueries.getPlayer(userId);
   const avatarName = (player && avatarById(player.avatar_id)?.name) || 'your avatar';
-  let text = fallbackReflection(firstName, item);
+  let text = fallbackReflection(firstName, item); let button: string | null = null;
   if (process.env.ANTHROPIC_API_KEY || reflect !== defaultReflector) {
     try {
       const { system, user: u } = buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
-      const out = (await reflect(system, u)).trim().replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
-      if (out.length > 20) text = out.slice(0, REFLECTION_MAX_CHARS);
+      const parsed = parseReflectionReply(await reflect(system, u));
+      const out = parsed.text.replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
+      if (out.length > 20) { text = out.slice(0, REFLECTION_MAX_CHARS); button = parsed.button; }
     } catch (e) { console.warn('[game] reflection failed:', e instanceof Error ? e.message : e); }
   }
-  gameQueries.setItemReflection(userId, itemRowId, text);
-  return { text, cached: false };
+  gameQueries.setItemReflection(userId, itemRowId, button ? `${text}${BUTTON_MARK}${button}` : text);
+  return { text, button, cached: false };
 }
 
 const ELEVEN_URL = 'https://api.elevenlabs.io/v1/text-to-speech';

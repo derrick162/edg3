@@ -11,5 +11,5 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!Number.isFinite(id) || id < 1) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
   const r = await reflectionFor(user.id, id);
   if (!r) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json({ text: r.text, voiceUrl: voiceAvailable() ? `/api/game/items/${id}/voice` : null });
+  return NextResponse.json({ text: r.text, button: r.button, voiceUrl: voiceAvailable() ? `/api/game/items/${id}/voice` : null });
 }

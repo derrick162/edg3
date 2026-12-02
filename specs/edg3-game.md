@@ -232,6 +232,8 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **Day 2 critters** (`app/game/three/critters.ts`): a procedural bunny hops between rest spots near the companion (never onto blocked tiles or into the player) and three birds wheel overhead; on from day 2 with the companion (`daysWith(createdAt) >= 2`), only in the home town. Dev: `?critters=1`.
 - **Today's goals → Edit list:** ▲ ▼ reorder and ✕ remove (at least one stays); the order is the plan order (`PUT /api/game/goals`). Add replacements from All goals.
 - **`specs/zone3-handoff.md`:** the brief for any new session (mobile or cloud) joining this work.
+- **Storage (same day):** every row shows a picture of the item (pack art → server art if generated → the 2D town's own drawing of it, rendered to a data URL; no more pins). **Look** brings the item back to its spot for the visit, the companion walks there (`navTarget`), the card opens on arrival with the voice, and the item returns to storage when the card closes. Reflections now open conversationally ("Hey, you said …") and the model also returns a per-item **button label** (`BUTTON:` last line → stored after a `§BUTTON§` marker in the same encrypted column; old rows still parse) that replaces "Nice" on the card.
+- Item art and audio in production still wait on `OPENAI_API_KEY` and `ELEVENLABS_API_KEY` on Railway `edg3`.
 - Furniture realism: a furniture pack (GLB) from Derrick's generator is the next real step; images alone do not give geometry.
 
 ## 6. Analytics
