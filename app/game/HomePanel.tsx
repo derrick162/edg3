@@ -13,19 +13,19 @@ interface GoalCategory { id: string; label: string; emoji: string }
 interface Companion { id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number; answeredCalls: number; goalsDone: number; energy: number; voice: { own: boolean; label: string }; renameable: boolean }
 interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number; suggested: string[]; categories: GoalCategory[] }
 
-function Sheet({ children, onClose, title, docked, onInset }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean; onInset?: (px: number) => void }) {
+function Sheet({ children, onClose, title, docked, onInset }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean; onInset?: (bottomPx: number, rightPx: number) => void }) {
   // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop.
   // A docked sheet can be minimised to its title bar so the whole room and the companion are visible.
   const [min, setMin] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const insetRef = useRef(onInset); insetRef.current = onInset;
   useEffect(() => {
-    // tell the room how much of the bottom of the screen this sheet covers (phones only: on desktop it sits on the right)
+    // tell the room how much of the screen this covers: the bottom on phones (a sheet), the right on desktop (a column)
     const el = ref.current; if (!docked || !el) return;
-    const report = () => insetRef.current?.(window.matchMedia('(max-width: 899px)').matches ? el.offsetHeight : 0);
+    const report = () => { const phone = window.matchMedia('(max-width: 899px)').matches; insetRef.current?.(phone ? el.offsetHeight : 0, phone ? 0 : el.offsetWidth + 24); };
     report();
     const ro = new ResizeObserver(report); ro.observe(el); window.addEventListener('resize', report);
-    return () => { ro.disconnect(); window.removeEventListener('resize', report); insetRef.current?.(0); };
+    return () => { ro.disconnect(); window.removeEventListener('resize', report); insetRef.current?.(0, 0); };
   }, [docked]);
   const outer: React.CSSProperties = docked
     ? { position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 12 }
@@ -56,7 +56,7 @@ function Sheet({ children, onClose, title, docked, onInset }: { children: React.
 export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onCalls, onReflections, onEnergy, docked, onRoom, onInset }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
   onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onCalls: () => void; onReflections: () => void; onEnergy: () => void;
-  docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the bottom of the screen the sheet covers (phones), so the room can frame around it */ onInset?: (px: number) => void;
+  docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the screen the panel covers (bottom on phones, right on desktop), so the room can frame around it */ onInset?: (bottomPx: number, rightPx: number) => void;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
   const [energy, setEnergy] = useState<number | null>(null);

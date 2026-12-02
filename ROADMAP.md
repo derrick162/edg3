@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (17)** — **Zone3 Home room: the lamp sits on its table (chained `group.add` had lifted it), the companion is centred in the part of the screen the docked panel leaves open, the picture is sharper (2× pixels, grainy AO pass off), rug / tweed / walnut from Derrick's furniture sheet, and a "Look outside" button walks the companion to the window to look at the coast (and back to the chair).** Spec §5al.
 - **2026-12-02 (16)** — **Zone3: gratitude leaves in plain words (fillers and stammers removed; the AI writes each leaf as what you said you're grateful for, or no leaf); tap ⚡ for a full energy breakdown; roads and land fade into the horizon with hazy hamlets down each road; the companion speaks a line at the end of every road.** Spec §5ak.
 - **2026-12-02 (15)** — **Zone3: the roads lead out of town (each path that meets the hedge continues as a cobble road to the lawn's edge, with a gap in the hedge; scenery only).** Spec §5aj.
 - **2026-12-02 (14)** — **Zone3: game text must be true. First leaf milestone is built (Go opens the tree; no more "still being built"), garden milestone text matches the real garden (no watering/photo flowers), milestones get a `go` target (`built` ⇔ `go`), `copyTruth.test.ts` guards it on every change, and a daily copy check (`specs/zone3-copy-check.md`) reviews every line of game text.** Spec §5ai.

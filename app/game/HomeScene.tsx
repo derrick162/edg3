@@ -22,7 +22,7 @@ import { avatarSpriteUrl } from '@/lib/game/avatarSprite';
 
 export interface Memento { itemId: string; name: string; note: string | null; /** a picture of the item (pack art or the town's drawing), shown in the frame */ picture?: string | null }
 export type FrameHit = { kind: 'photo'; url: string } | { kind: 'memento'; memento: Memento; artUrl: string | null };
-export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void; /** px at the bottom of the screen covered by the Home sheet (phones); the camera frames the companion in the part still visible */ bottomInset?: number }
+export interface HomeSceneProps { avatarId: string; roomClean?: boolean; /** photo URLs framed on the wall (first ones the player took) */ photos?: string[]; /** what the game has learned, framed beside the photos (town items found after calls) */ mementos?: Memento[]; /** a frame on the wall was tapped */ onFrame?: (hit: FrameHit) => void; onReady?: () => void; /** px at the bottom of the screen covered by the Home sheet (phones); the camera frames the companion in the part still visible */ bottomInset?: number; /** px at the right covered by the docked Home panel (desktop); the companion is centred in what is left */ rightInset?: number; /** 'window': the companion walks to the window and looks out; 'room': back to the chair */ view?: 'room' | 'window' }
 
 // ── canvas textures ────────────────────────────────────────────────────────────────────────────
 function noiseTex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
@@ -203,8 +203,10 @@ function roundedBox(w: number, h: number, d: number, r: number, m: THREE.Materia
   g.center(); const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); return mesh;
 }
 
-export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady, bottomInset = 0 }: HomeSceneProps) {
+export default function HomeScene({ avatarId, roomClean = true, photos = [], mementos = [], onFrame, onReady, bottomInset = 0, rightInset = 0, view = 'room' }: HomeSceneProps) {
   const insetRef = useRef(bottomInset); insetRef.current = bottomInset;
+  const rightRef = useRef(rightInset); rightRef.current = rightInset;
+  const viewRef = useRef(view); viewRef.current = view;
   const placeRef = useRef<(() => void) | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cleanRef = useRef(roomClean); cleanRef.current = roomClean;
@@ -218,7 +220,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
   useEffect(() => {
     const host = hostRef.current; if (!host) return;
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.appendChild(renderer.domElement);
@@ -227,12 +229,22 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const disposables: Array<{ dispose(): void }> = [];
     const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
     let disposed = false;
+    // photo textures cut from Derrick's furniture sheet (public/game/art/home); the painted canvases stay until each loads
+    const texLoader = new THREE.TextureLoader();
+    const photoTex = (file: string, repeat: number, onto: THREE.MeshStandardMaterial, color?: number) => {
+      texLoader.load(`/game/art/home/${file}`, (t) => {
+        if (disposed) { t.dispose(); return; }
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = repeat === 1 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.repeat.set(repeat, repeat); track(t);
+        onto.map = t; if (color !== undefined) onto.color.setHex(color); onto.needsUpdate = true;
+      }, undefined, () => { /* keep the painted texture */ });
+    };
 
     // ── room shell: 5.2 × 3.0 × 4.6 m; the window is on the back wall (−z), the player looks toward it ──
     const dl = daylight(localHour());
     const W = 5.2, H = 3.0, D = 4.6;
     const plaster = surfaced(track(plasterTex()), { color: 0xd3bd9f, bump: 0.5, roughness: 0.93, spread: 0.08, normalScale: 0.35 }, track);
     const walnut = surfaced(track(walnutTex()), { bump: 0.6, roughness: 0.5, spread: 0.3, metalness: 0.05, normalScale: 0.5 }, track);
+    photoTex('walnut-tile.jpg', 1.5, walnut);
     const walnutDark = surfaced(track(walnutTex(true)), { bump: 0.6, roughness: 0.55, spread: 0.3, metalness: 0.05, normalScale: 0.5 }, track);
     const brass = track(new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 0.9 }));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), surfaced(track(plankFloorTex()), { bump: 0.8, roughness: 0.42, spread: 0.3, metalness: 0.06, normalScale: 0.7 }, track));
@@ -281,11 +293,13 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     for (const sx of [-1, 1]) { const fin = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), brass); fin.position.set(sx * 1.62, 1.36, 0.18); win.add(fin); }
 
     // ── rug ──
-    const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.4), surfaced(track(rugTex()), { bump: 0.9, roughness: 1, spread: 0.0, normalScale: 0.8 }, track));
+    const rugMat = surfaced(track(rugTex()), { bump: 0.9, roughness: 1, spread: 0.0, normalScale: 0.8 }, track); photoTex('rug.jpg', 1, rugMat);
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.4), rugMat);
     rug.rotation.x = -Math.PI / 2; rug.position.set(-0.2, 0.012, 0.6); rug.receiveShadow = true; scene.add(rug);
 
     // ── armchair: rust tweed, rolled arms, a separate piped seat cushion, rounded back, tapered walnut legs (asset sheet) ──
     const fabric = surfaced(track(fabricTex()), { color: 0xd9a77c, bump: 1.4, roughness: 0.86, spread: 0.15, normalScale: 1.0 }, track);
+    photoTex('tweed-tile.jpg', 3, fabric, 0xffffff);
     const seam = track(new THREE.MeshStandardMaterial({ color: 0x9a5a2e, roughness: 0.9 }));
     const chair = new THREE.Group(); chair.position.set(-0.55, 0, 0.55); chair.rotation.y = 0.22; scene.add(chair);
     const base = roundedBox(0.86, 0.22, 0.82, 0.06, fabric, 0, 0.21, 0); chair.add(base);
@@ -316,10 +330,11 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const tableMug = pleatedLathe([[0.03, 0], [0.04, 0.002], [0.04, 0.1], [0.038, 0.105], [0.034, 0.1], [0.034, 0.006], [0, 0.006]], 24, 0, 0, mugMat); tableMug.position.set(-0.2, 0.65, 0.08); table.add(tableMug);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 8, 16, Math.PI), mugMat); handle.position.set(-0.2 + 0.04, 0.7, 0.08); handle.rotation.y = Math.PI / 2; handle.rotation.z = -Math.PI / 2; table.add(handle);
     const lamp = new THREE.Group(); lamp.position.set(0.02, 0.65, -0.04); table.add(lamp);
-    lamp.add(roundedBox(0.14, 0.025, 0.14, 0.006, brass, 0, 0.012, 0)); lamp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.44, 16), brass)).position.y = 0.245;
+    lamp.add(roundedBox(0.14, 0.025, 0.14, 0.006, brass, 0, 0.012, 0));
+    { const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.44, 16), brass); stem.position.y = 0.245; lamp.add(stem); }   // (never chain .position on group.add: it returns the group and floated the lamp)
     const shadeMat = track(new THREE.MeshStandardMaterial({ color: 0xf3e6c8, emissive: 0xffb050, emissiveIntensity: 0.9, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.96 }));
     const shade = pleatedLathe([[0.1, 0.72], [0.1, 0.7], [0.27, 0.46], [0.27, 0.45]], 96, 36, 0.035, shadeMat); lamp.add(shade);
-    lamp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 10), brass)).position.y = 0.735;
+    { const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 10), brass); finial.position.y = 0.735; lamp.add(finial); }
     const lampLight = new THREE.PointLight(0xffb55a, 11, 7, 1.8); lampLight.position.set(0, 0.55, 0); lampLight.castShadow = true; lampLight.shadow.mapSize.set(1024, 1024); lampLight.shadow.bias = -0.002; lampLight.shadow.normalBias = 0.02; lamp.add(lampLight);
     const glow = new THREE.SpotLight(0xffc27a, 6, 2.2, 0.75, 0.6, 1.5); glow.position.set(0, 0.5, 0); glow.target.position.set(0, -1, 0); lamp.add(glow, glow.target);   // warm pool on the tabletop
 
@@ -341,7 +356,6 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     // the camera looks at the middle of the left wall (z ≈ -0.9), so the player's photos go there, big; mementos take the edges
     const PHOTO_SPOTS: Array<[number, number, number]> = [[1.95, -0.9, 0.8], [1.25, -0.9, 0.8], [1.95, -1.75, 0.7]];           // y, z, frame width
     const MEMENTO_SPOTS: Array<[number, number, number]> = [[1.3, -1.75, 0.5], [2.05, -0.15, 0.5], [1.5, -0.15, 0.5], [2.05, 0.5, 0.5], [1.5, 0.5, 0.5]];
-    const texLoader = new THREE.TextureLoader();
     const frames: THREE.Mesh[] = [];
     const hang = (spot: [number, number, number] | undefined, hit: FrameHit, build: (mat: THREE.MeshStandardMaterial) => void) => {
       if (!spot) return;
@@ -402,57 +416,75 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const windowGlow = new THREE.PointLight(dl.window.light, 5 * (0.6 + 0.4 * dl.lamps), 6, 1.6); windowGlow.position.set(WX, WY, wz + 0.4); scene.add(windowGlow); windowFill.castShadow = true; windowFill.shadow.mapSize.set(2048, 2048); windowFill.shadow.bias = -0.0008; windowFill.shadow.normalBias = 0.02; windowFill.shadow.camera.left = -3; windowFill.shadow.camera.right = 3; windowFill.shadow.camera.top = 3; windowFill.shadow.camera.bottom = -3; scene.add(windowFill, windowFill.target);
     const faceKey = new THREE.PointLight(0xffd3a0, 2.2, 3.5, 2); faceKey.position.set(-1.1, 1.6, 1.4); scene.add(faceKey); // keeps the face readable
 
-    // ── Vinyl seated ──
+    // ── Vinyl seated (or standing at the window) ──
     let rig: CharacterRig | null = null;
     let cancelled = false;
+    let feet: THREE.Mesh | null = null;
+    const seatPos = new THREE.Vector3(); let seatYaw = 0;
+    const windowPos = new THREE.Vector3(WX + 0.25, 0, wz + 0.95);   // a step back from the sill, a little right of the window's centre
+    let atWindow = false, walking: 'none' | 'toWindow' | 'toSeat' = 'none';
+    const walkFrom = new THREE.Vector3(); let walkT = 0;
     loadAvatarRig(avatarId, avatarSpriteUrl(avatarId) ?? '/game/avatars/body/vinyl.png').then(r => {
       if (cancelled) { r.dispose(); return; }
       rig = r;
       r.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });
       // seat anchor: the rig's feet are at y 0 and its hips at ~0.53 in the Sit clip (thighs resting on the 0.42 cushion top); the anchor is the floor point under the hips
       const a = new THREE.Vector3(); seatAnchor.getWorldPosition(a);
-      r.root.position.set(a.x, 0, a.z); r.root.rotation.y = chair.rotation.y + r.yawOffset; // facing the room, same turn as the chair
+      seatPos.set(a.x, 0, a.z); seatYaw = chair.rotation.y + r.yawOffset;
+      r.root.position.copy(seatPos); r.root.rotation.y = seatYaw; // facing the room, same turn as the chair
       r.setMode(r.canSit ? 'sit' : 'idle');
       scene.add(r.root);
-      // contact shadow on the rug under the feet
-      const feet = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false })));
+      // contact shadow on the rug under the feet (follows them to the window)
+      feet = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false })));
       feet.rotation.x = -Math.PI / 2; feet.position.set(a.x, 0.015, a.z + 0.42); feet.scale.set(1, 0.6, 1); scene.add(feet);
+      if (viewRef.current === 'window') { r.root.position.copy(windowPos); r.root.rotation.y = Math.PI + r.yawOffset; r.setMode('idle'); atWindow = true; feet.position.set(windowPos.x, 0.015, windowPos.z); }
       readyRef.current?.();
     });
 
     // ── camera: fixed, seated eye level, slight three-quarter from the right; room for the controls on the right ──
     const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 60);
     const side = new URLSearchParams(window.location.search).get('homecam') === 'side';
+    // where the camera wants to be for the current view; the frame loop eases toward it
+    const camGoal = new THREE.Vector3(), lookGoal = new THREE.Vector3(), lookNow = new THREE.Vector3(); let camSnap = true;
     const place = () => {
-      const w = host.clientWidth || 1, h = host.clientHeight || 1; const portrait = h > w;
-      // the part of the screen the Home sheet leaves open (phones); the room is framed in that part only
+      const w = host.clientWidth || 1, h = host.clientHeight || 1;
+      // the part of the screen the Home panel leaves open: the sheet covers the bottom on phones, the docked panel the right on desktop
       const v = Math.max(120, Math.min(h, h - (insetRef.current || 0)));
+      const vw = Math.max(160, Math.min(w, w - (rightRef.current || 0)));
+      const portrait = v > vw;
+      const atWin = viewRef.current === 'window';
       let fovVis: number; // vertical field of view across the visible part, degrees
-      if (side) { fovVis = 40; camera.position.set(1.7, 1.15, 1.5); camera.lookAt(-0.55, 0.6, 0.45); }
-      else if (portrait || v / w < 0.9) {
+      if (side) { fovVis = 40; camGoal.set(1.7, 1.15, 1.5); lookGoal.set(-0.55, 0.6, 0.45); }
+      else if (atWin) {
+        // over the companion's shoulder, looking out at the coast
+        if (portrait || v / vw < 0.9) { camGoal.set(WX + 0.55, 1.5, wz + 2.9); lookGoal.set(WX - 0.05, 1.25, wz - 1.5); const DEG = Math.PI / 180; fovVis = Math.min(78, Math.max(44, 2 * Math.atan(Math.tan(26 * DEG) * v / vw) / DEG)); }
+        else { camGoal.set(WX + 1.05, 1.5, wz + 2.6); lookGoal.set(WX - 0.1, 1.25, wz - 1.5); fovVis = 44; }
+      }
+      else if (portrait || v / vw < 0.9) {
         // phones: stand back and frame the whole seated companion, the chair and the lamp. Narrow screens were
         // cropping hard (a fixed vertical angle on a tall screen leaves a very thin slice of the room sideways),
         // so the angle is set from the width: about 2.6 m of room across at the chair.
-        camera.position.set(0.35, 1.35, 3.3); camera.lookAt(-0.6, 0.72, 0.45);
+        camGoal.set(0.35, 1.35, 3.3); lookGoal.set(-0.6, 0.72, 0.45);
         const DEG = Math.PI / 180, hHalf = 24 * DEG;
-        fovVis = Math.min(78, Math.max(42, 2 * Math.atan(Math.tan(hHalf) * v / w) / DEG));
-      } else { fovVis = 40; camera.position.set(1.05, 1.2, 3.1); camera.lookAt(-0.7, 0.92, -0.4); }
-      if (v < h) {
-        // shift the picture up so its centre sits in the middle of the open part, not behind the sheet:
-        // render a taller virtual frame (height F) whose centre lands at row v/2 of the screen
-        const F = 2 * h - v;
-        camera.aspect = w / F;
-        camera.fov = 2 * Math.atan(Math.tan((fovVis / 2) * Math.PI / 180) * F / v) * 180 / Math.PI;
-        camera.setViewOffset(w, F, 0, h - v, w, h);
+        fovVis = Math.min(78, Math.max(42, 2 * Math.atan(Math.tan(hHalf) * v / vw) / DEG));
+      } else { fovVis = 40; camGoal.set(1.05, 1.2, 3.1); lookGoal.set(-0.6, 0.85, -0.2); }
+      if (v < h || vw < w) {
+        // shift the picture so its centre sits in the middle of the open part, not behind the panel or sheet:
+        // render a larger virtual frame (Fw × Fh) whose centre lands at (vw/2, v/2) of the screen
+        const Fw = 2 * w - vw, Fh = 2 * h - v;
+        camera.aspect = Fw / Fh;
+        camera.fov = 2 * Math.atan(Math.tan((fovVis / 2) * Math.PI / 180) * Fh / v) * 180 / Math.PI;
+        camera.setViewOffset(Fw, Fh, w - vw, h - v, w, h);
       } else {
         camera.clearViewOffset(); camera.aspect = w / h; camera.fov = fovVis;
       }
+      if (camSnap) { camera.position.copy(camGoal); lookNow.copy(lookGoal); camera.lookAt(lookNow); camSnap = false; }
       camera.updateProjectionMatrix(); renderer.setSize(w, h, false); composer?.setSize(w, h);
     };
     placeRef.current = place;
     // ambient occlusion: the contact darkening that makes a room read as solid. Desktop only (phones keep the plain pass).
     const aoParam = new URLSearchParams(window.location.search).get('homeao');   // dev: ?homeao=1 / 0 forces it
-    const wantAO = aoParam ? aoParam === '1' : (host.clientWidth || 0) >= 900 && (window.devicePixelRatio || 1) <= 2;
+    const wantAO = aoParam === '1';   // off by default: the 8-sample pass at 1× read as grain on every screen
     let composer: EffectComposer | null = null;
     if (wantAO) {
       composer = new EffectComposer(renderer); composer.setPixelRatio(1);   // AO at 1× is plenty and halves the fill cost on 2× screens
@@ -486,6 +518,23 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
     const loop = () => {
       const dt = Math.min(0.05, clock.getDelta()); t += dt;
       rig?.update(dt);
+      // view change: walk to the window (or back to the chair), then settle into idle / sit
+      const wantWin = viewRef.current === 'window';
+      if (rig && walking === 'none' && wantWin !== atWindow) {
+        walking = wantWin ? 'toWindow' : 'toSeat'; walkFrom.copy(rig.root.position); walkT = 0; rig.setMode('walk');
+        const to = wantWin ? windowPos : seatPos; rig.root.rotation.y = Math.atan2(to.x - walkFrom.x, to.z - walkFrom.z) + rig.yawOffset;
+      }
+      if (rig && walking !== 'none') {
+        const to = walking === 'toWindow' ? windowPos : seatPos; const dist = walkFrom.distanceTo(to); walkT = Math.min(1, walkT + dt * 1.1 / Math.max(0.3, dist));
+        rig.root.position.lerpVectors(walkFrom, to, walkT);
+        feet?.position.set(rig.root.position.x, 0.015, rig.root.position.z + (walking === 'toSeat' && walkT === 1 ? 0.42 : 0));
+        if (walkT === 1) {
+          atWindow = walking === 'toWindow'; walking = 'none';
+          if (atWindow) { rig.root.rotation.y = Math.PI + rig.yawOffset; rig.setMode('idle'); }
+          else { rig.root.rotation.y = seatYaw; rig.setMode(rig.canSit ? 'sit' : 'idle'); }
+        }
+      }
+      { const k = 1 - Math.exp(-dt * 3.2); camera.position.lerp(camGoal, k); lookNow.lerp(lookGoal, k); camera.lookAt(lookNow); }
       if (platter) platter.rotation.y += dt * 2.2;
       lampLight.intensity = 11 + Math.sin(t * 6.3) * 0.3;
       setClean(cleanRef.current);
@@ -493,7 +542,7 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    (window as unknown as { __home?: unknown }).__home = { render: () => { draw(); return renderer.domElement; }, step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) rig?.update(dt); }, debug: () => ({ rig: !!rig, mode: rig ? 'sit' : 'none', clean: cleanRef.current }) };
+    (window as unknown as { __home?: unknown }).__home = { render: () => { draw(); return renderer.domElement; }, step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) rig?.update(dt); }, settle: () => { camera.position.copy(camGoal); lookNow.copy(lookGoal); camera.lookAt(lookNow); }, debug: () => ({ rig: !!rig, atWindow, walking, view: viewRef.current, clean: cleanRef.current }) };
 
     return () => {
       cancelled = true; disposed = true; cancelAnimationFrame(raf); ro.disconnect(); placeRef.current = null;
@@ -505,8 +554,8 @@ export default function HomeScene({ avatarId, roomClean = true, photos = [], mem
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avatarId, photosKey, mementosKey]);
 
-  // the sheet grew, shrank or was minimised: reframe without rebuilding the room
-  useEffect(() => { placeRef.current?.(); }, [bottomInset]);
+  // the sheet grew, shrank or was minimised, or the view changed: reframe without rebuilding the room
+  useEffect(() => { placeRef.current?.(); }, [bottomInset, rightInset, view]);
 
   return <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />;
 }

@@ -71,6 +71,8 @@ export default function GamePage() {
   const [captureGoal, setCaptureGoal] = useState<{ id: string; text: string } | null>(null);
   const [homeKey, setHomeKey] = useState(0);
   const [homeInset, setHomeInset] = useState(0); // px of the screen bottom the Home sheet covers on phones (just its title bar when minimised; 0 on desktop)
+  const [homeRight, setHomeRight] = useState(0); // px of the right of the screen the docked Home panel covers on desktop
+  const [homeView, setHomeView] = useState<'room' | 'window'>('room'); // the companion in the chair, or at the window looking out
   const [treeOpen, setTreeOpen] = useState(false); // the Gratitude Tree's leaves
   const roadEndCount = useRef(0); // which road-end line comes next
   // tap ⚡: every way the energy was earned (and spent)
@@ -572,10 +574,16 @@ export default function GamePage() {
 
       {/* home: today's goals + energy (the camera lives here) */}
       {panel === 'home' && renderer === '3d' && (
-        <div className="zo-home-scene"><HomeScene avatarId={state.player.avatarId} bottomInset={homeInset} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} onFrame={setFrameHit} /></div>
+        <div className="zo-home-scene">
+          <HomeScene avatarId={state.player.avatarId} bottomInset={homeInset} rightInset={homeRight} view={homeView} roomClean={roomClean} photos={homePhotos} mementos={homeMementos} onFrame={setFrameHit} />
+          <button type="button" className="btn-secondary" onClick={() => { setHomeView(v => v === 'room' ? 'window' : 'room'); if (soundOn) playUi('blip'); }}
+            style={{ position: 'absolute', left: 12, bottom: homeInset + 12, zIndex: 13, padding: '10px 14px', fontSize: 14, fontWeight: 600, background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }}>
+            {homeView === 'room' ? '🌅 Look outside' : '🛋️ Back to the chair'}
+          </button>
+        </div>
       )}
       {panel === 'home' && (
-        <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} onInset={setHomeInset} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
+        <HomePanel key={homeKey} docked={renderer === '3d'} onRoom={onRoom} onInset={(b, r) => { setHomeInset(b); setHomeRight(r); }} avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy}
           onClose={() => setPanel('none')}
           onCall={(goalId) => { void callNow(goalId); }}
           onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}

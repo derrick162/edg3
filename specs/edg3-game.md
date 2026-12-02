@@ -323,6 +323,15 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - **End of the road:** walking to the hedge at the end of a road shows the companion's line and plays it in the companion's voice (`lib/game/roadEnd.ts`, five rotating lines like "Hmm. Looks like we can't go down this road... yet."; `GET /api/game/road-end/voice?i=N`, cached per companion voice). Said once per visit; walk 3 m back into town to hear another. Voice needs the real ElevenLabs key; until then the line shows as text.
 - Not checked in a browser (cloud session).
 
+### 5al. Home room: lamp on the table, companion centred beside the panel, sharper picture, sheet textures, look out of the window (2026-12-02)
+
+- **Lamp:** it floated above the side table because two parts were added as `lamp.add(mesh).position.y = …`: `group.add` returns the group, so the whole lamp was lifted instead of the stem and finial. Each part is now built, positioned, then added.
+- **Centred beside the panel:** on desktop the docked Home panel (460 px on the right) hid the companion. `Sheet` now reports both insets to the room (`onInset(bottomPx, rightPx)`: the sheet's height on phones, its width plus margins on desktop) and `HomeScene` frames the companion in the part of the screen that is still open (`rightInset`, same virtual-frame `setViewOffset` trick as the phone sheet, now in both axes).
+- **Sharper:** the renderer was capped at 1.25× device pixels and the ambient-occlusion pass ran at 1× with 8 samples, which read as grain on every screen. Pixel ratio now goes up to 2×, AO is off unless `?homeao=1`.
+- **Textures from Derrick's furniture sheet** (`public/game/art/home`): `rug.jpg` (the whole rug, clamped), `tweed-tile.jpg` and `walnut-tile.jpg` (mirror-tiled crops of the chair weave and the table top) load over the painted canvases via `photoTex()`; the painted ones stay as the fallback. The sheet's plaster and plank crops were not tileable and are not used.
+- **Look outside:** a button over the room ("🌅 Look outside" / "🛋️ Back to the chair", `homeView` in the page, `view` prop on `HomeScene`). The companion gets up, walks to a spot a step back from the sill (`windowPos`, walk clip, feet shadow following), turns to the window and idles; the camera eases to an over-the-shoulder view of the coast. Back to the chair walks back and sits. Verified at 1280×800 with the docked panel and at 375×812 with the bottom sheet (`public/game/dev-out/room-v2-*.png`).
+- Dev: `window.__home.settle()` snaps the camera to its goal; `debug()` reports `atWindow` / `walking` / `view`.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 
