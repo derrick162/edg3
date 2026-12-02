@@ -890,6 +890,9 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   "ALTER TABLE game_players ADD COLUMN onboarded_at TEXT",
   // Zone3 Home: energy earned from daily goals; a call can be placed for one specific goal
   "ALTER TABLE game_players ADD COLUMN energy INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE game_players ADD COLUMN garden_planted_at TEXT",   // Zone3 garden: the one planting timestamp (growth is computed from it)
+  "ALTER TABLE game_players ADD COLUMN garden_note TEXT",         // encrypted: the companion's note on what the garden stands for
+  "ALTER TABLE game_players ADD COLUMN garden_voice BLOB",        // cached ElevenLabs audio of that note
   "ALTER TABLE game_calls ADD COLUMN goal_id TEXT",
   "ALTER TABLE game_calls ADD COLUMN reflection_id TEXT",   // Home → Reflections: the guided reflection this call was placed for
   // the avatar's spoken reflection on an item (encrypted text) and its cached mp3
@@ -3842,6 +3845,15 @@ export const gameQueries = {
   logGoal: (userId: number, date: string, goalId: string, source: string, refId: number | null): boolean =>
     getDb().prepare('INSERT OR IGNORE INTO game_goal_log (user_id, date, goal_id, source, ref_id) VALUES (?, ?, ?, ?, ?)').run(userId, date, goalId, source, refId).changes > 0,
   /** For the companion card: calls answered, goals done, and when the companion was set up. */
+  getGarden: (userId: number): { planted_at: string | null; note: string | null } | undefined => {
+    const r = getDb().prepare('SELECT garden_planted_at, garden_note FROM game_players WHERE user_id = ?').get(userId) as { garden_planted_at: string | null; garden_note: string | null } | undefined;
+    return r ? { planted_at: r.garden_planted_at, note: safeDecryptNullable(r.garden_note, 'game_players.garden_note') } : undefined;
+  },
+  /** Plant once: a second call keeps the original timestamp. */
+  plantGarden: (userId: number): boolean => getDb().prepare("UPDATE game_players SET garden_planted_at = datetime('now') WHERE user_id = ? AND garden_planted_at IS NULL").run(userId).changes > 0,
+  setGardenNote: (userId: number, note: string): void => { getDb().prepare('UPDATE game_players SET garden_note = ? WHERE user_id = ?').run(encryptField(note), userId); },
+  getGardenVoice: (userId: number): Buffer | null => ((getDb().prepare('SELECT garden_voice FROM game_players WHERE user_id = ?').get(userId) as { garden_voice: Buffer | null } | undefined)?.garden_voice ?? null),
+  setGardenVoice: (userId: number, bytes: Buffer): void => { getDb().prepare('UPDATE game_players SET garden_voice = ? WHERE user_id = ?').run(bytes, userId); },
   milestonesUnlocked: (userId: number): Array<{ milestone_id: string; via: string; unlocked_at: string }> =>
     getDb().prepare('SELECT milestone_id, via, unlocked_at FROM game_milestones WHERE user_id = ? ORDER BY id').all(userId) as Array<{ milestone_id: string; via: string; unlocked_at: string }>,
   unlockMilestone: (userId: number, milestoneId: string, via: 'days' | 'energy' | 'call'): boolean =>

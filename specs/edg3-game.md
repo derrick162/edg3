@@ -236,6 +236,14 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - Item art and audio in production still wait on `OPENAI_API_KEY` and `ELEVENLABS_API_KEY` on Railway `edg3`.
 - Furniture realism: a furniture pack (GLB) from Derrick's generator is the next real step; images alone do not give geometry.
 
+### 5aa. The garden, item placement classes, today's item stays out (2026-12-02)
+
+- **Garden** (Milestones → Your garden opens; Derrick's 10-frame pack in `public/game/art/garden/`, 388×410, anchor (194,377)): a raised bed on the lawn just left of the home's front door, tile (2,6), rendered as an upright cutout anchored bottom-centre (`town.ts` case `garden`), a landmark with a 1.3 m zone. Before planting: turned soil + the zone; the player gets a one-time notice when the milestone opens (toast; Milestones → 🌱 Go walks there via a tile nav target). Press E → **Plant garden** → `POST /api/game/garden` saves `game_players.garden_planted_at` once (repeat plants keep it) and writes the companion's note (`buildGardenPrompt`: tied to what the player said on calls, ends "Watch the garden grow every day."; encrypted; voice cached in `garden_voice`). Stage = floor(hours since planting / 24) + 1, capped at 10 (`lib/game/gardenStage.ts`, client-safe); the page recomputes every minute so the frame swaps without a reload; `GET /api/game/garden?now=` (dev) and `?gardenDays=N` (dev) are the test clock. Verified: toast, plant, re-plant idempotent, 23 h → 1, 24 h → 2, 4.5 d → 5, 9 d → 10, 40 d → 10; days 1/5/10 from the same camera; phone layout.
+- **Item placement classes:** `TownObject.place` — `wall` hangs the item on the house wall next to its tile at 1.35 m (hoop now at (24,17) on the east wall of the house there; mural at (10,15) on a north wall), `water` floats it on the pond tile next to its tile with a slow bob (rowboat). The interaction tile stays the catalog tile. Catalog test checks each is next to what it needs.
+- **Storage:** the newest town item is never tidied away, even when it completes a batch of three (Derrick: today's item must stay visible).
+- **Animals (replaces the procedural bunny):** `app/game/three/critters.ts` draws Derrick's animal cutouts (`public/game/art/animals/<id>.png`: rabbit day 2, chickadee 5, squirrel 8, chipmunk 12, robin 15, bunny 20) as billboard sprites that hop between rest spots near the companion (birds also take short flights); a missing file leaves that animal out. Dev: `?critters=<day>`. ⚠️ The sheet Derrick pasted did not arrive as a file; the PNGs still need to be added.
+- **Goal buttons:** Call me / Photo / Done all use the quiet secondary style at one size; only the call in flight is highlighted.
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 

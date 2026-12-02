@@ -22,7 +22,7 @@ export const MILESTONES: Milestone[] = [
   { id: 'first_leaf', emoji: '🍂', day: 1, cost: 0, built: false, title: 'Your first leaf',
     opens: 'A moment you choose to keep becomes a brass leaf on the Gratitude Tree, with your own voice under it.',
     why: 'Hearing yourself under the tree is how you learn what this town can hold.' },
-  { id: 'garden', emoji: '🌱', day: 5, cost: 12, built: false, title: 'Your garden opens',
+  { id: 'garden', emoji: '🌱', day: 5, cost: 12, built: true, title: 'Your garden opens',
     opens: 'Pick one seed and plant it. A photo from a real walk can become a flower you grow there. Watering brings blooms; missed days do not kill it.',
     why: 'You will want to see what it looks like tomorrow.' },
   { id: 'letter', emoji: '✉️', day: 10, cost: 18, built: false, title: 'A friend leaves something at your door',

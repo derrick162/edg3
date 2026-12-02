@@ -24,7 +24,7 @@ function Sheet({ children, onClose, title }: { children: React.ReactNode; onClos
   );
 }
 
-export function MilestonesPanel({ onClose, avatarName, onTravel, onEnergy }: { onClose: () => void; avatarName: string; onTravel: () => void; onEnergy: () => void }) {
+export function MilestonesPanel({ onClose, avatarName, onTravel, onGarden, onEnergy }: { onClose: () => void; avatarName: string; onTravel: () => void; onGarden: () => void; onEnergy: () => void }) {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -57,7 +57,8 @@ export function MilestonesPanel({ onClose, avatarName, onTravel, onEnergy }: { o
               <div style={{ fontWeight: 700, fontSize: 16 }}>{m.title}</div>
             </div>
             {m.status === 'unlocked' && m.id === 'travel' && <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={onTravel}>⛵ Go</button>}
-            {m.status === 'unlocked' && m.id !== 'travel' && <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>}
+            {m.status === 'unlocked' && m.id === 'garden' && <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={onGarden}>🌱 Go</button>}
+            {m.status === 'unlocked' && m.id !== 'travel' && m.id !== 'garden' && <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>}
             {m.status === 'available' && <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy === m.id} onClick={() => void open(m)}>{m.freeIn === 0 || m.cost === 0 ? 'Open' : `Open for ${m.cost} ⚡`}</button>}
             {m.status === 'locked' && <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{m.cost === 0 ? 'first call' : `${m.cost} ⚡`}</span>}
           </div>

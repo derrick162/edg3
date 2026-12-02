@@ -124,6 +124,8 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (5)** — **Zone3: animal cutouts arrive by day (framework; PNGs pending), goal buttons quieted, rowboat on a visible pond edge.** Spec §5aa.
+- **2026-12-02 (4)** — **Zone3: the garden (plant once, grows a frame a day for 10 days from Derrick's pack, companion's note, test clock), wall/water placement classes (hoop on a house wall, rowboat on the pond), today's item never goes to storage.** Spec §5aa.
 - **2026-12-02 (3)** — **Zone3 storage: item pictures instead of pins, Look walks the companion back to the item and opens its card there; reflections open conversationally with a per-item reply button.** Spec §5z.
 - **2026-12-02 (2)** — **Zone3 day-2 review: tree moved to open lawn, companion card legible, memory wall photos centred + tap to zoom, day-2 bunny + birds, editable today's goals (reorder/remove), session handoff brief (`specs/zone3-handoff.md`).** Spec §5z.
 - **2026-12-02** — **Zone3: Derrick's gratitude tree art is in** (`public/game/art/sprites/gratitude-tree.png`, 1200×800 with the file's own alpha; stands at tile (20,5) beside the workshop, brass leaves lit by the lamps).

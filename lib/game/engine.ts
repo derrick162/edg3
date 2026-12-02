@@ -122,7 +122,7 @@ export interface WorldStateItem {
   /** Town objects only: tidied off the lawn into storage (see `assignStorage`). */
   stored: boolean;
   /** Town objects only. */
-  x?: number; y?: number; sprite?: string; loop?: string; interact?: string;
+  x?: number; y?: number; sprite?: string; loop?: string; interact?: string; place?: 'wall' | 'water';
   /** Avatar accessories only. */
   draw?: string;
   /** Ambient only. */
@@ -169,6 +169,8 @@ export function assignStorage<T extends { kind: string; discovered: boolean }>(i
     const batch = town.slice(b, b + STORAGE_BATCH);
     if (batch.every(i => i.discovered)) batch.forEach(i => stored.add(i));
   }
+  // today's item (the newest) always stays on the lawn, even when it completes a batch: the player should still see it
+  if (town.length) stored.delete(town[town.length - 1]);
   return items.map(i => ({ ...i, stored: stored.has(i) }));
 }
 
@@ -180,7 +182,7 @@ export function buildWorldState(userId: number): WorldState {
     const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
     if (row.kind === 'town') {
       const o = townObjectById(row.item_id); if (!o) return [];
-      return [{ ...base, name: o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact }];
+      return [{ ...base, name: o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact, place: o.place }];
     }
     if (row.kind === 'avatar') {
       const a = accessoryById(row.item_id); if (!a) return [];

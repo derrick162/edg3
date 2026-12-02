@@ -78,7 +78,7 @@ export function lamps3d(def: TownDef = PLAZA): Vec2[] { return props3d(def).filt
 
 /** Landmarks with a small interaction zone around them (the gratitude tree's trunk). */
 export function landmarks3d(def: TownDef = PLAZA): Array<Vec2 & { id: string; name: string; radius: number }> {
-  return def.decor.filter(d => d.sprite === 'gratitudeTree').map(d => ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
+  return def.decor.filter(d => d.sprite === 'gratitudeTree' || d.sprite === 'garden').map(d => d.sprite === 'garden' ? ({ ...tileCentre(d.x, d.y), id: 'garden', name: 'Garden', radius: 1.3 }) : ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
 }
 
 /** Benches you can sit on: the seat faces the fountain (or the water, where there is none). */

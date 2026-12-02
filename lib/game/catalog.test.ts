@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { AVATARS, THEMES, allTownObjects, allAvatarAccessories, allAmbients, FALLBACK_THEME_ID, themeById, OPENING_QUESTION } from './catalog';
-import { BASE_MAP, MAP_W, MAP_H, SPAWN, isWalkableTile, houseOrigins } from './town';
+import { BASE_MAP, MAP_W, MAP_H, SPAWN, isWalkableTile, houseOrigins, tileAt } from './town';
 
 describe('town map', () => {
   it('is exactly MAP_W × MAP_H', () => {
@@ -34,6 +34,14 @@ describe('catalog integrity', () => {
       expect(seen.has(key), `${o.id} overlaps at ${key}`).toBe(false);
       seen.add(key);
     }
+  });
+  it('wall items sit next to a house wall and water items next to the pond', () => {
+    const houses = houseOrigins();
+    for (const o of allTownObjects()) {
+      if (o.place === 'wall') expect(houses.some(h => ((o.x === h.x + 3 || o.x === h.x - 1) && o.y >= h.y && o.y <= h.y + 2) || ((o.y === h.y + 3 || o.y === h.y - 1) && o.x >= h.x && o.x <= h.x + 2)), `${o.id} next to a house`).toBe(true);
+      if (o.place === 'water') expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tileAt(o.x + dx, o.y + dy) === '~'), `${o.id} next to the pond`).toBe(true);
+    }
+    expect(allTownObjects().filter(o => o.place === 'wall').map(o => o.id).sort()).toEqual(['tw_hoop', 'tw_mural']);
   });
   it('item ids are globally unique and every theme has avatar + town + ambient + follow-ups', () => {
     const ids = [...allTownObjects(), ...allAvatarAccessories(), ...allAmbients()].map(i => i.id);

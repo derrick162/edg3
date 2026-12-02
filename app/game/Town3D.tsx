@@ -39,13 +39,15 @@ export interface Town3DProps {
   /** the town to render (default: the player's plaza); a visitable town has residents */
   town?: TownDef;
   onKnock?: (avatarId: string) => void;
-  /** day 2+: a bunny near the companion and birds overhead */
-  critters?: boolean;
+  /** days with the companion: animals arrive on their day (0 = none) */
+  critterDay?: number;
   onDoorNear?: (avatarId: string | null) => void;
   /** The item whose card is open: switches to the reveal shot and makes the record player play. */
   activeItemId: number | null;
   /** "Take me there": auto-walk to a tile beside this item, then report done. */
-  navTarget: { id: number } | null;
+  navTarget: { id: number } | { tile: { x: number; y: number } } | null;
+  /** the garden bed: hidden until the milestone opens; 0 = planted? no: 0 = soil only, 1…10 = growth frame */
+  garden?: { visible: boolean; stage: number };
   onNavDone: () => void;
   onInteract: (item: CanvasTownItem) => void;
   onNear: (item: CanvasTownItem | null) => void;
@@ -152,7 +154,7 @@ export default function Town3D(props: Town3DProps) {
       if (fd) fixedDt = Number(fd[1]) || 0;
     }
     let critters: Critters | null = null;
-    if (propsRef.current.critters || /[?&]critters=1/.test(window.location.search)) { critters = buildCritters({ x: SPAWN_3D.x, z: SPAWN_3D.z }); scene.add(critters.group); }
+    { const forced = /[?&]critters=(\d+)/.exec(window.location.search); const day = forced ? Number(forced[1]) : (propsRef.current.critterDay ?? 0); if (day >= 2) { critters = buildCritters({ x: SPAWN_3D.x, z: SPAWN_3D.z }, day); scene.add(critters.group); } }
     let rig: CharacterRig | null = null;
     let rigMode: RigMode = 'idle';
     const avatarId = props.avatarId;
@@ -163,13 +165,34 @@ export default function Town3D(props: Town3DProps) {
 
     // ── items ──
     const items = new Map<number, ItemHandle & { item: CanvasTownItem }>();
+    // placement classes: a wall item hangs on the house wall next to its tile (hoop, mural); a water item floats on the
+    // pond tile next to its tile (rowboat). Ground items keep their plinth. The tile itself stays where the player stands.
+    const floating: Array<{ g: THREE.Group; phase: number }> = [];
+    const mountItem = (g: THREE.Group, it: CanvasTownItem) => {
+      if (!it.place) return;
+      const hideBase = () => g.children.forEach(c => { const m = c as THREE.Mesh; if (m.isMesh && (m.geometry.type === 'CylinderGeometry' || m.geometry.type === 'RingGeometry')) m.visible = false; });
+      if (it.place === 'wall') {
+        const b = buildings3d(def).find(b => (it.x === b.tx + 3 || it.x === b.tx - 1) && it.y >= b.ty && it.y <= b.ty + 2) ?? buildings3d(def).find(b => (it.y === b.ty + 3 || it.y === b.ty - 1) && it.x >= b.tx && it.x <= b.tx + 2);
+        if (!b) return;
+        hideBase();
+        if (it.x === b.tx + 3) g.position.set(b.tx + 3 + 0.06, 1.35, it.y + 0.5);
+        else if (it.x === b.tx - 1) g.position.set(b.tx - 0.06, 1.35, it.y + 0.5);
+        else if (it.y === b.ty + 3) g.position.set(it.x + 0.5, 1.35, b.ty + 3 + 0.06);
+        else g.position.set(it.x + 0.5, 1.35, b.ty - 0.06);
+      } else if (it.place === 'water') {
+        const n = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dy]) => ({ x: it.x + dx, y: it.y + dy })).find(t => def.rows[t.y]?.[t.x] === '~');
+        if (!n) return;
+        hideBase();
+        g.position.set(n.x + 0.5, -0.03, n.y + 0.5); floating.push({ g, phase: (it.x * 7 + it.y * 3) % 6 });
+      }
+    };
     const syncItems = (list: CanvasTownItem[]) => {
       const ids = new Set(list.map(i => i.id));
-      for (const [id, h] of items) if (!ids.has(id)) { scene.remove(h.group); h.dispose(); items.delete(id); }
+      for (const [id, h] of items) if (!ids.has(id)) { scene.remove(h.group); h.dispose(); items.delete(id); const fi = floating.findIndex(f => f.g === h.group); if (fi >= 0) floating.splice(fi, 1); }
       for (const it of list) {
         const existing = items.get(it.id);
         if (existing) { existing.item = it; continue; } // keep discovered/near state fresh (the "!" bubble goes away once seen)
-        const h = buildItem(it.sprite as ObjectSprite, it.x, it.y, it.itemId); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it }));
+        const h = buildItem(it.sprite as ObjectSprite, it.x, it.y, it.itemId); mountItem(h.group, it); scene.add(h.group); items.set(it.id, Object.assign(h, { item: it }));
       }
     };
 
@@ -236,12 +259,14 @@ export default function Town3D(props: Town3DProps) {
       const p = propsRef.current;
       syncItems(p.townItems); objectTiles = objectTileSet(p.townItems);
       town.setWorkshopActive(p.workshopActive);
+      town.setGardenVisible(!!p.garden?.visible); town.setGardenStage(p.garden?.stage ?? 0);
       if (rig) rig.setHeadphones(p.equipped.includes('av_headphones'));
 
       // nav target → path
-      if (p.navTarget && p.navTarget.id !== navFor) {
-        navFor = p.navTarget.id;
-        const target = p.townItems.find(i => i.id === navFor);
+      const navKey = p.navTarget ? ('id' in p.navTarget ? p.navTarget.id : -(p.navTarget.tile.y * 1000 + p.navTarget.tile.x + 1)) : null;
+      if (p.navTarget && navKey !== navFor) {
+        navFor = navKey;
+        const nt = p.navTarget; const target = 'id' in nt ? p.townItems.find(i => i.id === nt.id) : nt.tile;
         const from = { x: Math.floor(player.x), y: Math.floor(player.z) };
         const stand = target ? standTileFor(target, from, objectTiles, def) : null;
         const path = stand ? findPath(from, stand, objectTiles, undefined, def) : null;
@@ -271,7 +296,7 @@ export default function Town3D(props: Town3DProps) {
           // give up (never freeze) if something blocks the way for a second
           if (Math.abs(d - navLastD) < 1e-4) { navStuck += dt; if (navStuck > 1) { navPath = []; navFor = null; navStuck = 0; p.onNavDone(); } } else navStuck = 0;
           navLastD = d;
-          if (d < 0.08) { navPath.shift(); if (!navPath.length) { navFor = null; const target = p.townItems.find(i => i.id === p.navTarget?.id); if (target) player.yaw = Math.atan2(target.x + 0.5 - player.x, target.y + 0.5 - player.z); p.onNavDone(); } }
+          if (d < 0.08) { navPath.shift(); if (!navPath.length) { navFor = null; const nt = p.navTarget; const target = nt && 'id' in nt ? p.townItems.find(i => i.id === nt.id) : nt?.tile ?? null; if (target) player.yaw = Math.atan2(target.x + 0.5 - player.x, target.y + 0.5 - player.z); p.onNavDone(); } }
           else { dx = vx / d; dz = vz / d; }
         }
         const len = Math.hypot(dx, dz);
@@ -329,6 +354,7 @@ export default function Town3D(props: Town3DProps) {
 
       // items
       for (const h of items.values()) h.update(t, fdt, { isNew: !h.item.discovered, near: h.item.id === nearId, playing: h.item.id === p.activeItemId });
+      for (const f of floating) { f.g.position.y = -0.03 + Math.sin(t * 1.3 + f.phase) * 0.03; f.g.rotation.z = Math.sin(t * 0.9 + f.phase) * 0.03; }
 
       // ambient particles
       const kind = p.particles;

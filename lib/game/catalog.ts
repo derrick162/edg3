@@ -81,6 +81,8 @@ export interface TownObject {
   x: number;
   y: number;
   loop: LoopSound;
+  /** Where it belongs: on the ground (default), mounted on the house wall next to its tile, or floating on the pond tile next to it. */
+  place?: 'wall' | 'water';
   /** What the object "says" when interacted with. */
   interact: string;
   desc: string;
@@ -198,7 +200,7 @@ export const THEMES: Theme[] = [
     town: [
       { id: 'tw_easel', name: 'Easel', sprite: 'easel', x: 18, y: 8, loop: 'brush',
         interact: 'A blank canvas on an easel, brushes already wet.', desc: 'An easel set up in the square.' },
-      { id: 'tw_mural', name: 'Mural wall', sprite: 'mural', x: 8, y: 13, loop: 'spray',
+      { id: 'tw_mural', name: 'Mural wall', sprite: 'mural', x: 10, y: 15, loop: 'spray', place: 'wall',
         interact: 'A wall with the first strokes of something big.', desc: 'A wall that is becoming a mural.' },
     ],
     ambient: [{ id: 'am_paint', name: 'Color drips', particles: 'paint', bed: 'birds', desc: 'Drops of color fall like slow rain.' }],
@@ -241,7 +243,7 @@ export const THEMES: Theme[] = [
     town: [
       { id: 'tw_stretch_bars', name: 'Stretch bars', sprite: 'stretchBars', x: 5, y: 12, loop: 'whistle',
         interact: 'Bars, a mat, a whistle hanging on a hook. Ready when you are.', desc: 'Outdoor exercise bars.' },
-      { id: 'tw_hoop', name: 'Basketball hoop', sprite: 'hoop', x: 26, y: 12, loop: 'bounce',
+      { id: 'tw_hoop', name: 'Basketball hoop', sprite: 'hoop', x: 24, y: 17, loop: 'bounce', place: 'wall',
         interact: 'A hoop and a ball. The ball bounces once, waiting.', desc: 'A basketball hoop on a pole.' },
     ],
     ambient: [{ id: 'am_confetti', name: 'Confetti', particles: 'confetti', bed: 'birds', desc: 'Bits of confetti drift over the square.' }],
@@ -347,7 +349,7 @@ export const THEMES: Theme[] = [
     town: [
       { id: 'tw_dock', name: 'Dock', sprite: 'dock', x: 25, y: 14, loop: 'waves',
         interact: 'A wooden dock. The water laps underneath. Feet dangle easily here.', desc: 'A wooden dock on the pond.' },
-      { id: 'tw_rowboat', name: 'Rowboat', sprite: 'rowboat', x: 30, y: 16, loop: 'oars',
+      { id: 'tw_rowboat', name: 'Rowboat', sprite: 'rowboat', x: 26, y: 14, loop: 'oars', place: 'water',
         interact: 'A rowboat tied to a post. Oars in. Pond is calm.', desc: 'A rowboat tied up at the pond.' },
     ],
     ambient: [{ id: 'am_bubbles', name: 'Bubbles', particles: 'bubbles', bed: 'waves', desc: 'Bubbles rise lazily across the town.' }],

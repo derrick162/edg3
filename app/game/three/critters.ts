@@ -1,86 +1,79 @@
 /**
- * Edg3 Game — critters: a bunny that hops around near the companion and a few birds wheeling overhead.
- * They arrive on day 2 with a companion (the town starts to feel lived in). Procedural, no assets;
- * tiny per-frame cost. `update(dt, playerX, playerZ, blocked)` keeps the bunny on open ground.
+ * Edg3 Game — critters: small animals that move in over the first weeks (Derrick's cutouts in
+ * public/game/art/animals, one PNG per animal). Each arrives on its day with the companion and stays.
+ * Ground animals hop between rest spots near the companion (never onto blocked tiles or into the
+ * player); birds hop about on the lawn and take short flights. Billboard sprites, so the cutouts read
+ * as drawn; a missing file simply leaves that animal out.
  */
 import * as THREE from 'three';
 
+export interface AnimalDef { id: string; day: number; kind: 'ground' | 'bird'; /** height in metres */ h: number; /** sprite faces right in the file? */ facesRight: boolean }
+export const ANIMALS: AnimalDef[] = [
+  { id: 'rabbit', day: 2, kind: 'ground', h: 0.42, facesRight: true },
+  { id: 'chickadee', day: 5, kind: 'bird', h: 0.16, facesRight: true },
+  { id: 'squirrel', day: 8, kind: 'ground', h: 0.36, facesRight: true },
+  { id: 'chipmunk', day: 12, kind: 'ground', h: 0.22, facesRight: true },
+  { id: 'robin', day: 15, kind: 'bird', h: 0.2, facesRight: true },
+  { id: 'bunny', day: 20, kind: 'ground', h: 0.3, facesRight: true },
+];
+export const animalsForDay = (day: number): AnimalDef[] => ANIMALS.filter(a => day >= a.day);
+
 export interface Critters { group: THREE.Group; update(dt: number, px: number, pz: number, blocked: (x: number, z: number) => boolean): void; dispose(): void }
 
-function bunny(): THREE.Group {
-  const g = new THREE.Group();
-  const fur = new THREE.MeshStandardMaterial({ color: 0xe9e2d6, roughness: 0.95 });
-  const pink = new THREE.MeshStandardMaterial({ color: 0xe8a7a0, roughness: 0.9 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.6 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), fur); body.scale.set(1, 0.8, 1.25); body.position.y = 0.12; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), fur); head.position.set(0, 0.24, 0.13); g.add(head);
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.11, 4, 8), fur); ear.position.set(s * 0.04, 0.37, 0.11); ear.rotation.z = -s * 0.18; ear.rotation.x = -0.15; g.add(ear);
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.08, 4, 8), pink); inner.position.set(s * 0.04, 0.37, 0.125); inner.rotation.z = -s * 0.18; inner.rotation.x = -0.15; g.add(inner);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), dark); eye.position.set(s * 0.05, 0.26, 0.2); g.add(eye);
-  }
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), fur); tail.position.set(0, 0.14, -0.16); g.add(tail);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), pink); nose.position.set(0, 0.235, 0.22); g.add(nose);
-  g.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
-  return g;
-}
+interface Mover { def: AnimalDef; sprite: THREE.Sprite; mat: THREE.SpriteMaterial; x: number; z: number; tx: number; tz: number; rest: number; hop: number; hopLen: number; flying: number; dir: 1 | -1; w: number }
 
-function bird(): THREE.Group {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x2b2b35, roughness: 0.8, side: THREE.DoubleSide });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), mat); body.scale.set(0.8, 0.7, 1.6); g.add(body);
-  for (const s of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.12), mat); wing.position.set(s * 0.18, 0.02, 0); wing.rotation.x = -Math.PI / 2; wing.name = s < 0 ? 'wingL' : 'wingR'; g.add(wing);
-  }
-  return g;
-}
-
-export function buildCritters(centre: { x: number; z: number }): Critters {
+export function buildCritters(centre: { x: number; z: number }, day: number): Critters {
   const group = new THREE.Group(); group.name = 'critters';
-  // bunny: hops between rest spots near the companion
-  const b = bunny(); group.add(b);
-  const bun = { x: centre.x + 2, z: centre.z + 1, tx: centre.x + 2, tz: centre.z + 1, rest: 1.5, hop: 0, yaw: 0 };
-  b.position.set(bun.x, 0, bun.z);
-  // birds: three on offset circles overhead
-  const birds = [0, 1, 2].map(i => { const g = bird(); group.add(g); return { g, phase: i * 2.1, r: 5 + i * 1.3, h: 5.5 + i * 0.6, speed: 0.35 + i * 0.05 }; });
+  const movers: Mover[] = [];
+  const loader = new THREE.TextureLoader();
+  animalsForDay(day).forEach((def, i) => {
+    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.2, depthWrite: false });
+    const sprite = new THREE.Sprite(mat); sprite.center.set(0.5, 0.02); sprite.visible = false;
+    const a = i * 1.7 + 0.6; const x = centre.x + Math.cos(a) * (2.2 + i * 0.4), z = centre.z + Math.sin(a) * (1.6 + i * 0.3);
+    sprite.position.set(x, 0, z); group.add(sprite);
+    const m: Mover = { def, sprite, mat, x, z, tx: x, tz: z, rest: 1 + i, hop: 0, hopLen: 0.45, flying: 0, dir: 1, w: def.h };
+    movers.push(m);
+    loader.load(`/game/art/animals/${def.id}.png`, t => {
+      t.colorSpace = THREE.SRGBColorSpace; mat.map = t; mat.needsUpdate = true;
+      const img = t.image as { width: number; height: number }; m.w = def.h * (img.width / img.height);
+      sprite.scale.set(m.w, def.h, 1); sprite.visible = true;
+    }, undefined, () => { /* no cutout for this animal yet: leave it out */ });
+    // soft shadow
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.012; sh.scale.set(def.h * 0.9, def.h * 0.5, 1); sh.name = 'shadow'; sprite.add(sh);   // rides with the sprite
+  });
   let t = 0;
+  const face = (m: Mover, dx: number) => { const dir: 1 | -1 = dx >= 0 ? 1 : -1; if (dir !== m.dir) { m.dir = dir; m.sprite.scale.x = Math.abs(m.sprite.scale.x) * (m.def.facesRight ? dir : -dir); } };
   return {
     group,
     update(dt, px, pz, blocked) {
       t += dt;
-      // ── bunny ──
-      if (bun.hop > 0) {
-        bun.hop = Math.max(0, bun.hop - dt);
-        const k = 1 - bun.hop / 0.45; // 0 → 1 over the hop
-        const nx = THREE.MathUtils.lerp(bun.x, bun.tx, k), nz = THREE.MathUtils.lerp(bun.z, bun.tz, k);
-        b.position.set(nx, Math.sin(k * Math.PI) * 0.22, nz);
-        if (bun.hop === 0) { bun.x = bun.tx; bun.z = bun.tz; b.position.y = 0; bun.rest = 0.6 + Math.random() * 2.2; }
-      } else {
-        bun.rest -= dt;
-        // sit up and twitch while resting
-        b.children[1].position.y = 0.24 + Math.sin(t * 9) * 0.004;
-        if (bun.rest <= 0) {
-          // pick a hop: toward the companion when far, otherwise a random nibble around them
-          const d = Math.hypot(px - bun.x, pz - bun.z);
-          let ang = Math.random() * Math.PI * 2;
-          if (d > 4.5) ang = Math.atan2(px - bun.x, pz - bun.z) + (Math.random() - 0.5) * 0.8;
-          const len = 0.5 + Math.random() * 0.5;
-          const tx = bun.x + Math.sin(ang) * len, tz = bun.z + Math.cos(ang) * len;
-          const tooClose = Math.hypot(px - tx, pz - tz) < 0.9;
-          if (!blocked(tx, tz) && !tooClose) { bun.tx = tx; bun.tz = tz; bun.hop = 0.45; bun.yaw = ang; b.rotation.y = ang; }
-          else bun.rest = 0.3;
+      for (const m of movers) {
+        if (!m.sprite.visible) continue;
+        const s = m.sprite;
+        if (m.hop > 0) {
+          m.hop = Math.max(0, m.hop - dt);
+          const k = 1 - m.hop / m.hopLen;
+          const nx = THREE.MathUtils.lerp(m.x, m.tx, k), nz = THREE.MathUtils.lerp(m.z, m.tz, k);
+          const lift = m.def.kind === 'bird' && m.flying > 0 ? 0.9 + Math.sin(k * Math.PI) * 0.6 : Math.sin(k * Math.PI) * (m.def.kind === 'bird' ? 0.08 : 0.2);
+          s.position.set(nx, lift, nz);
+          if (m.hop === 0) { m.x = m.tx; m.z = m.tz; s.position.y = 0; m.flying = 0; m.rest = 0.8 + Math.random() * 2.5; }
+        } else {
+          m.rest -= dt;
+          s.position.y = Math.max(0, Math.sin(t * 6 + m.x) * 0.004);   // breathing twitch
+          if (m.rest <= 0) {
+            const d = Math.hypot(px - m.x, pz - m.z);
+            let ang = Math.random() * Math.PI * 2;
+            if (d > 5) ang = Math.atan2(px - m.x, pz - m.z) + (Math.random() - 0.5) * 0.8;
+            const fly = m.def.kind === 'bird' && Math.random() < 0.3;
+            const len = fly ? 2 + Math.random() * 2 : 0.4 + Math.random() * 0.5;
+            const tx = m.x + Math.sin(ang) * len, tz = m.z + Math.cos(ang) * len;
+            if (!blocked(tx, tz) && Math.hypot(px - tx, pz - tz) > 0.9) { m.tx = tx; m.tz = tz; m.hopLen = fly ? 1.4 : 0.45; m.hop = m.hopLen; m.flying = fly ? 1 : 0; face(m, tx - m.x); }
+            else m.rest = 0.3;
+          }
         }
       }
-      // ── birds ──
-      for (const bd of birds) {
-        const a = t * bd.speed + bd.phase;
-        bd.g.position.set(centre.x + Math.cos(a) * bd.r, bd.h + Math.sin(t * 0.7 + bd.phase) * 0.4, centre.z + Math.sin(a) * bd.r * 0.7);
-        bd.g.rotation.y = -a + Math.PI / 2;
-        const flap = Math.sin(t * 7 + bd.phase) * 0.6;
-        const wl = bd.g.getObjectByName('wingL'), wr = bd.g.getObjectByName('wingR');
-        if (wl) wl.rotation.z = -flap; if (wr) wr.rotation.z = flap;
-      }
     },
-    dispose() { group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); },
+    dispose() { for (const m of movers) { m.mat.map?.dispose(); m.mat.dispose(); m.sprite.traverse(o => { const mm = o as THREE.Mesh; if (mm.isMesh) { mm.geometry.dispose(); (mm.material as THREE.Material).dispose(); } }); } },
   };
 }

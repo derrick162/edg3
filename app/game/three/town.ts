@@ -15,6 +15,10 @@ export interface TownHandles {
   group: THREE.Group;
   /** Workshop windows + door light; ramps between dark and lit. */
   setWorkshopActive(on: boolean): void;
+  /** The garden bed's growth frame (0 = not planted: turned soil only; 1…10 = garden-day-NN). */
+  setGardenStage(stage: number): void;
+  /** Whether the bed is shown at all (the milestone is open). */
+  setGardenVisible(on: boolean): void;
   /** Per-frame animation (water, spray, lamp flicker). `real` = unclamped seconds since the last frame, for the unlock ramp. */
   update(t: number, dt: number, real?: number): void;
   /** World position just outside each building's door (for framing / navigation). */
@@ -390,6 +394,8 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const lampGlass = track(MAT.lampGlass());
   const lampLights: THREE.PointLight[] = [];
   const planterPots: Array<{ g: THREE.Group; placeholder: THREE.Mesh; blue: boolean }> = [];
+  let gardenGroup: THREE.Group | null = null, gardenBed: THREE.Mesh | null = null, gardenSoil: THREE.Mesh | null = null, gardenShadow: THREE.Mesh | null = null, gardenStage = -1;
+  const gardenTex = new Map<number, THREE.Texture>();
   const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
   const lampShells: Array<{ g: THREE.Group; shell: THREE.Group; light: THREE.PointLight }> = [];
   const benchShells: Array<{ g: THREE.Group; shell: THREE.Group }> = [];
@@ -445,6 +451,21 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         group.add(g); break;
       }
       case 'treeGold': group.add(goldTree(p.x, p.z, 1.15)); break;
+      case 'garden': {
+        // the raised bed: an upright cutout facing the camera (south), bottom-centre anchor at the sprite's (194, 377) of 388×410,
+        // one texture slot swapped per growth day; before planting only a patch of turned soil and the zone ring show
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g); gardenGroup = g; g.visible = false;
+        const soil = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), track(new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 })));
+        soil.rotation.x = -Math.PI / 2; soil.position.y = 0.02; soil.scale.set(1.2, 0.8, 1); g.add(soil); gardenSoil = soil;
+        const zone = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.05, 48), track(new THREE.MeshBasicMaterial({ color: 0xb8e986, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
+        zone.rotation.x = -Math.PI / 2; zone.position.y = 0.03; g.add(zone);
+        const BED_W = 1.5, BED_H = BED_W * (410 / 388), ANCHOR = (410 - 377) / 410;   // anchor sits 8% above the image bottom
+        const bedMat = track(new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }));
+        const bed = new THREE.Mesh(new THREE.PlaneGeometry(BED_W, BED_H), bedMat); bed.position.set(0, BED_H / 2 - ANCHOR * BED_H, 0.02); bed.visible = false; g.add(bed); gardenBed = bed;
+        const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.35, depthWrite: false })));
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.025, 0.1); shadow.scale.set(1.5, 0.9, 1); g.add(shadow); gardenShadow = shadow; shadow.visible = false;
+        break;
+      }
       case 'gratitudeTree': {
         // an upright 2D cutout (alpha-tested), fixed to face the plaza (south, +z), anchored at the bottom-centre of
         // the roots; a separate soft ground shadow and a faint ring marking the interaction zone at the trunk
@@ -599,6 +620,21 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   return {
     group,
     setWorkshopActive(on) { workshopTarget = on ? 1 : 0; },
+    setGardenVisible(on) { if (gardenGroup) gardenGroup.visible = on; },
+    setGardenStage(stage) {
+      if (!gardenBed || !gardenSoil || !gardenShadow || stage === gardenStage) return;
+      gardenStage = stage;
+      if (stage <= 0) { gardenBed.visible = false; gardenShadow.visible = false; gardenSoil.visible = true; return; }
+      gardenSoil.visible = false; gardenShadow.visible = true;
+      const n = Math.min(10, Math.max(1, stage)); const mat = gardenBed.material as THREE.MeshStandardMaterial;
+      const have = gardenTex.get(n);
+      if (have) { mat.map = have; mat.needsUpdate = true; gardenBed.visible = true; return; }
+      new THREE.TextureLoader().load(`/game/art/garden/garden-day-${String(n).padStart(2, '0')}.png`, (tex) => {
+        if (disposed) { tex.dispose(); return; }
+        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; track(tex); gardenTex.set(n, tex);
+        if (gardenStage === n && gardenBed) { mat.map = tex; mat.needsUpdate = true; gardenBed.visible = true; }
+      });
+    },
     doorOf(b) { return (doors.get(b) ?? new THREE.Vector3(b.cx, 0, b.cz + 2)).clone(); },
     update(t, dt, real = dt) {
       waterTex.offset.set(t * 0.015, t * 0.02);

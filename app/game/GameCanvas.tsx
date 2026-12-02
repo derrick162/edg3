@@ -17,7 +17,9 @@ import { isTypingTarget } from '@/lib/game/input';
 import { DECOR, buildings, loadArt, drawSprite, terrainFor, solidDecorTiles, type ArtImages } from '@/lib/game/art';
 import { avatarSpriteUrl, AVATAR_SPRITE_SIZE, AVATAR_FOOT_ANCHOR, AVATAR_SPRITE_SCALE } from '@/lib/game/avatarSprite';
 
-export interface CanvasTownItem { id: number; itemId: string; name: string; x: number; y: number; sprite: ObjectSprite; discovered: boolean }
+export interface CanvasTownItem {
+  /** mounted on the house wall beside its tile, or floating on the pond tile beside it (3D renderer) */
+  place?: 'wall' | 'water'; id: number; itemId: string; name: string; x: number; y: number; sprite: ObjectSprite; discovered: boolean }
 
 export interface GameCanvasProps {
   avatarId: string;
@@ -198,7 +200,7 @@ export default function GameCanvas(props: GameCanvasProps) {
           drawables.push({ y: tr.baseY, draw: () => { shadow(ctx, tr.cx, tr.baseY, tr.w * 0.35); drawSprite(ctx, img, tr.cx, tr.baseY, tr.w); } });
         }
         for (const d of DECOR) {
-          if (d.decal) continue;
+          if (d.decal || d.sprite === 'garden') continue;   // the garden grows in the 3D town only
           const img = a.sprites[d.sprite]; if (!img) continue;
           const cx = (d.x + 0.5) * TILE, baseY = (d.y + 1) * TILE - 2;
           if (!inView(cx, baseY)) continue;

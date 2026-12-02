@@ -27,6 +27,7 @@ import { MilestonesPanel } from './MilestonesPanel';
 import { HARBOUR, doorGreeting } from '@/lib/game/harbour';
 import type { TownDef } from '@/lib/game/layout3d';
 import type { FrameHit } from './HomeScene';
+import { stageFor } from '@/lib/game/gardenStage';
 import { avatarById } from '@/lib/game/catalog';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 /** Days with the companion, 1 on the set-up day (the bunny and the birds arrive on day 2). */
@@ -93,7 +94,7 @@ export default function GamePage() {
   const [busy, setBusy] = useState(false);
   const [renderer, setRenderer] = useState<'3d' | '2d' | null>(null);
   const [msgOpen, setMsgOpen] = useState(false);
-  const [navTarget, setNavTarget] = useState<{ id: number } | null>(null);
+  const [navTarget, setNavTarget] = useState<{ id: number } | { tile: { x: number; y: number } } | null>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [benchNear, setBenchNear] = useState(false);
   const [landmarkNear, setLandmarkNear] = useState<{ id: string; name: string } | null>(null);
@@ -113,6 +114,34 @@ export default function GamePage() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), ms);
   }, []);
+  // the garden (Milestones → Your garden opens): planted once, grows a frame a day; dev ?gardenDays=N shows that day
+  const [garden, setGarden] = useState<{ unlocked: boolean; plantedAt: string | null; stage: number; note: string | null; voiceUrl: string | null; tile: { x: number; y: number } } | null>(null);
+  const [gardenCard, setGardenCard] = useState<'plant' | 'note' | null>(null);
+  const [gardenBusy, setGardenBusy] = useState(false);
+  const gardenNoticedRef = useRef(false);
+  const loadGarden = useCallback(async () => {
+    try { const res = await fetch('/api/game/garden', { cache: 'no-store' }); if (res.ok) setGarden(await res.json()); } catch { /* keep the last view */ }
+  }, []);
+  useEffect(() => { void loadGarden(); const id = window.setInterval(() => { void loadGarden(); }, 60_000); return () => window.clearInterval(id); }, [loadGarden]);
+  const gardenDaysOverride = typeof window !== 'undefined' && process.env.NODE_ENV !== 'production' ? Number(new URLSearchParams(window.location.search).get('gardenDays') || 0) : 0;
+  const gardenStage = garden ? (gardenDaysOverride > 0 && garden.plantedAt ? Math.min(10, gardenDaysOverride) : stageFor(garden.plantedAt)) : 0;
+  useEffect(() => {   // the notice when it opens, once: like a new object, with a way there
+    if (!garden?.unlocked || garden.plantedAt || gardenNoticedRef.current) return;
+    let seen = false; try { seen = localStorage.getItem('zo-garden-noticed') === '1'; } catch { /* private mode */ }
+    if (seen) return;
+    gardenNoticedRef.current = true; try { localStorage.setItem('zo-garden-noticed', '1'); } catch { /* ignore */ }
+    showToast('Your garden is ready to plant, just left of your front door. Walk over and press E.', 9000);
+  }, [garden, showToast]);
+  const goToGarden = () => { setPanel('none'); if (garden) setNavTarget({ tile: garden.tile }); if (soundOn) playUi('blip'); };
+  const openGarden = () => { if (!garden?.unlocked) return; if (!garden.plantedAt) setGardenCard('plant'); else { setGardenCard('note'); if (garden.note) speak(garden.note, garden.voiceUrl); } };
+  const plant = async () => {
+    setGardenBusy(true);
+    try {
+      const res = await fetch('/api/game/garden', { method: 'POST' }); const j = await res.json().catch(() => ({}));
+      if (!res.ok) { showToast(j.error || 'Could not plant the garden.'); return; }
+      setGarden(j.garden); setGardenCard('note'); if (soundOn) playUi('open'); if (j.garden?.note) speak(j.garden.note, j.garden.voiceUrl);
+    } finally { setGardenBusy(false); }
+  };
 
   const load = useCallback(async (visit: boolean) => {
     try {
@@ -145,7 +174,7 @@ export default function GamePage() {
   // ── derived world ──
   const townItems: CanvasTownItem[] = useMemo(() => (state?.items ?? [])
     .filter(i => i.kind === 'town' && (!i.stored || i.id === visitItemId) && typeof i.x === 'number' && typeof i.y === 'number')
-    .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered })), [state, visitItemId]);
+    .map(i => ({ id: i.id, itemId: i.itemId, name: i.name, x: i.x as number, y: i.y as number, sprite: i.sprite as ObjectSprite, discovered: i.discovered, place: i.place })), [state, visitItemId]);
   // The player's own photo cutouts on their quest stands (latest ready per quest). Id space is separate.
   const photoTownItems: CanvasTownItem[] = useMemo(() => (state?.photoItems ?? [])
     .map(p => ({ id: p.id, itemId: photoItemId(p.mode, p.stand, p.size, p.assetUrl), name: p.name, x: p.x, y: p.y, sprite: 'snapshot' as ObjectSprite, discovered: true })), [state]);
@@ -298,7 +327,7 @@ export default function GamePage() {
           workshopActive={workshopActive}
           activeItemId={card?.id ?? null} />
       ) : renderer === '3d' ? (
-        <Town3D key={visiting?.id ?? 'plaza'} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critters={!visiting && daysWith(state.player.createdAt) >= 2} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
+        <Town3D key={visiting?.id ?? 'plaza'} town={visiting ?? undefined} onKnock={setKnock} onDoorNear={setDoorNear} critterDay={visiting ? 0 : daysWith(state.player.createdAt)} avatarId={state.player.avatarId} equipped={equipped} townItems={visiting ? [] : allTownItems}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none'} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -306,7 +335,8 @@ export default function GamePage() {
           navTarget={navTarget} onNavDone={() => { setNavTarget(null); const p = visitPendingRef.current; if (p) { visitPendingRef.current = null; openCard(p); } }}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
-          onLandmark={() => showToast(`The gratitude tree. Tell ${avatarName} on a call about something you are thankful for, and a leaf will light up here.`, 6000)}
+          onLandmark={(id) => { if (id === 'garden') openGarden(); else showToast(`The gratitude tree. Tell ${avatarName} on a call about something you are thankful for, and a leaf will light up here.`, 6000); }}
+          garden={{ visible: !!garden?.unlocked, stage: gardenStage }}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
 
@@ -436,6 +466,28 @@ export default function GamePage() {
           }} />
       )}
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
+      {gardenCard === 'plant' && (
+        <Modal onClose={() => setGardenCard(null)} title="🌱 Your garden">
+          <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.5 }}>A raised bed, right by your door. Plant it and it grows a little every day for ten days, whether you come by or not.</p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn-secondary" onClick={() => setGardenCard(null)}>Not yet</button>
+            <button type="button" className="btn-primary" disabled={gardenBusy} onClick={() => void plant()}>{gardenBusy ? 'Planting…' : '🌱 Plant garden'}</button>
+          </div>
+        </Modal>
+      )}
+      {gardenCard === 'note' && garden && (
+        <Modal onClose={() => { setGardenCard(null); stopVoice(); }} title="🌱 Your garden">
+          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+            <img src={`/game/art/garden/garden-day-${String(Math.max(1, gardenStage)).padStart(2, '0')}.png`} alt="" width={96} height={101} style={{ width: 96, height: 101, objectFit: 'contain', flex: 'none' }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Day {Math.max(1, gardenStage)} of 10{gardenStage >= 10 ? ' · in full bloom' : ''}</div>
+              <p style={{ margin: '6px 0 0', fontSize: 15, lineHeight: 1.5 }}>{garden.note ?? 'Watch the garden grow every day.'}</p>
+              {garden.voiceUrl && garden.note && <button type="button" className="btn-secondary" style={{ marginTop: 8, padding: '4px 10px', fontSize: 12 }} onClick={() => speak(garden.note!, garden.voiceUrl)}>🔊 Hear {avatarName} again</button>}
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button type="button" className="btn-primary" onClick={() => { setGardenCard(null); stopVoice(); }}>I&apos;ll be back</button></div>
+        </Modal>
+      )}
       {frameHit && (
         <div onClick={() => setFrameHit(null)} style={{ position: 'absolute', inset: 0, zIndex: 30, background: 'rgba(0,0,0,0.82)', display: 'grid', placeItems: 'center', padding: 16 }}>
           <div onClick={e => e.stopPropagation()} style={{ maxWidth: 'min(92vw, 900px)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
@@ -449,7 +501,7 @@ export default function GamePage() {
           </div>
         </div>
       )}
-      {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onEnergy={() => { void load(false); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
+      {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onGarden={() => { void loadGarden(); goToGarden(); }} onEnergy={() => { void load(false); void loadGarden(); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
       {knock && (() => { const av = avatarById(knock); return (
         <Modal onClose={() => setKnock(null)} title={av?.name ?? 'A neighbour'}>
           <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>

@@ -185,13 +185,16 @@ describe('assignStorage — the lawn is tidied in batches of three', () => {
     expect(thirdUnseen.map(i => i.stored)).toEqual([false, false, false]);
     const full = assignStorage([t(1, true), t(2, true), t(3, true), t(4, false)]);
     expect(full.map(i => i.stored)).toEqual([true, true, true, false]);
+    // the newest item is never stored, even when it completes the batch
+    const newest = assignStorage([t(1, true), t(2, true), t(3, true)]);
+    expect(newest.map(i => i.stored)).toEqual([true, true, false]);
   });
   it('never stores avatar or ambient items and counts only town items toward a batch', () => {
-    const out = assignStorage([t(1, true), t(2, true, 'avatar'), t(3, true, 'ambient'), t(4, true), t(5, true)]);
-    expect(out.map(i => i.stored)).toEqual([true, false, false, true, true]);
+    const out = assignStorage([t(1, true), t(2, true, 'avatar'), t(3, true, 'ambient'), t(4, true), t(5, true), t(6, true)]);
+    expect(out.map(i => i.stored)).toEqual([true, false, false, true, true, false]);
   });
   it('a later full batch can be stored while an earlier one still has an unseen item', () => {
-    const out = assignStorage([t(1, true), t(2, false), t(3, true), t(4, true), t(5, true), t(6, true)]);
-    expect(out.map(i => i.stored)).toEqual([false, false, false, true, true, true]);
+    const out = assignStorage([t(1, true), t(2, false), t(3, true), t(4, true), t(5, true), t(6, true), t(7, false)]);
+    expect(out.map(i => i.stored)).toEqual([false, false, false, true, true, true, false]);
   });
 });

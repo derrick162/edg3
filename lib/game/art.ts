@@ -30,6 +30,7 @@ export const SPRITE_FILES = {
   puddle: '/game/art/sprites/puddle.png',
   // the gratitude tree (Derrick's render): an upright cutout in the square, bottom-centre of the roots on the tile
   gratitudeTree: '/game/art/sprites/gratitude-tree.png',
+  garden: '/game/art/garden/garden-day-01.png',   // the bed's frames live in /game/art/garden (one per growth day); drawn by the 3D town only
 } as const;
 
 export const TERRAIN_FILES = {
@@ -41,7 +42,7 @@ export const TERRAIN_FILES = {
 
 export type SpriteKey = keyof typeof SPRITE_FILES;
 /** Sprites whose file is dropped in by Derrick rather than shipped with the repo (missing = not drawn). */
-export const OPTIONAL_SPRITE_FILES: SpriteKey[] = ['gratitudeTree'];
+export const OPTIONAL_SPRITE_FILES: SpriteKey[] = ['gratitudeTree', 'garden'];
 export type TerrainKey = keyof typeof TERRAIN_FILES;
 
 /** Which terrain texture a map character gets. Houses and border trees sit on grass. */
@@ -91,7 +92,8 @@ export const DECOR: Decor[] = [
   { sprite: 'bench', x: 13, y: 9, w: 1.7, solid: true },
   { sprite: 'bench', x: 18, y: 12, w: 1.7, solid: true },
   // the gratitude tree: on the lawn just north-east of the square, facing the plaza. One solid tile at the trunk.
-  { sprite: 'gratitudeTree', x: 6, y: 8, w: 4.8, solid: true },   // the open west lawn above the path (Derrick's pick)
+  { sprite: 'gratitudeTree', x: 6, y: 8, w: 4.8, solid: true },
+  { sprite: 'garden', x: 2, y: 6, w: 1.6, solid: true },   // the raised bed by the home's door; grows after Milestones → Your garden opens   // the open west lawn above the path (Derrick's pick)
   // café frontage + a bench alcove accent
   { sprite: 'planterBlue', x: 8, y: 5, w: 1.4, solid: true },
   { sprite: 'planterBlue', x: 27, y: 6, w: 1.4, solid: true },
