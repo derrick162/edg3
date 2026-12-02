@@ -294,15 +294,16 @@ export default function GamePage() {
   }, [stopVoice]);
   // The window line is prepared while the companion walks (text + voice fetched on "Look outside"), so it plays the
   // moment she reaches the glass (Derrick, 2026-12-02: the line came seconds late when it was requested on arrival).
-  const windowPrep = useRef<{ seq: number; p: Promise<{ text: string; audio: string | null } | null> } | null>(null);
+  const windowPrep = useRef<{ seq: number; p: Promise<{ text: string; audio: HTMLAudioElement | null } | null> } | null>(null);
   const prepareWindowLine = useCallback(() => {
     const seq = ++windowLineSeq.current;
     const p = (async () => {
       try {
         const res = await fetch('/api/game/window-line', { method: 'POST' }); if (!res.ok) return null;
         const j = await res.json() as { text: string; voiceUrl: string | null };
-        let audio: string | null = null;
-        if (j.voiceUrl) { try { const a = await fetch(j.voiceUrl); if (a.ok) audio = URL.createObjectURL(await a.blob()); } catch { audio = null; } }
+        // preload the clip from our own URL (media from blob: is blocked by the page's security policy)
+        let audio: HTMLAudioElement | null = null;
+        if (j.voiceUrl) { audio = new Audio(j.voiceUrl); audio.preload = 'auto'; audio.load(); }
         return { text: j.text, audio };
       } catch { return null; }
     })();
@@ -316,7 +317,8 @@ export default function GamePage() {
     const { seq, p } = windowPrep.current!;
     void p.then(line => {
       if (!line || seq !== windowLineSeq.current) return;   // they walked back before the line came
-      setWindowLine(line.text); speak(line.text, line.audio);
+      setWindowLine(line.text);
+      if (line.audio) { stopVoice(); audioRef.current = line.audio; line.audio.play().catch(() => { /* blocked until a tap */ }); }
       // the caption stays until "Back to the chair" (no fade timer)
     });
   }, [speak, stopVoice, prepareWindowLine]);
@@ -458,7 +460,7 @@ export default function GamePage() {
             <IconBtn label={`Calls with ${avatarName}`} onClick={() => { setPhoneMenu(m => !m); if (soundOn) playUi('blip'); }}>📞</IconBtn>
             {phoneMenu && (<>
               <div onClick={() => setPhoneMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 13 }} />
-              <div className="glass-card" style={{ position: 'absolute', top: 44, right: 0, zIndex: 14, minWidth: 230, padding: 6, display: 'grid', gap: 4, background: 'rgba(17,17,24,0.94)', backdropFilter: 'blur(10px)' }}>
+              <div className="glass-card" style={{ position: 'absolute', top: 44, left: 0, zIndex: 14, minWidth: 230, maxWidth: 'calc(100vw - 24px)', padding: 6, display: 'grid', gap: 4, background: 'rgba(17,17,24,0.94)', backdropFilter: 'blur(10px)' }}>
                 <button type="button" className="btn-primary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }}
                   onClick={() => { setPhoneMenu(false); if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }}>
                   {state.inFlight ? `● ${avatarName} is calling you now…` : `📞 Call me now (${avatarName})`}
