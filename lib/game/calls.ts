@@ -164,7 +164,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
       null, user.language || 'en', '',
       systemPrompt,            // promptOverride — the game prompt wins precedence
       true,                    // recordCall — kept so the player can replay the call in Home (Calls)
-      GAME_CALL_MAX_SECONDS,   // ≤3 min answer + margin
+      GAME_CALL_MAX_SECONDS,   // safety ceiling only; the companion closes when the player is done
       gameCallTuning(player.avatar_id),   // the companion's own ElevenLabs voice + patient turn-taking
     );
     if (call.id) briefingQueries.update(briefingId, { vapi_call_id: call.id });

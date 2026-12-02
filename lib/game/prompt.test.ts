@@ -53,9 +53,13 @@ describe('game prompt', () => {
     expect(buildGameOpener(base)).toContain("what you said about making music with your old band");
     expect(buildGameOpener({ ...base, previousEcho: null })).toBe(`Hey Derrick, it's ${base.avatarName}. Here's today's question: ${base.question}`);
   });
-  it('caps the call at three minutes plus margin', () => {
-    expect(GAME_CALL_MAX_SECONDS).toBeGreaterThanOrEqual(180);
-    expect(GAME_CALL_MAX_SECONDS).toBeLessThanOrEqual(300);
+  it('never cuts a real conversation short: the ceiling is a safety net, and the script has no clock', () => {
+    // Derrick was cut off at exactly 4 minutes (the old 240 s cap) mid-conversation on 2026-12-02
+    expect(GAME_CALL_MAX_SECONDS).toBeGreaterThanOrEqual(600);
+    expect(GAME_CALL_MAX_SECONDS).toBeLessThanOrEqual(1800);
+    const p = buildGameSystemPrompt(base);
+    expect(p).not.toMatch(/three minutes/);
+    expect(p).toMatch(/no time limit/);
   });
 });
 

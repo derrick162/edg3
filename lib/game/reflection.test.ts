@@ -65,3 +65,20 @@ describe('companion voices', () => {
     expect(gameCallTuning('a04')).toMatchObject({ voice: { provider: '11labs', voiceId: 'CUvmi6RSy4BQr6vnMyEw' }, startSpeakingWaitSeconds: 1.4 });
   });
 });
+
+import { trimToSentence } from './reflection';
+describe('reflection length', () => {
+  it('ends at the last full sentence instead of mid-word', () => {
+    const long = "Hey, you said you're feeling supported. That's the thing, right, when you stop second-guessing yourself. That food cart feels like that to me. So I guess I'm wondering: what's one thing you could do today to keep that going, even just a small one, because it matters more than it seems and I'd love to hear about it later";
+    const t = trimToSentence(long, 200);
+    expect(t.endsWith('.')).toBe(true);
+    expect(t).not.toMatch(/what's one th$/);
+    expect(t.length).toBeLessThanOrEqual(200);
+  });
+  it('leaves a complete reflection alone', () => {
+    expect(trimToSentence('Hey, you said music. What would you play first?')).toBe('Hey, you said music. What would you play first?');
+  });
+  it('an older chopped one is repaired to its last sentence', () => {
+    expect(trimToSentence("That food cart feels like that to me. So I guess I'm wondering: what's one th")).toBe('That food cart feels like that to me.');
+  });
+});
