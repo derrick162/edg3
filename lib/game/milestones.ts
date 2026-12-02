@@ -16,19 +16,22 @@ export interface Milestone {
   cost: number;
   /** the experience exists in the game today */
   built: boolean;
+  /** Where the panel's Go button takes the player. Required when built (a built milestone you can't reach is a broken
+   *  promise) and absent when not built (a Go into nothing would be one too). Checked by milestones.test.ts. */
+  go?: 'tree' | 'garden' | 'travel';
 }
 
 export const MILESTONES: Milestone[] = [
-  { id: 'first_leaf', emoji: '🍂', day: 1, cost: 0, built: false, title: 'Your first leaf',
-    opens: 'A moment you choose to keep becomes a brass leaf on the Gratitude Tree, with your own voice under it.',
-    why: 'Hearing yourself under the tree is how you learn what this town can hold.' },
-  { id: 'garden', emoji: '🌱', day: 5, cost: 12, built: true, title: 'Your garden opens',
-    opens: 'Pick one seed and plant it. A photo from a real walk can become a flower you grow there. Watering brings blooms; missed days do not kill it.',
+  { id: 'first_leaf', emoji: '🍂', day: 1, cost: 0, built: true, go: 'tree', title: 'Your first leaf',
+    opens: 'Tell your companion on a call what you are thankful for, and it becomes a glowing brass leaf on the Gratitude Tree. Tap the tree to read your leaves in your own words.',
+    why: 'Reading your own words under the tree is how you learn what this town can hold.' },
+  { id: 'garden', emoji: '🌱', day: 5, cost: 12, built: true, go: 'garden', title: 'Your garden opens',
+    opens: 'Plant one seed and it grows a little every day for ten days, with a note from your companion each time you visit. Missed days do not stop it.',
     why: 'You will want to see what it looks like tomorrow.' },
   { id: 'letter', emoji: '✉️', day: 10, cost: 18, built: false, title: 'A friend leaves something at your door',
     opens: 'Invite someone to answer one prompt, like "what is a small thing about me you have always appreciated?". Their note or voice clip arrives as a letter you open at Home.',
     why: 'Someone you know left something you could not have predicted, and it stays here to revisit.' },
-  { id: 'travel', emoji: '⛵', day: 14, cost: 30, built: true, title: 'Visit another town',
+  { id: 'travel', emoji: '⛵', day: 14, cost: 30, built: true, go: 'travel', title: 'Visit another town',
     opens: 'Your companion walks you out to the Harbour, a seaside town where three other companions live. Knock on their doors; walk back whenever you like.',
     why: 'The town stops being the whole world. There are other people out there.' },
   { id: 'overlook', emoji: '🥾', day: 16, cost: 24, built: false, title: 'A trail to the overlook',

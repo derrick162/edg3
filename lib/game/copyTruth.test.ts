@@ -1,0 +1,37 @@
+/**
+ * Zone3 — "is the text still true?" checks. Runs with every test run (so before every deploy).
+ * Founder ask 2026-12-02: the Milestones panel said the Gratitude Tree was "still being built" after it was built,
+ * and the garden milestone promised watering and photo flowers that do not exist. Text that describes the game must
+ * match the game. The daily copy review (specs/zone3-copy-check.md) keeps these lists current.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { MILESTONES } from './milestones';
+
+/** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
+const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\bpet\b/i, /\bletter\b/i, /\boverlook\b/i, /\btrail\b/i];
+
+describe('game text matches the game', () => {
+  it('a milestone is "built" exactly when it has somewhere to go', () => {
+    for (const m of MILESTONES) expect({ id: m.id, go: !!m.go }).toEqual({ id: m.id, go: m.built });
+  });
+  it('built milestones promise only things that exist', () => {
+    for (const m of MILESTONES.filter(x => x.built)) {
+      for (const re of NOT_BUILT_YET) expect({ id: m.id, text: `${m.opens} ${m.why}`, mentions: re.test(`${m.opens} ${m.why}`) ? String(re) : null }).toMatchObject({ mentions: null });
+    }
+  });
+  it('"still being built" only ever shows for unbuilt milestones', () => {
+    const panel = readFileSync('app/game/MilestonesPanel.tsx', 'utf8');
+    const lines = panel.split('\n').filter(l => /still being built/i.test(l));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) expect(l).toMatch(/!m\.built/);
+  });
+  it('players never see the word "avatar" in the game\'s visible text (it is their companion)', () => {
+    for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx']) {
+      const src = readFileSync(f, 'utf8');
+      // JSX text between tags, and showToast(...) strings
+      const visible = [...src.matchAll(/>([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g)].map(m => m[1]).filter(t => !/['"=&|()]/.test(t)).concat([...src.matchAll(/showToast\(\s*[`'"]([^`'"]+)/g)].map(m => m[1]));
+      for (const t of visible) expect({ file: f, text: t.trim(), bad: /\bavatar\b/i.test(t) }).toMatchObject({ bad: false });
+    }
+  });
+});
