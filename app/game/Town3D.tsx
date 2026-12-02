@@ -402,7 +402,7 @@ export default function Town3D(props: Town3DProps) {
       else { camPos.lerp(wantPos, Math.min(1, fdt * (revealing ? 6 : 4))); camLook.lerp(wantLook, Math.min(1, fdt * 6)); }
       camera.position.copy(camPos); camera.lookAt(camLook);
 
-      town.update(t, fdt, real);
+      town.update(t, fdt, real, camera.position);
       renderer.render(scene, camera);
 
       // screen anchor for the message panel (throttled)

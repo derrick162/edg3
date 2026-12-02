@@ -20,7 +20,7 @@ export interface TownHandles {
   /** Whether the bed is shown at all (the milestone is open). */
   setGardenVisible(on: boolean): void;
   /** Per-frame animation (water, spray, lamp flicker). `real` = unclamped seconds since the last frame, for the unlock ramp. */
-  update(t: number, dt: number, real?: number): void;
+  update(t: number, dt: number, real?: number, cameraPos?: THREE.Vector3): void;
   /** World position just outside each building's door (for framing / navigation). */
   doorOf(b: Building3D): THREE.Vector3;
   dispose(): void;
@@ -467,7 +467,8 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const lampGlass = track(MAT.lampGlass());
   const lampLights: THREE.PointLight[] = [];
   const planterPots: Array<{ g: THREE.Group; placeholder: THREE.Mesh; blue: boolean }> = [];
-  let gardenGroup: THREE.Group | null = null, gardenBed: THREE.Mesh | null = null, gardenSoil: THREE.Mesh | null = null, gardenShadow: THREE.Mesh | null = null, gardenStage = -1;
+  let gratitudeSprite: THREE.Mesh | null = null;
+  let gardenGroup: THREE.Group | null = null, gardenBed: THREE.Mesh | null = null, gardenSoil: THREE.Object3D | null = null, gardenShadow: THREE.Mesh | null = null, gardenStage = -1;
   const gardenTex = new Map<number, THREE.Texture>();
   const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
   const lampShells: Array<{ g: THREE.Group; shell: THREE.Group; light: THREE.PointLight }> = [];
@@ -533,15 +534,31 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         // the raised bed: an upright cutout facing the camera (south), bottom-centre anchor at the sprite's (194, 377) of 388×410,
         // one texture slot swapped per growth day; before planting only a patch of turned soil and the zone ring show
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g); gardenGroup = g; g.visible = false;
-        const soil = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), track(new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 })));
-        soil.rotation.x = -Math.PI / 2; soil.position.y = 0.02; soil.scale.set(1.2, 0.8, 1); g.add(soil); gardenSoil = soil;
+        // before planting: an empty timber raised bed in the frames' own language (two weathered board courses, corner
+        // posts, nail heads, dark turned soil), not a flat brown disc on the grass
+        const empty = new THREE.Group(); g.add(empty); gardenSoil = empty;
+        { const plank = track(new THREE.MeshStandardMaterial({ map: boardTex, color: 0xe2cfae, roughness: 0.95 }));   // weathered pale oak like the frames
+          const post = track(new THREE.MeshStandardMaterial({ map: boardTex, color: 0xcdb892, roughness: 0.95 }));
+          const nail = track(new THREE.MeshStandardMaterial({ color: 0x3a3a3c, roughness: 0.5, metalness: 0.6 }));
+          const soilTex = track((() => { const c = document.createElement('canvas'); c.width = c.height = 128; const ctx = c.getContext('2d')!; ctx.fillStyle = '#241a12'; ctx.fillRect(0, 0, 128, 128); for (let i = 0; i < 900; i++) { const v = 24 + Math.floor(hash01(i, 3, 91) * 36); ctx.fillStyle = `rgb(${v + 12},${v},${v - 10})`; const r = 1 + hash01(i, 5, 92) * 3; ctx.beginPath(); ctx.arc(hash01(i, 7, 93) * 128, hash01(i, 9, 94) * 128, r, 0, Math.PI * 2); ctx.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; })());   // sRGB, or the dark soil is read as linear and washes out to tan
+          const soilMat = track(new THREE.MeshStandardMaterial({ map: soilTex, roughness: 1 }));
+          const S = 0.62, H = 0.3;
+          for (const course of [0.075, 0.225]) {
+            for (const [x, z, w, d] of [[0, S, 2 * S, 0.05], [0, -S, 2 * S, 0.05], [S, 0, 0.05, 2 * S], [-S, 0, 0.05, 2 * S]] as const) empty.add(box(w, 0.14, d, plank, x, course, z));
+          }
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) { empty.add(box(0.1, H + 0.06, 0.1, post, sx * S, (H + 0.06) / 2, sz * S)); for (const course of [0.075, 0.225]) { const n1 = box(0.014, 0.014, 0.012, nail, sx * S - sx * 0.07, course, sz * S + sz * 0.03); empty.add(n1); } }
+          empty.add(box(2 * S - 0.06, H - 0.07, 2 * S - 0.06, soilMat, 0, (H - 0.07) / 2 + 0.005, 0));
+          const cs = new THREE.Mesh(new THREE.CircleGeometry(1.0, 24), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false })));
+          cs.rotation.x = -Math.PI / 2; cs.position.y = 0.012; cs.scale.set(1.1, 1.0, 1); empty.add(cs);
+        }
         const zone = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.05, 48), track(new THREE.MeshBasicMaterial({ color: 0xb8e986, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })));
         zone.rotation.x = -Math.PI / 2; zone.position.y = 0.03; g.add(zone);
         const BED_W = 1.5, BED_H = BED_W * (410 / 388), ANCHOR = (410 - 377) / 410;   // anchor sits 8% above the image bottom
         const bedMat = track(new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }));
-        const bed = new THREE.Mesh(new THREE.PlaneGeometry(BED_W, BED_H), bedMat); bed.position.set(0, BED_H / 2 - ANCHOR * BED_H, 0.02); bed.visible = false; g.add(bed); gardenBed = bed;
+        const bedGeo = new THREE.PlaneGeometry(BED_W, BED_H); bedGeo.translate(0, BED_H / 2, 0);   // pivot = bottom edge, on the ground
+        const bed = new THREE.Mesh(bedGeo, bedMat); bed.position.set(0, 0.01, 0.35); bed.visible = false; g.add(bed); gardenBed = bed; void ANCHOR;
         const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.35, depthWrite: false })));
-        shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.025, 0.1); shadow.scale.set(1.5, 0.9, 1); g.add(shadow); gardenShadow = shadow; shadow.visible = false;
+        shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.015, -0.05); shadow.scale.set(1.7, 1.25, 1); (shadow.material as THREE.MeshBasicMaterial).opacity = 0.42; g.add(shadow); gardenShadow = shadow; shadow.visible = false;
         break;
       }
       case 'gratitudeTree': {
@@ -559,7 +576,10 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
           const img = tex.image as { width: number; height: number };
           const w = TREE_H * (img.width / img.height);
           const mat = track(new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }));
-          const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, TREE_H), mat); plane.position.y = TREE_H / 2; g.add(plane);
+          // pivot on the roots and lean toward the camera every frame (see update): a fixed upright cutout foreshortens
+          // to a thin streak as the camera rises; a camera-facing one keeps its full crown from any height
+          const geo = new THREE.PlaneGeometry(w, TREE_H); geo.translate(0, TREE_H / 2, 0);
+          const plane = new THREE.Mesh(geo, mat); plane.position.y = 0.01; g.add(plane); gratitudeSprite = plane;
         }, undefined, () => { /* no file yet: nothing is placed (the shadow and ring are harmless) */ shadow.visible = false; zone.visible = false; });
         break;
       }
@@ -722,8 +742,12 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       });
     },
     doorOf(b) { return (doors.get(b) ?? new THREE.Vector3(b.cx, 0, b.cz + 2)).clone(); },
-    update(t, dt, real = dt) {
+    update(t, dt, real = dt, cameraPos?: THREE.Vector3) {
       waterTex.offset.set(t * 0.015, t * 0.02);
+      // the garden frame is a 3/4-view render: pivot on its bottom edge and lean it toward the camera, so it rests on the
+      // lawn from the walking camera and lies down as the camera goes overhead (an upright plane floated from above)
+      if (gardenBed && gardenBed.visible && cameraPos) gardenBed.lookAt(cameraPos.x, Math.max(cameraPos.y, 0.5), cameraPos.z);
+      if (gratitudeSprite && cameraPos) gratitudeSprite.lookAt(cameraPos.x, Math.max(cameraPos.y, 0.5), cameraPos.z);
       cascadeTex.offset.y = -t * 0.9;
       if (rippleGroup.visible) for (const r of ripples) {
         r.t += dt; if (r.t > r.life) { r.t = 0; placeRipple(r); }

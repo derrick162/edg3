@@ -23,6 +23,12 @@ const nextConfig: NextConfig = {
         source: '/(.*)',
         headers: securityHeaders,
       },
+      // Zone3 static art/models (public/game/*): Next serves public files with max-age=0, so every town load re-validated
+      // dozens of textures and GLBs against Railway. An hour in the browser cache (a day stale-while-revalidate) keeps
+      // the plaza assets local between visits; the page routes under /game are not matched (only these asset folders).
+      { source: '/game/art/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' }] },
+      { source: '/game/avatars/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' }] },
+      { source: '/game/models/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' }] },
     ];
   },
 };
