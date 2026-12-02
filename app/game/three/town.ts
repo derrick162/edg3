@@ -111,14 +111,47 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const pathTex = track(loadTexture(TERRAIN_FILES.path, 1));
   const plazaTex = track(loadTexture(TERRAIN_FILES.plaza, 1));
   const waterTex = track(loadTexture(TERRAIN_FILES.water, 1));
-  const path = tileLayer(tilesOf('='), 0.02, track(MAT.graphite(pathTex))); if (path) group.add(path);
+  void pathTex;
+  // Derrick's coastal ground atlas (public/game/art/ground, mirror-tiled 1024²): cobble on the paths, flagstone on the plaza,
+  // gravel edging where a path meets the lawn, earth patches on the grass
+  const groundTex = (f: string, rep = 1) => { const t = track(loadTexture(`/game/art/ground/${f}.jpg`, rep)); t.anisotropy = 8; return t; };
+  const cobbleMat = track(new THREE.MeshStandardMaterial({ map: groundTex('cobble'), roughness: 0.95, metalness: 0, color: 0xcfd3d8 }));
+  const flagMat = track(new THREE.MeshStandardMaterial({ map: groundTex('flagstone'), roughness: 0.9, metalness: 0, color: 0xd8d4c8 }));
+  const gravelMat = track(new THREE.MeshStandardMaterial({ map: groundTex('gravel'), roughness: 1, metalness: 0, color: 0xd6cfc2 }));
+  const earthMat = track(new THREE.MeshStandardMaterial({ map: groundTex('earth'), alphaMap: softDotTexture(), transparent: true, opacity: 0.75, roughness: 1, metalness: 0, color: 0xb9b2a4, depthWrite: false }));
+  const path = tileLayer(tilesOf('='), 0.02, cobbleMat); if (path) group.add(path);
+  { // gravel edging: a 22 cm strip on every path edge that touches grass
+    const isGrass = (x: number, y: number) => def.rows[y]?.[x] === '.';
+    for (const t of tilesOf('=', def)) {
+      const x0 = t.x, z0 = t.y;
+      if (isGrass(x0, z0 - 1)) { const e = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.22), gravelMat); e.rotation.x = -Math.PI / 2; e.position.set(x0 + 0.5, 0.012, z0 - 0.11); group.add(e); }
+      if (isGrass(x0, z0 + 1)) { const e = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.22), gravelMat); e.rotation.x = -Math.PI / 2; e.position.set(x0 + 0.5, 0.012, z0 + 1.11); group.add(e); }
+      if (isGrass(x0 - 1, z0)) { const e = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 1), gravelMat); e.rotation.x = -Math.PI / 2; e.position.set(x0 - 0.11, 0.012, z0 + 0.5); group.add(e); }
+      if (isGrass(x0 + 1, z0)) { const e = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 1), gravelMat); e.rotation.x = -Math.PI / 2; e.position.set(x0 + 1.11, 0.012, z0 + 0.5); group.add(e); }
+    }
+    // earth patches: worn ground on the lawn, seeded, away from paths and objects
+    let n = 0;
+    for (let y = 2; y < MAP_H - 2 && n < 7; y++) for (let x = 2; x < MAP_W - 2 && n < 7; x++) {
+      if (def.rows[y][x] !== '.' || hash01(x, y, 41) > 0.03) continue;
+      const r = 0.7 + hash01(x, y, 42) * 0.9; const e = new THREE.Mesh(new THREE.CircleGeometry(r, 24), earthMat);
+      e.rotation.x = -Math.PI / 2; e.rotation.z = hash01(x, y, 43) * Math.PI; e.position.set(x + 0.5, 0.008, y + 0.5); e.scale.set(1, 0.7 + hash01(x, y, 44) * 0.5, 1); group.add(e); n++;
+    }
+  }
   // plaza: the realism pack's graphite paving (base sRGB, normal + roughness linear), one texture per tile = consistent world scale
   const pavingBase = track(loadTexture(PAVING_MAPS.base, 1));
   const pavingNormal = track(loadTexture(PAVING_MAPS.normal, 1)); pavingNormal.colorSpace = THREE.NoColorSpace;
   const pavingRough = track(loadTexture(PAVING_MAPS.roughness, 1)); pavingRough.colorSpace = THREE.NoColorSpace;
   const pavingMat = track(new THREE.MeshStandardMaterial({ map: pavingBase, normalMap: pavingNormal, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: pavingRough, roughness: 1, metalness: 0.08, color: 0xd8dde6 }));
   void plazaTex;
-  const plaza = tileLayer([...tilesOf('P'), ...tilesOf('F')], 0.03, pavingMat); if (plaza) group.add(plaza);
+  const plaza = tileLayer([...tilesOf('P'), ...tilesOf('F')], 0.03, flagMat); if (plaza) group.add(plaza);   // flagstone from the atlas (the pack's graphite paving stays on the aprons)
+  // beyond the playable edge: gentle slopes and staggered tree clusters so the town sits in a larger place
+  { const slopeMat = track(new THREE.MeshStandardMaterial({ color: 0x5c7a3f, roughness: 1 }));
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.3, rr = 24 + hash01(i, 1, 51) * 8;
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(5 + hash01(i, 2, 52) * 5, 20, 12), slopeMat);
+      hill.position.set(MAP_W / 2 + Math.cos(a) * rr, -2.6 - hash01(i, 3, 53) * 0.8, MAP_H / 2 + Math.sin(a) * rr * 0.75); hill.scale.set(1.6, 0.55, 1.2); group.add(hill);
+    }
+  }
   // kerb along the plaza edge
   const plazaTiles = tilesOf('P');
   const minX = Math.min(...plazaTiles.map(t => t.x)), maxX = Math.max(...plazaTiles.map(t => t.x)) + 1;
@@ -252,13 +285,30 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1.6, 1.5); return t;
   };
   const plasterTex = track(wallCanvas([176, 160, 138], false)), brickTex = track(wallCanvas([128, 78, 62], true));
+  void plasterTex; void brickTex;
+  // limestone blocks (cottages, every foundation) and weathered dark timber boards (the shop), as on the architecture sheet
+  const limestoneTex = track((() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#c9b48f'; ctx.fillRect(0, 0, 512, 512);
+    for (let row = 0; row < 8; row++) { let x = row % 2 ? -40 : 0; const y = row * 64; while (x < 512) { const w = 70 + hash01(x, row, 71) * 70; const sh = 0.86 + hash01(x, row, 72) * 0.28; ctx.fillStyle = `rgb(${Math.round(205 * sh)},${Math.round(184 * sh)},${Math.round(146 * sh)})`; ctx.fillRect(x + 3, y + 3, w - 6, 58); for (let k = 0; k < 40; k++) { const v = (hash01(x + k, row, 73) - 0.5) * 30; ctx.fillStyle = `rgba(${v > 0 ? 255 : 60},${v > 0 ? 245 : 40},${v > 0 ? 220 : 20},${Math.abs(v) / 255})`; ctx.fillRect(x + 3 + hash01(k, x, 74) * (w - 6), y + 3 + hash01(k, row, 75) * 58, 6, 4); } x += w; } }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1.4, 1.4); return t;
+  })());
+  const boardTex = track((() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#4a4a46'; ctx.fillRect(0, 0, 512, 512);
+    for (let x = 0; x < 512; x += 36) { const sh = 0.8 + hash01(x, 1, 81) * 0.4; ctx.fillStyle = `rgb(${Math.round(84 * sh)},${Math.round(82 * sh)},${Math.round(76 * sh)})`; ctx.fillRect(x + 2, 0, 32, 512); for (let y = 0; y < 512; y += 6) { ctx.fillStyle = `rgba(20,20,18,${0.05 + hash01(x, y, 82) * 0.15})`; ctx.fillRect(x + 2 + hash01(x, y, 83) * 28, y, 4, 5); } }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1.6, 1.5); return t;
+  })());
   const wallMats = {
-    home: track(new THREE.MeshStandardMaterial({ map: plasterTex, color: 0xcfc3ad, roughness: 0.92 })),
-    cafe: track(new THREE.MeshStandardMaterial({ map: brickTex, color: 0xd8b8a8, roughness: 0.9 })),
+    home: track(new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xe8ddc4, roughness: 0.95 })),
+    cafe: track(new THREE.MeshStandardMaterial({ map: boardTex, color: 0xbdbdb6, roughness: 0.9 })),
     workshop: track(MAT.wallWorkshop()),
   };
-  const seamRoof = track(new THREE.MeshStandardMaterial({ color: 0x1e8a86, roughness: 0.34, metalness: 0.6 })); // the pack's teal standing-seam metal
-  const seamRoofDark = track(new THREE.MeshStandardMaterial({ color: 0x176b69, roughness: 0.36, metalness: 0.6 }));
+  const seamRoof = track(new THREE.MeshStandardMaterial({ color: 0x5f8f86, roughness: 0.55, metalness: 0.45 })); // muted, weathered teal standing seam (architecture sheet)
+  const seamRoofDark = track(new THREE.MeshStandardMaterial({ color: 0x4f7d76, roughness: 0.58, metalness: 0.45 }));
+  const limestoneMat = track(new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xe3d6ba, roughness: 0.95 }));
+  const flashingMat = track(new THREE.MeshStandardMaterial({ color: 0x3a3f42, roughness: 0.5, metalness: 0.6 }));
+  const gutterMat = track(new THREE.MeshStandardMaterial({ color: 0x3f6b66, roughness: 0.5, metalness: 0.5 }));
   const brassTrim = track(MAT.brass());
   const stoneMat = track(MAT.stone());
   /** A hip or gable roof as sloped slabs with brass seams + ridge cap; w/d = footprint, rise = height, over = overhang. */
@@ -310,6 +360,9 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     const gAdd = g.add.bind(g); g.add = (...objs: THREE.Object3D[]) => { shell.add(...objs); return g; };
     g.add(box(2.9, h, 2.9, wallMats[b.kind], 0, h / 2, 0));
     g.add(box(3.05, 0.12, 3.05, track(MAT.stoneDark()), 0, 0.06, 0)); // plinth
+    if (b.kind !== 'workshop') g.add(box(2.96, 0.62, 2.96, limestoneMat, 0, 0.42, 0));   // limestone foundation course
+    // contact shadow where the building meets the ground
+    { const cs = new THREE.Mesh(new THREE.CircleGeometry(1, 32), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.32, depthWrite: false }))); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.04; cs.scale.set(2.3, 2.3, 1); gAdd(cs); }
     // roof: hip (home), gable-ish teal (café), low shed roof (workshop)
     if (b.kind === 'workshop') {
       const roof = box(3.3, 0.14, 3.3, roofMat, 0, h + 0.07, 0); roof.rotation.x = 0.12; g.add(roof);
@@ -319,10 +372,14 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       // kit roof: home = hip with brass cap, café = gable with brick gable ends; both standing-seam teal
       buildRoof(g, b.kind === 'home' ? 'hip' : 'gable', 2.9, 2.9, h, b.kind === 'home' ? 1.15 : 1.0, b.kind === 'home' ? seamRoof : seamRoofDark);
       g.add(box(3.2, 0.1, 3.2, stoneMat, 0, h - 0.05, 0)); // stone cornice band under the eaves
-      const chimney = box(0.4, 0.9, 0.4, stoneMat, 0.85, h + 0.75, -0.7); g.add(chimney); g.add(box(0.48, 0.06, 0.48, brass, 0.85, h + 1.22, -0.7)); // brass cap
+      const chimney = box(0.4, 0.9, 0.4, limestoneMat, 0.85, h + 0.75, -0.7); g.add(chimney); g.add(box(0.48, 0.06, 0.48, flashingMat, 0.85, h + 1.22, -0.7)); // cap
+      g.add(box(0.52, 0.1, 0.52, flashingMat, 0.85, h + 0.44, -0.7));   // flashing where the chimney meets the roof
+      // gutters along both eaves + a downpipe at the front corner
+      for (const sz of [-1, 1]) { const gut = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.3, 10), gutterMat); gut.rotation.z = Math.PI / 2; gut.position.set(0, h - 0.04, sz * 1.62); g.add(gut); }
+      { const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h - 0.2, 8), gutterMat); pipe.position.set(1.52, (h - 0.2) / 2 + 0.1, 1.5 * dir); g.add(pipe); }
       // quoins at the corners + a paved apron and stone step at the door
       for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) g.add(box(0.18, 0.28, 0.18, stoneMat, sx * 1.42, 0.32 + i * 0.6, 1.42 * dir));
-      const apron = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), pavingMat); apron.rotation.x = -Math.PI / 2; apron.position.set(0, 0.035, 2.1 * dir); g.add(apron);
+      const apron = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), flagMat); apron.rotation.x = -Math.PI / 2; apron.position.set(0, 0.035, 2.1 * dir); g.add(apron);
       g.add(box(1.2, 0.04, 0.5, stoneMat, 0, 0.055, 1.7 * dir)); // threshold slab: low enough that a visitor standing on the door tile keeps their shins
       // brass wall lantern beside the door (warm glass), matching the plaza lampposts
       const lantern = new THREE.Group(); lantern.position.set(0.72, 1.75, 1.5 * dir);
@@ -332,18 +389,22 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     }
     // door
     const doorY = 0.72, doorZ = 1.46 * dir;
-    g.add(box(0.8, 1.44, 0.08, b.kind === 'cafe' ? woodWarm : wood, 0, doorY, doorZ));
+    g.add(box(0.8, 1.44, 0.08, b.kind === 'cafe' ? woodWarm : wood, 0, doorY, doorZ - 0.12 * dir));   // recessed 12 cm
+    for (const [w, hh, x, y] of [[1.0, 0.08, 0, 1.46], [0.08, 1.5, -0.46, doorY], [0.08, 1.5, 0.46, doorY]] as const) g.add(box(w, hh, 0.16, limestoneMat, x, y, doorZ - 0.06 * dir));   // stone reveal
     g.add(box(0.05, 0.14, 0.04, brass, 0.26, doorY, doorZ + 0.05 * dir));
     g.add(box(0.95, 0.08, 0.26, brass, 0, 1.5, doorZ + 0.06 * dir)); // brass lintel
     // windows
     const winMat = b.kind === 'workshop' ? workshopWindowMat : b.kind === 'home' && !b.isPlayersHome ? darkMat : litMat;
     for (const wx of [-0.95, 0.95]) {
-      g.add(box(0.6, 0.7, 0.04, winMat, wx, 1.35, doorZ));
+      const recess = b.kind === 'workshop' ? 0 : 0.1 * dir;
+      g.add(box(0.6, 0.7, 0.04, winMat, wx, 1.35, doorZ - recess));
       if (b.kind === 'workshop') { g.add(box(0.7, 0.05, 0.1, brass, wx, 1.72, doorZ)); continue; }
+      for (const [w, hh, x, y] of [[0.84, 0.08, wx, 1.78], [0.08, 0.86, wx - 0.4, 1.35], [0.08, 0.86, wx + 0.4, 1.35]] as const) g.add(box(w, hh, 0.14, limestoneMat, x, y, doorZ - 0.05 * dir));   // stone reveal
+      if (b.kind === 'home') for (const sx of [-1, 1]) g.add(box(0.2, 0.8, 0.04, track(new THREE.MeshStandardMaterial({ color: 0x3f4a4a, roughness: 0.9 })), wx + sx * 0.56, 1.35, doorZ + 0.01 * dir));   // shutters
       // kit window: brass frame + mullions + a stone sill
-      g.add(box(0.7, 0.05, 0.08, brass, wx, 1.72, doorZ + 0.02 * dir), box(0.7, 0.05, 0.08, brass, wx, 0.98, doorZ + 0.02 * dir));
-      g.add(box(0.05, 0.75, 0.08, brass, wx - 0.33, 1.35, doorZ + 0.02 * dir), box(0.05, 0.75, 0.08, brass, wx + 0.33, 1.35, doorZ + 0.02 * dir));
-      g.add(box(0.03, 0.7, 0.05, brass, wx, 1.35, doorZ + 0.03 * dir), box(0.6, 0.03, 0.05, brass, wx, 1.35, doorZ + 0.03 * dir));
+      g.add(box(0.7, 0.05, 0.08, brass, wx, 1.72, doorZ - recess + 0.02 * dir), box(0.7, 0.05, 0.08, brass, wx, 0.98, doorZ - recess + 0.02 * dir));
+      g.add(box(0.05, 0.75, 0.08, brass, wx - 0.33, 1.35, doorZ - recess + 0.02 * dir), box(0.05, 0.75, 0.08, brass, wx + 0.33, 1.35, doorZ - recess + 0.02 * dir));
+      g.add(box(0.03, 0.7, 0.05, brass, wx, 1.35, doorZ - recess + 0.03 * dir), box(0.6, 0.03, 0.05, brass, wx, 1.35, doorZ - recess + 0.03 * dir));
       g.add(box(0.8, 0.06, 0.16, stoneMat, wx, 0.95, doorZ + 0.05 * dir));
       if (b.kind === 'cafe') { g.add(box(0.7, 0.16, 0.2, woodWarm, wx, 0.85, doorZ + 0.1 * dir)); flowerBoxes.push({ g, x: wx, y: 0.93, z: doorZ + 0.1 * dir }); }
     }
@@ -396,7 +457,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const planterPots: Array<{ g: THREE.Group; placeholder: THREE.Mesh; blue: boolean }> = [];
   let gardenGroup: THREE.Group | null = null, gardenBed: THREE.Mesh | null = null, gardenSoil: THREE.Mesh | null = null, gardenShadow: THREE.Mesh | null = null, gardenStage = -1;
   const gardenTex = new Map<number, THREE.Texture>();
-  const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
   const lampShells: Array<{ g: THREE.Group; shell: THREE.Group; light: THREE.PointLight }> = [];
   const benchShells: Array<{ g: THREE.Group; shell: THREE.Group }> = [];
   const leafGold = track(MAT.leafGold()), leafGoldDark = track(MAT.leafGoldDark()), leafTeal = track(MAT.leafTeal()), leafTealDark = track(MAT.leafTealDark()), trunk = track(MAT.trunk());
@@ -416,6 +477,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         const light = new THREE.PointLight(0xffb347, 16, 9, 2); light.position.set(0, 2.0, 0); g.add(light); lampLights.push(light);
         // soft amber pool on the pavement under every lantern
         const pool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 32), lampPoolMat); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.05; g.add(pool);
+        { const cs = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false }))); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.042; g.add(cs); }
         lampShells.push({ g, shell, light });
         group.add(g); break;
       }
@@ -425,6 +487,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         const shell = new THREE.Group(); g.add(shell);
         shell.add(box(1.5, 0.08, 0.5, woodWarm, 0, 0.45, 0), box(1.5, 0.45, 0.07, woodWarm, 0, 0.75, -0.24));
         for (const sx of [-0.62, 0.62]) shell.add(box(0.08, 0.45, 0.5, brass, sx, 0.22, 0), box(0.08, 0.5, 0.08, brass, sx, 0.75, -0.24));
+        { const cs = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.28, depthWrite: false }))); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.042; cs.scale.set(1.1, 0.6, 1); g.add(cs); }
         benchShells.push({ g, shell });
         group.add(g); break;
       }
@@ -504,6 +567,12 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const placeholderTrees = new THREE.Group(); group.add(placeholderTrees);
   const goldSpots: Array<{ x: number; z: number; s: number }> = [];
   for (const p of props3d(def)) if (p.sprite === 'treeGold') goldSpots.push({ x: p.x, z: p.z, s: 1.15 });
+  // tree clusters outside the hedge (pack trees fill these once loaded; gold placeholders until then)
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + hash01(i, 9, 61) * 0.25, rr = 2.5 + hash01(i, 8, 62) * 4;
+    const x = MAP_W / 2 + Math.cos(a) * (MAP_W / 2 + rr), z = MAP_H / 2 + Math.sin(a) * (MAP_H / 2 + rr);
+    goldSpots.push({ x, z, s: 1.1 + hash01(i, 7, 63) * 0.5 }); placeholderTrees.add(goldTree(x, z, 1.2));
+  }
   for (const t of trees3d(def)) {
     if (t.kind === 'gold') { placeholderTrees.add(goldTree(t.x, t.z)); goldSpots.push({ x: t.x, z: t.z, s: 1 }); continue; }
     const g = new THREE.Group(); g.position.set(t.x, 0, t.z);
