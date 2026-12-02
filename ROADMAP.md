@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (6)** — **Zone3: Home furniture rebuilt to Derrick's render; coastal village pass (atlas ground, limestone/timber kit with foundations, gutters, flashing, recessed openings, landscape beyond the hedge); plaza props retargeted to the prop sheet (limestone fountain, oak/iron bench, iron lamppost, limestone planters, oak signpost, cobble plaza + curb).** Spec §5ab.
 - **2026-12-02 (5)** — **Zone3: animal cutouts arrive by day (framework; PNGs pending), goal buttons quieted, rowboat on a visible pond edge.** Spec §5aa.
 - **2026-12-02 (4)** — **Zone3: the garden (plant once, grows a frame a day for 10 days from Derrick's pack, companion's note, test clock), wall/water placement classes (hoop on a house wall, rowboat on the pond), today's item never goes to storage.** Spec §5aa.
 - **2026-12-02 (3)** — **Zone3 storage: item pictures instead of pins, Look walks the companion back to the item and opens its card there; reflections open conversationally with a per-item reply button.** Spec §5z.

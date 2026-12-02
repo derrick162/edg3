@@ -112,6 +112,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const plazaTex = track(loadTexture(TERRAIN_FILES.plaza, 1));
   const waterTex = track(loadTexture(TERRAIN_FILES.water, 1));
   void pathTex;
+  const limestoneMat = track(new THREE.MeshStandardMaterial({ color: 0xd9ccb0, roughness: 0.95 }));   // curb + planters (the kit's textured limestone is defined with the buildings)
   // Derrick's coastal ground atlas (public/game/art/ground, mirror-tiled 1024²): cobble on the paths, flagstone on the plaza,
   // gravel edging where a path meets the lawn, earth patches on the grass
   const groundTex = (f: string, rep = 1) => { const t = track(loadTexture(`/game/art/ground/${f}.jpg`, rep)); t.anisotropy = 8; return t; };
@@ -143,7 +144,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const pavingRough = track(loadTexture(PAVING_MAPS.roughness, 1)); pavingRough.colorSpace = THREE.NoColorSpace;
   const pavingMat = track(new THREE.MeshStandardMaterial({ map: pavingBase, normalMap: pavingNormal, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: pavingRough, roughness: 1, metalness: 0.08, color: 0xd8dde6 }));
   void plazaTex;
-  const plaza = tileLayer([...tilesOf('P'), ...tilesOf('F')], 0.03, flagMat); if (plaza) group.add(plaza);   // flagstone from the atlas (the pack's graphite paving stays on the aprons)
+  const plaza = tileLayer([...tilesOf('P'), ...tilesOf('F')], 0.03, cobbleMat); if (plaza) group.add(plaza);   // cobble across the plaza so it reads as one surface with the paths
   // beyond the playable edge: gentle slopes and staggered tree clusters so the town sits in a larger place
   { const slopeMat = track(new THREE.MeshStandardMaterial({ color: 0x5c7a3f, roughness: 1 }));
     for (let i = 0; i < 9; i++) {
@@ -156,11 +157,11 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   const plazaTiles = tilesOf('P');
   const minX = Math.min(...plazaTiles.map(t => t.x)), maxX = Math.max(...plazaTiles.map(t => t.x)) + 1;
   const minY = Math.min(...plazaTiles.map(t => t.y)), maxY = Math.max(...plazaTiles.map(t => t.y)) + 1;
-  const kerbMat = track(MAT.stoneDark());
+  const kerbMat = limestoneMat;   // low limestone curb where the plaza meets grass
   group.add(box(maxX - minX, 0.06, 0.08, kerbMat, (minX + maxX) / 2, 0.03, minY), box(maxX - minX, 0.06, 0.08, kerbMat, (minX + maxX) / 2, 0.03, maxY));
   group.add(box(0.08, 0.06, maxY - minY, kerbMat, minX, 0.03, (minY + maxY) / 2), box(0.08, 0.06, maxY - minY, kerbMat, maxX, 0.03, (minY + maxY) / 2));
   // pond
-  const waterMat = track(MAT.water(waterTex));
+  const waterMat = track(MAT.water(waterTex)); (waterMat as THREE.MeshStandardMaterial).color?.set?.(0x1f3a40);   // dark reflective water
   // pond ('~' tiles, bottom-right lawn): was a flat bright-cyan slab at lawn level ("a blue patch that glimmers").
   // Now dark, reflective water sunk 7 cm below the turf, a sloped earth bank all round, lily pads, reeds on the bank.
   const pondTiles = tilesOf('~', def);
@@ -248,7 +249,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     ctx.fillStyle = g; ctx.fillRect(0, 0, 16, 128);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); return t;
   })());
-  const cascadeMat = track(new THREE.MeshStandardMaterial({ color: 0x8fe8ff, emissive: 0x2fb8d8, emissiveIntensity: 0.7, map: cascadeTex, alphaMap: cascadeTex, transparent: true, opacity: 0.85, roughness: 0.2, metalness: 0.1, depthWrite: false }));
+  const cascadeMat = track(new THREE.MeshStandardMaterial({ color: 0xdff4ff, emissive: 0x7fb8d0, emissiveIntensity: 0.25, map: cascadeTex, alphaMap: cascadeTex, transparent: true, opacity: 0.6, roughness: 0.2, metalness: 0.1, depthWrite: false }));
   // ripples on the lower basin: a few expanding rings cycling at random spots
   const rippleGroup = new THREE.Group(); rippleGroup.visible = false; f.add(rippleGroup);
   const rippleMat = track(new THREE.MeshBasicMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
@@ -266,6 +267,8 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     const isPlaza = !!(m.getObjectByName('Lower_basin') ?? m.getObjectByName('Lower basin')); // GLTFLoader turns spaces into underscores
     for (const w of [...meshesWithMaterial(m, 'CyanWater'), ...meshesWithMaterial(m, 'Fountain water')]) w.material = waterMat;
     for (const st of meshesWithMaterial(m, 'GraphiteStone')) (st.material as THREE.MeshStandardMaterial).color.multiplyScalar(2.2);
+    for (const st of meshesWithMaterial(m, 'Graphite masonry')) { const mat = st.material as THREE.MeshStandardMaterial; mat.map = limestoneTex; mat.color.set(0xe6dcc2); mat.roughness = 0.95; mat.metalness = 0; mat.needsUpdate = true; }   // limestone basins
+    for (const st of meshesWithMaterial(m, 'Patinated bronze')) { const mat = st.material as THREE.MeshStandardMaterial; mat.color.set(0x7a6a3c); mat.roughness = 0.45; mat.metalness = 0.8; }   // weathered bronze stem
     for (const c of meshesWithMaterial(m, 'Rim cascades')) c.material = cascadeMat;
     f.remove(fountainPlaceholder); disposeObject(fountainPlaceholder);
     f.add(m);
@@ -306,7 +309,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   };
   const seamRoof = track(new THREE.MeshStandardMaterial({ color: 0x5f8f86, roughness: 0.55, metalness: 0.45 })); // muted, weathered teal standing seam (architecture sheet)
   const seamRoofDark = track(new THREE.MeshStandardMaterial({ color: 0x4f7d76, roughness: 0.58, metalness: 0.45 }));
-  const limestoneMat = track(new THREE.MeshStandardMaterial({ map: limestoneTex, color: 0xe3d6ba, roughness: 0.95 }));
+  limestoneMat.map = limestoneTex; limestoneMat.color.set(0xe3d6ba); limestoneMat.needsUpdate = true;
   const flashingMat = track(new THREE.MeshStandardMaterial({ color: 0x3a3f42, roughness: 0.5, metalness: 0.6 }));
   const gutterMat = track(new THREE.MeshStandardMaterial({ color: 0x3f6b66, roughness: 0.5, metalness: 0.5 }));
   const brassTrim = track(MAT.brass());
@@ -493,17 +496,20 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       }
       case 'planterGrass': case 'planterBlue': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.56, 0.52, 4, 1), pavingMat); body.rotation.y = Math.PI / 4; body.position.y = 0.26; g.add(body);
-        for (const [sx, sz, w, d] of [[0, 0.45, 0.98, 0.06], [0, -0.45, 0.98, 0.06], [0.45, 0, 0.06, 0.98], [-0.45, 0, 0.06, 0.98]] as const) g.add(box(w, 0.05, d, brass, sx, 0.54, sz)); // thin brass lip
-        const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.04, 4), track(MAT.stoneDark())); soil.rotation.y = Math.PI / 4; soil.position.y = 0.52; g.add(soil);
+        g.add(box(0.96, 0.5, 0.96, limestoneMat, 0, 0.25, 0));                                              // limestone box
+        g.add(box(1.06, 0.1, 1.06, limestoneMat, 0, 0.55, 0));                                              // thick rim
+        const soil = box(0.84, 0.03, 0.84, track(new THREE.MeshStandardMaterial({ color: 0x3b2e22, roughness: 1 })), 0, 0.5, 0); g.add(soil);   // recessed soil
+        { const cs = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false }))); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.042; g.add(cs); }
         const ball = mesh(new THREE.SphereGeometry(0.34, 10, 8), p.sprite === 'planterBlue' ? track(MAT.flowersBlue()) : track(MAT.moss()), 0, 0.78, 0); g.add(ball);
         planterPots.push({ g, placeholder: ball, blue: p.sprite === 'planterBlue' });
         group.add(g); break;
       }
       case 'signpost': {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-        g.add(cyl(0.04, 0.05, 1.8, wood, 0, 0.9, 0, 8));
-        [[1.3, 0.3], [1.05, -0.3], [0.8, 0.3]].forEach(([y, d]) => g.add(box(0.7, 0.16, 0.04, roofDark, d * 0.5, y, 0)));
+        const oak = track(new THREE.MeshStandardMaterial({ color: 0x8a6a46, roughness: 0.9 })), teal = track(new THREE.MeshStandardMaterial({ color: 0x2f5f58, roughness: 0.85 }));
+        g.add(cyl(0.05, 0.06, 1.9, oak, 0, 0.95, 0, 10));
+        const targets = [FOUNTAIN, { x: buildings3d(def).find(b => b.isWorkshop)?.cx ?? FOUNTAIN.x, z: buildings3d(def).find(b => b.isWorkshop)?.cz ?? FOUNTAIN.z }, { x: buildings3d(def)[0]?.cx ?? FOUNTAIN.x, z: buildings3d(def)[0]?.cz ?? FOUNTAIN.z }];
+        [1.45, 1.2, 0.95].forEach((y, i) => { const t = targets[i]; const ang = Math.atan2(t.x - p.x, t.z - p.z); const board = box(0.72, 0.16, 0.035, teal, 0, y, 0); board.rotation.y = ang; board.position.set(Math.sin(ang) * 0.3, y, Math.cos(ang) * 0.3); g.add(board); for (const bx of [-0.28, 0.28]) { const bolt = cyl(0.012, 0.012, 0.045, brass, 0, y, 0, 8); bolt.rotation.x = Math.PI / 2; bolt.position.set(Math.sin(ang) * 0.3 + Math.cos(ang) * bx, y, Math.cos(ang) * 0.3 - Math.sin(ang) * bx); bolt.rotation.y = ang; g.add(bolt); } });
         group.add(g); break;
       }
       case 'bollard': group.add(cyl(0.07, 0.09, 0.7, brass, p.x, 0.35, p.z, 10)); break;
@@ -555,12 +561,14 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
   void loadGlb(MODEL_URLS.plazaLamp).then(src => {
     if (!src || disposed) return;
     const tpl = flattenByMaterial(src); foliage.push(tpl);
-    for (const mm of tpl.children) { const mat = (mm as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mat.name === 'Lantern diffuser') { mat.emissive.set(0xffb060); mat.emissiveIntensity = 2.2; mat.color.set(0xffe0b0); } }
+    for (const mm of tpl.children) { const mat = (mm as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mat.name === 'Lantern diffuser') { mat.emissive.set(0xffc78a); mat.emissiveIntensity = 1.4; mat.color.set(0xf4ece0); mat.roughness = 0.9; } else if (mat.name === 'Graphite cast metal') { mat.color.set(0x2a2c30); mat.roughness = 0.6; mat.metalness = 0.5; } else if (mat.name === 'Weathered bronze') { mat.color.set(0xb0924a); mat.metalness = 0.85; mat.roughness = 0.4; } }
+    for (const cap of tpl.children) { const mm = cap as THREE.Mesh; if (/cap|top/i.test(mm.name) && (mm.material as THREE.MeshStandardMaterial).name === 'Graphite cast metal') { const m2 = (mm.material as THREE.MeshStandardMaterial).clone(); m2.color.set(0x3f6b66); mm.material = m2; } }   // muted teal cap
     for (const l of lampShells) { l.g.remove(l.shell); disposeObject(l.shell); l.g.add(instanceOf(tpl, 0, 0, 0.85, 0)); l.light.position.y = 2.67 * 0.85 - 0.15; }
   });
   void loadGlb(MODEL_URLS.plazaBench).then(src => {
     if (!src || disposed) return;
     const tpl = flattenByMaterial(src); foliage.push(tpl);
+    for (const mm of tpl.children) { const mat = (mm as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mat.name.startsWith('Oiled walnut')) { mat.color.set(0xc9a470); mat.roughness = 0.75; mat.metalness = 0; } else if (mat.name === 'Graphite powder-coated iron') { mat.color.set(0x2b2d31); mat.roughness = 0.55; mat.metalness = 0.5; } else if (mat.name === 'Aged brass fasteners') { mat.color.set(0xb89a4a); mat.metalness = 0.9; mat.roughness = 0.35; } }   // beveled oak, charcoal cast iron, brass bolts
     for (const b of benchShells) { b.g.remove(b.shell); disposeObject(b.shell); b.g.add(instanceOf(tpl, 0, 0, 0.85, 0)); }
   });
   // map trees: teal hedge on the border, gold inside — procedural until the pack trees load
@@ -611,7 +619,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       // a blue-flowering variant of the pack shrub for the blue planters
       const blueT = shrubT.clone(true); blueT.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color.set(0x5b6fd6); mat.emissive.set(0x1b2560); mat.emissiveIntensity = 0.35; m.material = mat; } });
       foliage.push(blueT);
-      for (const pot of planterPots) { pot.g.remove(pot.placeholder); pot.placeholder.geometry.dispose(); const inst = instanceOf(pot.blue ? blueT : shrubT, 0, 0, 0.62, hash01(pot.g.position.x, pot.g.position.z, 17) * Math.PI * 2); inst.position.y = 0.5; pot.g.add(inst); }
+      for (const pot of planterPots) { pot.g.remove(pot.placeholder); pot.placeholder.geometry.dispose(); const n = 1 + Math.floor(hash01(pot.g.position.x, pot.g.position.z, 18) * 3); for (let k = 0; k < n; k++) { const ox = (hash01(k, pot.g.position.x, 19) - 0.5) * 0.4, oz = (hash01(k, pot.g.position.z, 20) - 0.5) * 0.4; const inst = instanceOf(pot.blue && k === 0 ? blueT : shrubT, ox, oz, 0.42 + hash01(k, pot.g.position.x + pot.g.position.z, 21) * 0.3, hash01(pot.g.position.x, pot.g.position.z + k, 17) * Math.PI * 2); inst.position.y = 0.5; pot.g.add(inst); } }
       for (const fb of flowerBoxes) { const inst = instanceOf(shrubT, fb.x, fb.z, 0.28, 0.4); inst.position.y = fb.y; fb.g.add(inst); }
     }
     const clusters = new THREE.Group();
