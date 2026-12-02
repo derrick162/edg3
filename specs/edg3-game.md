@@ -309,6 +309,12 @@ Derrick: "your avatar should have a home… when you click Home, he's now in it.
 - `lib/game/copyTruth.test.ts` runs with every test run: built ⇔ go; built milestones never mention a `NOT_BUILT_YET` feature (watering, photo flowers, voice clips, your own voice, pet, letter, overlook, trail); "still being built" only renders behind `!m.built`; no visible "avatar" in the main game panels and toasts.
 - `specs/zone3-copy-check.md`: the daily review checklist (every player-visible and companion-spoken claim checked against the code, false lines reworded, lists kept current, fixes shipped through the normal checks and merged). Run once a day by a scheduled task.
 
+### 5aj. Roads lead out of town (2026-12-02)
+
+- Derrick: the roads stopped at the hedge; they should run to the edge of the screen to suggest they lead somewhere.
+- `town.ts`: every `=` path tile next to a `#` border tile gets a cobble road (same material, one texture repeat per metre) running 15 m outward to the lawn's edge, with gravel edging on its outer sides. The border hedge and the outer tree clusters leave a gap where a road passes (`onRoadOut`). Scenery only: the border still blocks walking. In the plaza that is four roads (east, west, north, south), two tiles wide each. Applies to visitable towns built from the same map rules.
+- Not checked in a browser (cloud session).
+
 ## 6. Analytics
 `GET /api/game/metrics?days=30` (admin auth): players, calls placed/answered/missed/failed, world updates applied, return visits (and how many players came back to something new), changes discovered.
 
