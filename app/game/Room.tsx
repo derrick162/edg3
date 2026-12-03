@@ -52,10 +52,22 @@ export default function Room(p: RoomProps) {
   const [phase, setPhase] = useState<'home' | 'walk' | 'window'>('home');
   const [missing, setMissing] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false });
   const [shown, setShown] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false }); // a clip is drawn once it plays
+  const windowRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     setPhase(p.view === 'window' ? (missing.walk ? 'window' : 'walk') : 'home');
     if (p.view !== 'window') setShown({ walk: false, window: false });
   }, [p.view, missing.walk]);
+  // the window loop is started by hand when the getting-up clip ends (Derrick, 2026-12-03: on his phone the loop never
+  // started and she froze at the window). A clip mounted hidden during the walk is not trusted to autoplay on every
+  // phone, so: play() it, and if it has still not reported playing after a moment, show it anyway and ask again.
+  useEffect(() => {
+    if (phase !== 'window' || missing.window) return;
+    const v = windowRef.current;
+    const kick = () => { if (v && v.paused) void v.play().catch(() => { /* shown on the timer below */ }); };
+    kick();
+    const t = window.setTimeout(() => { setShown(s => (s.window ? s : { ...s, window: true })); kick(); }, 1200);
+    return () => window.clearTimeout(t);
+  }, [phase, missing.window]);
   const sheetRef = useRef<HTMLDivElement>(null);
   // background music: loops while sound is on, fades in, sits low under the guide's voice; silently off when the file is missing
   const musicRef = useRef<HTMLAudioElement>(null);
@@ -86,18 +98,21 @@ export default function Room(p: RoomProps) {
       {(phase === 'home' || phase === 'walk') && (
         <video key="home" src={ROOM_VIDEO.home} poster={ROOM_VIDEO.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
       )}
+      {/* the window loop is mounted (buffering, paused on its first frame) as soon as the walk starts, under the walk clip, and is
+          played by hand when the walk ends; the walk clip then fades out over it */}
+      {phase !== 'home' && !missing.window && (
+        <video key="window" ref={windowRef} src={ROOM_VIDEO.window} muted loop playsInline preload="auto"
+          onPlaying={() => setShown(v => ({ ...v, window: true }))}
+          onTimeUpdate={() => setShown(v => (v.window ? v : { ...v, window: true }))}
+          onError={() => setMissing(m => ({ ...m, window: true }))}
+          style={{ ...clipStyle, visibility: phase === 'window' ? 'visible' : 'hidden' }} />
+      )}
       {phase !== 'home' && !missing.walk && (
         <video key="walk" src={ROOM_VIDEO.walk} autoPlay muted playsInline preload="auto"
           onPlaying={() => setShown(v => ({ ...v, walk: true }))}
           onEnded={() => setPhase('window')}
           onError={() => { setMissing(m => ({ ...m, walk: true })); setPhase('window'); }}
-          style={{ ...clipStyle, opacity: shown.walk ? 1 : 0, transition: 'opacity .45s' }} />
-      )}
-      {phase === 'window' && !missing.window && (
-        <video key="window" src={ROOM_VIDEO.window} autoPlay muted loop playsInline preload="auto"
-          onPlaying={() => setShown(v => ({ ...v, window: true }))}
-          onError={() => setMissing(m => ({ ...m, window: true }))}
-          style={{ ...clipStyle, opacity: shown.window ? 1 : 0, transition: 'opacity .45s' }} />
+          style={{ ...clipStyle, opacity: shown.walk && !(phase === 'window' && shown.window && !missing.window) ? 1 : 0, transition: 'opacity .45s' }} />
       )}
       {/* warm the other clips so the tap is instant */}
       {phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
