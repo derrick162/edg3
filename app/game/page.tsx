@@ -21,6 +21,7 @@ import MessagePanel, { RevealPanel } from './MessagePanel';
 import PondGame from './PondGame';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
 import DailyOpener from './DailyOpener';
+import AfterCallScreen from './AfterCallScreen';
 import { localDayKey } from '@/lib/game/dailyOpener';
 import Onboarding from './Onboarding';
 import HomePanel from './HomePanel';
@@ -106,6 +107,7 @@ export default function GamePage() {
   const skyMood = state?.sky && state.sky.date === todayLocal ? state.sky.mood : null;
   // back from a call: a chime and the energy counting up, even when the call added no new item
   const [afterCall, setAfterCall] = useState<{ from: number; to: number; shown: number; line: string; name: string } | null>(null);
+  const [foldKey, setFoldKey] = useState(0);   // the room folds its sheet when this changes (back from a call)
   useEffect(() => {
     const p = state?.player; if (!p) return;
     const newest = (state?.calls ?? []).filter(c => c.status === 'answered').sort((a, b) => b.id - a.id)[0];
@@ -121,6 +123,7 @@ export default function GamePage() {
     const sky = state?.sky && state.sky.callId === newest.id ? state.sky.mood : null;
     const line = sky ? skyMoodLine(sky, isNight) : (state?.undiscovered ?? 0) > 0 ? place('Something is different in town. Go and have a look.', 'Something arrived for you. Have a look.') : `${p.avatarName} is glad you called.`;
     setAfterCall({ from, to, shown: from, line, name: p.avatarName });
+    if (ROOM_MODE) setFoldKey(k => k + 1);   // the room behind the after-call screen: sheet folded, what arrived in view
     // the chime needs the browser's audio; if it is still locked, play it on the first tap
     playUi('energy');
     window.setTimeout(() => { if (!audioReady()) window.addEventListener('pointerdown', () => playUi('energy'), { once: true }); }, 300);
@@ -131,7 +134,8 @@ export default function GamePage() {
     const t = window.setTimeout(() => setAfterCall(a => a ? { ...a, shown: Math.min(a.to, a.shown + 1) } : a), afterCall.shown === afterCall.from ? 600 : 220);
     return () => window.clearTimeout(t);
   }, [afterCall]);
-  useEffect(() => { if (!afterCall) return; const t = window.setTimeout(() => setAfterCall(null), 9000); return () => window.clearTimeout(t); }, [afterCall?.to, afterCall?.from]);
+  // the town's card fades by itself; the room's full screen waits for a tap
+  useEffect(() => { if (!afterCall || ROOM_MODE) return; const t = window.setTimeout(() => setAfterCall(null), 9000); return () => window.clearTimeout(t); }, [afterCall?.to, afterCall?.from]);
   useEffect(() => {
     if (panel !== 'home') return;
     let cancelled = false;
@@ -488,7 +492,7 @@ export default function GamePage() {
           onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onChat={() => setPanel('chat')}
           soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
           energy={state.player.energy} onEnergyTap={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }}
-          quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none'} />
+          quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none' || !!afterCall} foldKey={foldKey} />
       ) : renderer === '2d' ? (
         <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems2d}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
@@ -832,7 +836,11 @@ export default function GamePage() {
       {pondOpen && (
         <PondGame soundOn={soundOn} onClose={(banked) => { setPondOpen(false); if (banked) void load(false); if (soundOn) playUi('close'); }} />
       )}
-      {afterCall && (
+      {afterCall && ROOM_MODE && (
+        <AfterCallScreen name={afterCall.name} shown={afterCall.shown} gained={afterCall.to - afterCall.from} line={afterCall.line} hasNew={pending.length > 0}
+          onOpen={() => { setAfterCall(null); const newest = [...pending].sort((a, b) => b.id - a.id)[0]; if (newest) openCard(newest); }} onClose={() => setAfterCall(null)} />
+      )}
+      {afterCall && !ROOM_MODE && (
         <div onClick={() => setAfterCall(null)} style={{ position: 'absolute', top: 70, left: '50%', transform: 'translateX(-50%)', zIndex: 40, width: 'min(360px, calc(100% - 24px))' }}>
           <div className="glass-card" style={{ padding: '16px 18px', textAlign: 'center', background: 'rgba(17,17,24,0.92)', border: '1px solid rgba(250,204,21,0.45)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>After your call with {afterCall.name}</div>

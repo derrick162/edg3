@@ -23,6 +23,7 @@ export interface RoomProps {
   onCallNow: () => void; onHistory: () => void; onChat: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
   /** ⚡ in the top bar (Derrick, 2026-12-03: energy up top, the guide's row out of the Goals tab); tap for where it came from */ energy: number; onEnergyTap: () => void;
   /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
+  /** each increment folds the sheet to its title bar (back from a call: the room, and what arrived, come first) */ foldKey?: number;
 }
 
 const glass: React.CSSProperties = { background: 'rgba(12,14,24,0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.12)', color: '#f3ecdf' };
@@ -35,6 +36,7 @@ const iconBtn: React.CSSProperties = { ...glass, width: 40, height: 40, borderRa
 export default function Room(p: RoomProps) {
   const [tab, setTab] = useState<'goals' | 'reflections'>('goals');
   const [min, setMin] = useState(false);          // the sheet folded to its title bar, to see the room
+  useEffect(() => { if (p.foldKey) setMin(true); }, [p.foldKey]);
   const [sheetH, setSheetH] = useState(0);        // px the sheet covers, so the window button and cards sit above it
   const [phoneMenu, setPhoneMenu] = useState(false);
   const [profileReq, setProfileReq] = useState(0);  // tapping the guide chip opens her card in the Goals tab
