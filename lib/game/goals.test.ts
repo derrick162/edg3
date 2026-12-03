@@ -9,7 +9,7 @@ process.env.DB_PATH = ':memory:';
 
 const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
 const { GOAL_CATALOG, GOAL_CATEGORIES, goalById, buildStarterPlan, suggestedGoals, cleanAnswers } = await import('./onboarding');
-const { todaysGoals, completeGoal, planGoalsFor, ENERGY_BY_KIND, HOME_GOAL_MAX, recommendedGoals, setGoalPlan } = await import('./goals');
+const { todaysGoals, completeGoal, planGoalsFor, ENERGY_BY_KIND, HOME_GOAL_MAX, recommendedGoals, setGoalPlan, addBonusGoal, BONUS_GOAL_MAX } = await import('./goals');
 const { applyGameCallOutcome } = await import('./engine');
 const { scheduleGameCall } = await import('./calls');
 
@@ -92,6 +92,22 @@ describe('goal inventory', () => {
     const r = setGoalPlan(1, ['water', 'water', 'walk', 'made_up']);
     expect(r.ok).toBe(true); expect(planGoalsFor(1).map(g => g.id)).toEqual(['water', 'walk']);
     expect(todaysGoals(1).goals.map(g => g.id)).toEqual(['water', 'walk']);
+  });
+  it('after a clean sweep of a full list, "one more" adds a today-only extra that never joins the saved list', () => {
+    setGoalPlan(1, GOAL_CATALOG.filter(g => g.kind === 'check').slice(0, HOME_GOAL_MAX).map(g => g.id));
+    const plan = planGoalsFor(1).map(g => g.id); expect(plan.length).toBe(HOME_GOAL_MAX);
+    const extra = recommendedGoals(1)[0];
+    expect(addBonusGoal(1, extra.id).ok).toBe(false); // not before the list is done
+    for (const id of plan) completeGoal(1, id, 'check');
+    expect(addBonusGoal(1, extra.id).ok).toBe(true);
+    let v = todaysGoals(1);
+    expect(v.goals.length).toBe(HOME_GOAL_MAX + 1); expect(v.goals.at(-1)).toMatchObject({ id: extra.id, bonus: true, done: false });
+    expect(planGoalsFor(1).map(g => g.id)).toEqual(plan); expect(v.recommended).toEqual([]);
+    expect(completeGoal(1, extra.id, 'check')).toMatchObject({ ok: true, created: true });
+    v = todaysGoals(1); expect(v.recommended.length).toBeGreaterThan(0);
+    for (let i = 1; i < BONUS_GOAL_MAX; i++) { const r = recommendedGoals(1)[0]; expect(addBonusGoal(1, r.id).ok).toBe(true); completeGoal(1, r.id, r.kind === 'photo' ? 'photo' : 'check'); }
+    expect(todaysGoals(1).recommended).toEqual([]);
+    expect(addBonusGoal(1, 'call').ok).toBe(false);
   });
 });
 

@@ -13,7 +13,9 @@ import { reflectionById } from './reflections';
 export const ENERGY_BY_KIND: Record<GoalKind, number> = { call: 3, photo: 2, check: 1 };
 export const HOME_GOAL_MAX = 7;
 
-export interface TodayGoal extends Goal { done: boolean; doneAt: string | null; source: string | null }
+export interface TodayGoal extends Goal { done: boolean; doneAt: string | null; source: string | null; /** a today-only extra added after a clean sweep */ bonus?: boolean }
+/** Today-only extras a player can add once every goal is done (they never join the saved list). */
+export const BONUS_GOAL_MAX = 3;
 /** Goals whose completion tidies the living room today. */
 export const ROOM_CLEAN_GOALS = ['declutter', 'fold', 'bed', 'laundry', 'put_away'];
 
@@ -31,11 +33,36 @@ export function todayFor(userId: number): string {
   return todayInTz(u ? effectiveTimezone(u) : 'UTC');
 }
 
-/** Catalog goals not on the player's list, easiest first (check, then photo, then call); up to `n`. */
+/** Today's bonus goals (stored as the latest 'bonus_goals' event, valid only for its date). */
+export function bonusGoalsFor(userId: number, date = todayFor(userId)): Goal[] {
+  const e = gameQueries.lastEventOfType(userId, 'bonus_goals');
+  if (!e?.meta || e.meta.date !== date || typeof e.meta.ids !== 'string') return [];
+  const plan = new Set(planGoalsFor(userId).map(g => g.id));
+  const out: Goal[] = [];
+  for (const id of e.meta.ids.split(',')) { const g = goalById(id); if (g && g.kind !== 'call' && !plan.has(g.id) && !out.some(o => o.id === g.id)) out.push(g); }
+  return out.slice(0, BONUS_GOAL_MAX);
+}
+
+/** Catalog goals not on the player's list (or today's extras), easiest first; calls are left out (bonus goals are tap or photo); up to `n`. */
 export function recommendedGoals(userId: number, n = 3): Goal[] {
-  const have = new Set(planGoalsFor(userId).map(g => g.id));
+  const have = new Set([...planGoalsFor(userId), ...bonusGoalsFor(userId)].map(g => g.id));
   const rank: Record<GoalKind, number> = { check: 0, photo: 1, call: 2 };
-  return GOAL_CATALOG.filter(g => !have.has(g.id)).sort((a, b) => rank[a.kind] - rank[b.kind]).slice(0, n);
+  return GOAL_CATALOG.filter(g => !have.has(g.id) && g.kind !== 'call').sort((a, b) => rank[a.kind] - rank[b.kind]).slice(0, n);
+}
+
+/** "All done today. Up for one more?": add a today-only goal on top of the list. Only after a clean sweep. */
+export function addBonusGoal(userId: number, id: unknown): { ok: true } | { ok: false; error: string } {
+  if (typeof id !== 'string') return { ok: false, error: 'goal id required' };
+  const g = goalById(id);
+  if (!g || g.kind === 'call') return { ok: false, error: 'Pick a goal from the list' };
+  const date = todayFor(userId);
+  const plan = planGoalsFor(userId), bonus = bonusGoalsFor(userId, date);
+  if ([...plan, ...bonus].some(x => x.id === id)) return { ok: true };
+  if (bonus.length >= BONUS_GOAL_MAX) return { ok: false, error: `Up to ${BONUS_GOAL_MAX} extra goals a day` };
+  const doneIds = new Set(gameQueries.goalLogFor(userId, date).map(r => r.goal_id));
+  if (![...plan, ...bonus].every(x => doneIds.has(x.id))) return { ok: false, error: 'Finish today\'s goals first' };
+  gameQueries.recordEvent(userId, 'bonus_goals', { date, ids: [...bonus.map(b => b.id), id].join(',') });
+  return { ok: true };
 }
 
 /** Replace the player's goal list with catalog ids (deduped, unknown ids dropped, 1…HOME_GOAL_MAX). Custom goals are not a thing yet. */
@@ -56,14 +83,15 @@ export interface GoalsView { date: string; energy: number; goals: TodayGoal[]; r
 export function todaysGoals(userId: number): GoalsView {
   const date = todayFor(userId);
   const log = new Map(gameQueries.goalLogFor(userId, date).map(r => [r.goal_id, r]));
-  const goals = planGoalsFor(userId).map(g => { const r = log.get(g.id); return { ...g, done: !!r, doneAt: r?.created_at ?? null, source: r?.source ?? null }; });
+  const withLog = (g: Goal, bonus: boolean): TodayGoal => { const r = log.get(g.id); return { ...g, done: !!r, doneAt: r?.created_at ?? null, source: r?.source ?? null, ...(bonus ? { bonus: true } : {}) }; };
+  const goals = [...planGoalsFor(userId).map(g => withLog(g, false)), ...bonusGoalsFor(userId, date).map(g => withLog(g, true))];
   const inFlight = gameQueries.inFlightCall(userId);
   // which goal the in-flight call belongs to (the plain daily call counts as the 'call' goal) so only that row says Calling…
   const callingGoalId = inFlight ? (inFlight.goal_id ?? 'call') : null;
   const allDone = goals.length > 0 && goals.every(g => g.done);
   const have = new Set(goals.map(g => g.id));
   return { date, energy: gameQueries.getEnergy(userId), goals, roomClean: ROOM_CLEAN_GOALS.some(id => log.has(id)), callingGoalId,
-    recommended: allDone ? recommendedGoals(userId) : [], catalog: GOAL_CATALOG.map(g => ({ ...g, inPlan: have.has(g.id) })), max: HOME_GOAL_MAX,
+    recommended: allDone && goals.filter(g => g.bonus).length < BONUS_GOAL_MAX ? recommendedGoals(userId) : [], catalog: GOAL_CATALOG.map(g => ({ ...g, inPlan: goals.some(t => t.id === g.id && !t.bonus) })), max: HOME_GOAL_MAX,
     suggested: suggestedGoals(gameQueries.getOnboarding(userId)?.answers ?? {}).map(g => g.id), categories: GOAL_CATEGORIES,
     reflectionsDone: [...log.keys()].filter(k => k.startsWith('reflection:')).map(k => k.slice('reflection:'.length)) };
 }
@@ -74,7 +102,7 @@ export type CompleteResult = { ok: true; created: boolean; energy: number; gaine
 export function completeGoal(userId: number, goalId: string, source: 'call' | 'photo' | 'check', refId: number | null = null): CompleteResult {
   const goal = goalById(goalId);
   if (!goal) return { ok: false, error: 'Unknown goal' };
-  if (!planGoalsFor(userId).some(g => g.id === goalId)) return { ok: false, error: 'That goal is not on your list today' };
+  if (!planGoalsFor(userId).some(g => g.id === goalId) && !bonusGoalsFor(userId).some(g => g.id === goalId)) return { ok: false, error: 'That goal is not on your list today' };
   if (source === 'check' && goal.kind !== 'check') return { ok: false, error: goal.kind === 'photo' ? 'This one needs a photo' : 'This one is a call' };
   const date = todayFor(userId);
   const created = gameQueries.logGoal(userId, date, goalId, source, refId);
