@@ -162,6 +162,7 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
       return { tile, w, h, dpr };
     };
     let dims = fit();
+    let fittedRows = runRef.current.def.rows.length;
     const ro = new ResizeObserver(() => { dims = fit(); });
     ro.observe(host);
 
@@ -290,6 +291,8 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
     const tick = (now: number) => {
       const run = runRef.current;
       const dt = Math.min(0.05, (now - last) / 1000); last = now; wall += dt;
+      // later levels add rows of water; resize so the start bank (and the frog on it) stays on screen
+      if (run.def.rows.length !== fittedRows) { fittedRows = run.def.rows.length; dims = fit(); }
       if (!run.over) {
         run.t += dt;
         if (run.hop) { run.hop.u += dt; if (run.hop.u >= HOP_DUR) land(run); }
