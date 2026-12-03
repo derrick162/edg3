@@ -1,5 +1,5 @@
 /**
- * Goal icons (2026-12-03): Derrick's brushed silver and muted copper set, cut from design/icons/goals-icon-sheet.webp
+ * Goal icons (2026-12-03): Derrick's brushed silver and muted copper set, cut from the sheets in design/icons (export-icons.py)
  * into public/game/art/icons (transparent 96 x 96 PNGs, shown at 24 px). Mapped by goal id, never by the label, so
  * copy changes and reordering do not break it. Goals without a custom icon keep their emoji.
  */
@@ -9,6 +9,13 @@ const GOAL_ICON_BY_ID: Record<string, string> = {
   step_out: '/game/art/icons/goal-step-out.png',    // the open door with a sunrise: step outside once
   squats: '/game/art/icons/goal-squats.png',        // the squat figure: 5 squats
   put_away: '/game/art/icons/goal-put-away.png',    // the open storage box: put away one thing
+  // sheet 3 (2026-12-03): the starter goals
+  photo: '/game/art/icons/goal-photo.png',          // the camera: take one photo of your day
+  walk: '/game/art/icons/goal-walk.png',            // the walking figure: take a walk
+  teeth: '/game/art/icons/goal-teeth.png',          // the toothbrush: brush my teeth
+  water: '/game/art/icons/goal-water.png',          // the tumbler: drink a glass of water
+  breaths: '/game/art/icons/goal-breaths.png',      // wind lines over a leaf: take 3 deep breaths
+  happy: '/game/art/icons/goal-happy.png',          // the sun with a smile: do one thing that makes me happy
 };
 /** The notebook with a checkmark: the All goals list. */
 export const ALL_GOALS_ICON = '/game/art/icons/goal-all.png';
