@@ -7,6 +7,7 @@
  * bottom sheet. Private call content (what the player actually said) never appears here; it is
  * only on the reveal card after the player walks up to the thing.
  */
+import { useEffect, useRef } from 'react';
 import type { WorldStateItem } from '@/lib/game/engine';
 
 export interface MessagePanelProps {
@@ -72,13 +73,19 @@ export interface RevealPanelProps {
 
 /** The post-call reveal card as one translucent panel beside Vinyl (desktop) or a bottom sheet (phone). */
 export function RevealPanel(p: RevealPanelProps) {
+  // On phones the ✦ button opens this card on pointer-down, and the same finger's lift lands on "Nice"
+  // (same corner) as a click, closing the card at once. Only close for a press that started on the card.
+  const pressedHere = useRef(false);
+  const openedAt = useRef(0);
+  useEffect(() => { if (p.open) { openedAt.current = Date.now(); pressedHere.current = false; } }, [p.open, p.title]);
+  const guardedClose = () => { if (pressedHere.current && Date.now() - openedAt.current > 300) p.onClose(); pressedHere.current = false; };
   if (!p.open) return null;
   const docked = p.docked && p.anchor;
   const style: React.CSSProperties = docked
     ? dockedStyle(p.anchor!, 300, 230, 150)
     : { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: '18px 18px 0 0', padding: '14px 16px calc(16px + env(safe-area-inset-bottom))', zIndex: 8 };
   return (
-    <div role="dialog" aria-label={p.title} style={{ ...SURFACE, ...style }} data-testid="reveal-panel">
+    <div role="dialog" aria-label={p.title} style={{ ...SURFACE, ...style }} data-testid="reveal-panel" onPointerDown={() => { pressedHere.current = true; }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
         <div style={{ fontSize: 30, lineHeight: 1, flex: 'none' }}>{p.icon}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -90,7 +97,7 @@ export function RevealPanel(p: RevealPanelProps) {
         </div>
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
-        <button type="button" onClick={p.onClose} style={{ padding: '8px 16px', borderRadius: 12, border: '1px solid rgba(255, 214, 120, 0.55)', background: 'linear-gradient(180deg, rgba(255, 205, 100, 0.22), rgba(255, 180, 60, 0.12))', color: '#ffe3a3', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Nice</button>
+        <button type="button" onClick={guardedClose} style={{ padding: '8px 16px', borderRadius: 12, border: '1px solid rgba(255, 214, 120, 0.55)', background: 'linear-gradient(180deg, rgba(255, 205, 100, 0.22), rgba(255, 180, 60, 0.12))', color: '#ffe3a3', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Nice</button>
       </div>
     </div>
   );

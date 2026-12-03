@@ -347,20 +347,22 @@ export default function GamePage() {
       // the caption stays until "Back to the chair" (no fade timer)
     });
   }, [speak, stopVoice, prepareWindowLine]);
+  const openCardId = useRef<number | null>(null);
   const openCard = useCallback((item: WorldStateItem) => {
+    openCardId.current = item.id;
     setCard(item); setPanel('none');
     setReflection(null);
     if (item.kind !== 'avatar' && item.id < 1_000_000) {
       setReflectionLoading(true);
       fetch(`/api/game/items/${item.id}/reflection`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((j: { text: string; button?: string | null; voiceUrl: string | null } | null) => {
-        if (!j) return; setReflection({ id: item.id, text: j.text, button: j.button ?? null, voiceUrl: j.voiceUrl }); speak(j.text, j.voiceUrl);
+        if (!j) return; setReflection({ id: item.id, text: j.text, button: j.button ?? null, voiceUrl: j.voiceUrl }); if (openCardId.current === item.id) speak(j.text, j.voiceUrl); /* never talk over a closed card */
       }).catch(() => null).finally(() => setReflectionLoading(false));
     }
     if (soundOn) { playUi('open'); loopStopRef.current?.(); if (item.loop) loopStopRef.current = playLoop(item.loop as Parameters<typeof playLoop>[0]); }
     void discover(item);
   }, [soundOn, discover]);
 
-  const closeCard = () => { setCard(null); setVisitItemId(null); stopVoice(); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
+  const closeCard = () => { openCardId.current = null; setCard(null); setVisitItemId(null); stopVoice(); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
   /** Storage → Look: bring the item back to where it stood, walk the companion there, then open its card (with the voice). */
   const lookAtStored = (item: WorldStateItem) => {
     setPanel('none');
