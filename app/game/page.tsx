@@ -53,8 +53,9 @@ function pickRenderer(): '3d' | '2d' {
   } catch { return '2d'; }
 }
 import Room from './Room';
+import { GuideScreen } from './GuideCard';
 import { homeOnly, place, GUIDE_AVATAR_ID, roleWord } from '@/lib/game/mode';
-import { Bolt, Label, ICON } from './GoalIcon';
+import { Bolt, Label, LedgerIcon, ICON } from './GoalIcon';
 /** The room is the experience (Derrick, 2026-12-03); the town comes back with NEXT_PUBLIC_ZONE3_TOWN=1. */
 const ROOM_MODE = homeOnly();
 
@@ -73,7 +74,7 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'guide' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
   const [doorMode, setDoorMode] = useState<'mailbox' | 'invite'>('invite');   // the ✉️ panel: opened at the mailbox (read the newest letter) or from Milestones / Home (invites)
   // visiting another town (Milestones → Visit another town): the plaza's items stay home; residents' doors can be knocked
   const [visiting, setVisiting] = useState<TownDef | null>(() => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visit') === 'harbour' ? HARBOUR : null);   // dev: ?visit=harbour starts in the Harbour
@@ -96,7 +97,7 @@ export default function GamePage() {
   // tap ⚡: every way the energy was earned (and spent)
   const [energyOpen, setEnergyOpen] = useState(false);
   const [openerDone, setOpenerDone] = useState<string | null>(null);   // the daily opener's key once Start today was tapped
-  const [ledger, setLedger] = useState<{ balance: number; earned: number; spent: number; entries: Array<{ date: string; emoji: string; label: string; amount: number }> } | { error: true } | null>(null);
+  const [ledger, setLedger] = useState<{ balance: number; earned: number; spent: number; entries: Array<{ date: string; emoji: string; label: string; amount: number; kind?: string; goalId?: string }> } | { error: true } | null>(null);
   const [roomClean, setRoomClean] = useState(true);
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
   const [homePhotos, setHomePhotos] = useState<string[]>([]);
@@ -476,7 +477,7 @@ export default function GamePage() {
           pending={pending} onOpenItem={(it) => openCard(it)}
           view={homeView} windowLine={windowLine} onToggleWindow={toggleWindow}
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
-          onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')}
+          onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onGuide={() => setPanel(p => p === 'guide' ? 'none' : 'guide')}
           soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
           energy={state.player.energy} onEnergyTap={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }}
           quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none' || !!afterCall} foldKey={foldKey} />
@@ -598,7 +599,7 @@ export default function GamePage() {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : place('New in town', 'New in your room')}</div>
               <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
-              {card.note && <p style={{ margin: '0 0 8px', color: '#fbbf24', fontStyle: 'italic' }}>Because you said: “{card.note}”</p>}
+              {card.note && <p style={{ margin: '0 0 8px', color: 'var(--z3-energy)', fontStyle: 'italic' }}>Because you said: “{card.note}”</p>}
               <p style={{ margin: 0, color: 'var(--edg-fg-soft)' }}>{reflection?.id === card.id ? reflection.text : reflectionLoading ? `${avatarName} is thinking about this…` : (card.interact ?? card.desc)}</p>
               {reflection?.id === card.id && reflection.voiceUrl && <button type="button" className="btn-secondary" style={{ marginTop: 8, padding: '4px 10px', fontSize: 12 }} onClick={() => speak(reflection.text, reflection.voiceUrl)}>🔊 Hear {avatarName} again</button>}
               {card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) && (
@@ -640,6 +641,7 @@ export default function GamePage() {
           }} />
       )}
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
+      {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} onClose={() => setPanel('none')} />}
       {gardenCard === 'plant' && (
         <Modal onClose={() => setGardenCard(null)} title="🌱 Your garden">
           <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.5 }}>A raised bed, right by your door. Plant it and it grows a little every day for ten days, whether you come by or not.</p>
@@ -770,7 +772,7 @@ export default function GamePage() {
                   <>
                     <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
                       {[['You have', ledger.balance], ['Earned', ledger.earned], ['Spent', ledger.spent]].map(([k, v]) => (
-                        <div key={k as string} style={{ flex: 1, padding: '10px 12px', borderRadius: 12, background: 'rgba(250,204,21,0.08)', border: '1px solid rgba(250,204,21,0.22)', textAlign: 'center' }}>
+                        <div key={k as string} style={{ flex: 1, padding: '10px 12px', borderRadius: 12, background: 'var(--z3-energy-tint)', border: '1px solid var(--z3-energy-border)', textAlign: 'center' }}>
                           <div style={{ fontSize: 12, color: 'var(--muted)' }}>{k}</div><div style={{ fontSize: 22, fontWeight: 800 }}><Bolt size={20} /> {v}</div>
                         </div>
                       ))}
@@ -781,9 +783,9 @@ export default function GamePage() {
                         <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '4px 0 6px' }}>{dayLabel(d)}</div>
                         {list.map((e, i) => (
                           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                            <span style={{ fontSize: 18, width: 24, textAlign: 'center' }}>{e.emoji}</span>
+                            <LedgerIcon kind={e.kind} goalId={e.goalId} emoji={e.emoji} size={24} />
                             <span style={{ flex: 1, fontSize: 14 }}>{e.label}</span>
-                            <b style={{ color: e.amount >= 0 ? '#facc15' : '#f87171', fontSize: 14 }}>{e.amount >= 0 ? '+' : ''}{e.amount}<Bolt /></b>
+                            <b style={{ color: e.amount >= 0 ? 'var(--z3-energy)' : '#f87171', fontSize: 14 }}>{e.amount >= 0 ? '+' : ''}{e.amount}<Bolt /></b>
                           </div>
                         ))}
                       </div>
@@ -821,10 +823,10 @@ export default function GamePage() {
       )}
       {afterCall && !ROOM_MODE && (
         <div onClick={() => setAfterCall(null)} style={{ position: 'absolute', top: 70, left: '50%', transform: 'translateX(-50%)', zIndex: 40, width: 'min(360px, calc(100% - 24px))' }}>
-          <div className="glass-card" style={{ padding: '16px 18px', textAlign: 'center', background: 'rgba(17,17,24,0.92)', border: '1px solid rgba(250,204,21,0.45)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
+          <div className="glass-card" style={{ padding: '16px 18px', textAlign: 'center', background: 'rgba(17,17,24,0.92)', border: '1px solid var(--z3-energy-border)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>After your call with {afterCall.name}</div>
             <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 1.1, margin: '6px 0 2px' }}>⚡ {afterCall.shown}</div>
-            <div style={{ fontSize: 15, color: '#facc15', fontWeight: 700 }}>{afterCall.to > afterCall.from ? `+${afterCall.to - afterCall.from} energy` : 'Energy saved'}</div>
+            <div style={{ fontSize: 15, color: 'var(--z3-energy)', fontWeight: 700 }}>{afterCall.to > afterCall.from ? `+${afterCall.to - afterCall.from} energy` : 'Energy saved'}</div>
             <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.9)', marginTop: 8 }}>{afterCall.line}</div>
           </div>
         </div>

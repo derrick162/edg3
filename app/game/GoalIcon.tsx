@@ -147,6 +147,13 @@ export function ChipLabel({ id, emoji, children }: { id: string; emoji: string; 
   return <Label icon={src} size={15} gap={6}>{children}</Label>;
 }
 
+/** A row of the energy breakdown: the goal's icon, the gift, the microphone for a reflection; the emoji where no icon exists (pond, letters, milestones, adjustments). */
+export function LedgerIcon({ kind, goalId, emoji, size = 24 }: { kind?: string; goalId?: string; emoji: string; size?: number }) {
+  const src = kind === 'goal' && goalId ? GOAL_ICON_BY_ID[goalId] : kind === 'gift' ? ICON.gift : kind === 'reflection' ? ICON.microphone : undefined;
+  if (!src) return <span aria-hidden="true" style={{ fontSize: size * 0.75, width: size, textAlign: 'center', flex: 'none' }}>{emoji}</span>;
+  return <Icon src={src} size={size} />;
+}
+
 /** The energy bolt inline in a line of text ("+3 ⚡" becomes +3 and the bolt). */
 export function Bolt({ size = 14 }: { size?: number }) {
   return <Icon src={ICON.energyBolt} size={size} style={{ display: 'inline-block', verticalAlign: '-0.15em', marginLeft: 3 }} />;

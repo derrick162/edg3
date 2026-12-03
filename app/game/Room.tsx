@@ -21,7 +21,7 @@ export interface RoomProps {
   /** things from calls not opened yet (the welcome gift included) */ pending: WorldStateItem[]; onOpenItem: (item: WorldStateItem) => void;
   view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
   homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
-  onCallNow: () => void; onHistory: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
+  onCallNow: () => void; onHistory: () => void; /** the guide chip: her card as a screen of its own (Derrick, 2026-12-03) */ onGuide: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
   /** ⚡ in the top bar (Derrick, 2026-12-03: energy up top, the guide's row out of the Goals tab); tap for where it came from */ energy: number; onEnergyTap: () => void;
   /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
   /** each increment folds the sheet to its title bar (back from a call: the room, and what arrived, come first) */ foldKey?: number;
@@ -40,7 +40,6 @@ export default function Room(p: RoomProps) {
   useEffect(() => { if (p.foldKey) setMin(true); }, [p.foldKey]);
   const [sheetH, setSheetH] = useState(0);        // px the sheet covers, so the window button and cards sit above it
   const [phoneMenu, setPhoneMenu] = useState(false);
-  const [profileReq, setProfileReq] = useState(0);  // tapping the guide chip opens her card in the Goals tab
   // ⚡ pulses when it goes up (a goal ticked, a call answered)
   const prevEnergy = useRef(p.energy);
   const [pulse, setPulse] = useState(false);
@@ -124,7 +123,7 @@ export default function Room(p: RoomProps) {
 
       {/* top bar */}
       <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
-        <button type="button" title={`About ${p.avatarName}`} onClick={() => { setMin(false); setTab('goals'); setProfileReq(n => n + 1); }}
+        <button type="button" title={`About ${p.avatarName}`} onClick={p.onGuide}
           style={{ ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px 5px 5px', borderRadius: 999, fontSize: 13, minWidth: 0, cursor: 'pointer', font: 'inherit' }}>
           <img src={`/game/avatars/h${p.avatarId.slice(1)}.webp`} alt="" width={28} height={28} style={{ width: 28, height: 28, borderRadius: 14, objectFit: 'cover', flex: 'none' }} />
           <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{p.avatarName}</span>
@@ -161,7 +160,7 @@ export default function Room(p: RoomProps) {
           </div>
         )}
         {first && p.view === 'room' && (
-          <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'rgba(250,204,21,0.45)' }}>
+          <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'var(--z3-energy-border)' }}>
             <Icon src={isGift ? ICON.gift : ICON.newFromCall} size={30} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{isGift ? `Something arrived for you, ${p.firstName}.` : `Something new from your call.`}</div>
@@ -188,7 +187,7 @@ export default function Room(p: RoomProps) {
         {!min && (
           <div style={{ overflowY: 'auto', padding: '0 12px 14px', minHeight: 0 }}>
             {tab === 'goals' ? (
-              <HomePanel key={p.homeKey} embedded room profileRequest={profileReq} avatarId={p.avatarId} avatarName={p.avatarName} firstName={p.firstName} inFlight={p.inFlight} busy={p.busy}
+              <HomePanel key={p.homeKey} embedded room avatarId={p.avatarId} avatarName={p.avatarName} firstName={p.firstName} inFlight={p.inFlight} busy={p.busy}
                 onClose={() => setMin(true)} onCall={p.onCall} onPhoto={p.onPhoto} onCaptures={() => {}} onStorage={() => {}} storedCount={0}
                 onReflections={() => setTab('reflections')} onEnergy={p.onEnergy} />
             ) : (

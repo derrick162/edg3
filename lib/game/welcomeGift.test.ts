@@ -58,7 +58,7 @@ describe('welcome gift', () => {
     expect(openWelcomeGift(1, r.id!)).toEqual({ gained: 0, energy: WELCOME_GIFT_ENERGY });
     expect(openWelcomeGift(1, 999)).toEqual({ gained: 0, energy: WELCOME_GIFT_ENERGY });
     const ledger = energyLedger(1);
-    expect(ledger.entries.find(e => /welcome gift from Vinyl/.test(e.label))).toMatchObject({ amount: WELCOME_GIFT_ENERGY });
+    expect(ledger.entries.find(e => /welcome gift from Vinyl/.test(e.label))).toMatchObject({ amount: WELCOME_GIFT_ENERGY, kind: 'gift' });
     expect(ledger.balance).toBe(WELCOME_GIFT_ENERGY);
   });
 
