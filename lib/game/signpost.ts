@@ -5,7 +5,7 @@
  */
 export const SIGNPOST_LINES: readonly string[] = [
   'It looks like these roads lead somewhere. I hope we find out soon where to.',
-  'No names on the signs yet. I have a feeling they fill in as we go.',
+  'No names on the signs yet. I like guessing where each one goes.',
   'Every one of these roads goes somewhere. One day I would like to walk them all with you.',
   'Blank signs. I like that. It means the places are still ours to find.',
   'Someone put this here for a reason. I wonder who, and I wonder where they went.',

@@ -29,7 +29,7 @@ export interface MessagePanelProps {
 
 /** Non-private copy for the update: kinds and names only, never the echo of the call. */
 export function updateCopy(avatarName: string, pending: WorldStateItem[], callTime: string, inFlight: boolean): { title: string; body: string; action: { label: string; kind: 'town' | 'avatar' | 'ambient' | 'call' } | null; target: WorldStateItem | null } {
-  if (inFlight) return { title: `${avatarName} is calling`, body: `Pick up: one question, up to three minutes. ${avatarName} will have something for you after.`, action: null, target: null };
+  if (inFlight) return { title: `${avatarName} is calling`, body: `Pick up: one question, and talk for as long as you like. ${avatarName} will have something for you after.`, action: null, target: null };
   if (!pending.length) return { title: 'All quiet', body: `Nothing new since the last call. ${avatarName} calls at ${callTime}, or call now and see what changes.`, action: { label: '📞 Call me now', kind: 'call' }, target: null };
   // the welcome gift is not from a call: it was left on the doorstep
   const gift = pending.find(i => i.itemId === WELCOME_GIFT.id);

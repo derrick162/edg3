@@ -38,10 +38,11 @@ export interface InterpretContext {
 
 /** Template chat summary when the model gives none. Mysterious on purpose. */
 export function fallbackSummary(echo: string | null, avatarName = 'I'): string {
-  const who = avatarName === 'I' ? 'I' : avatarName;
+  // written by the companion in the first person: the companion made the call
+  void avatarName;
   return echo
-    ? `Edge told me you talked about ${echo}. ${who === 'I' ? "I've" : `${who} has`} got a feeling something around here is about to be a little different. Come take a look.`
-    : `Edge and you talked today. Something around here feels a little different. Come take a look.`;
+    ? `You told me about ${echo}. I've got a feeling something around here is about to be a little different. Come take a look.`
+    : `We talked today. Something around here feels a little different. Come take a look.`;
 }
 
 const WORD_RE = /[a-z0-9&'+]+/g;

@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { MILESTONES } from './milestones';
+import { fallbackSummary } from './interpret';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
 const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\bpet\b/i, /\boverlook\b/i, /\btrail\b/i];
@@ -30,6 +31,17 @@ describe('game text matches the game', () => {
     const src = readFileSync('app/game/Onboarding.tsx', 'utf8');
     expect(src).toMatch(/g\.text\.replace\('\{avatar\}', avatarName\)/);
     expect(src).not.toMatch(/<span>\{g\.text\}<\/span>/);
+  });
+  it('the companion makes the calls, not Edge (daily copy check 2026-12-03)', () => {
+    expect(fallbackSummary('the piano', 'Vinyl')).not.toMatch(/\bEdge\b/);
+    expect(fallbackSummary(null, 'Vinyl')).not.toMatch(/\bEdge\b/);
+    for (const f of ['app/game/Onboarding.tsx', 'app/game/MessagePanel.tsx', 'app/api/game/setup/route.ts', 'lib/game/onboarding.ts']) {
+      const src = readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+      expect({ file: f, edge: /\bEdge (calls|needs|told)|helps Edge\b/.test(src) }).toMatchObject({ edge: false });
+    }
+  });
+  it('calls have no three-minute limit any more, so no text promises one', () => {
+    expect(readFileSync('app/game/MessagePanel.tsx', 'utf8')).not.toMatch(/three minutes/);
   });
   it('players never see the word "avatar" in the game\'s visible text (it is their companion)', () => {
     for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx', 'app/game/PondGame.tsx']) {
