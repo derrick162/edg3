@@ -207,3 +207,18 @@ Derrick: the purple has to go. The game's accent is now the icons' copper. A `.z
 gradient, glows, focus ring, `--text-accent`) as copper, and `app/game/layout.tsx` wraps the game in it (the friend's
 door page too). Primary buttons: `#bd7753 → #955840` with cream `#f8f1e4` text. The v1 dashboard is outside the scope
 and keeps its indigo. The amber `#fbbf24` on energy numbers and the opener's last word stays (brand amber).
+
+## Update, later again: sheets 7 to 11 (the screen furniture and thirty goals)
+
+Derrick sent sheets 7 to 11 as a zip (`design/icons/sheet-7-furniture.png`, `sheet-8-goals.png` .. `sheet-11-goals.png`).
+Contact sheet on dark: `audit/icons-sheets-7-11-contact.png`. Now custom: the settings gear, Video and Switch camera
+in the capture screen, Pause / Resume daily calls in the settings sheet, and 30 more goals (`survive`, `warm_drink`,
+`mirror`, `shower`, `clothes`, `lights_out`, `phone_away_bed`, `warm_screen`, `same_wake`, `long_walk`, `stretch`,
+`pushups`, `jacks`, `stairs`, `dance`, `yoga`, `helping_hand`, `fond_memory`, `pet`, `fold`, `laundry`, `dishes`,
+`plants`, `proud`, `create`; with a picture reused for `face`, `no_scroll`, `gentle_move`, `mood_song`, `thank_someone`,
+`good_news`, `sheets`, `phone_free_meal`, `meal`, `declutter`). 49 of the 78 catalog goals have an icon.
+
+Still emoji: 29 goals (cares_person 🧑, stand10 🧍, just_be 🐣, gratitude_sleep 😊, crunches 🔥, message 💬,
+tell_parent 👵, hug 🫂, family_time 👨‍👩‍👧, notice_three 👀, trash_walk 🗑️, no_youtube_late 🎥, sit_still 🪑,
+trash_out 🚮, vacuum 🌀, bathroom 🚽, closet ✨, desk 🖥️, upbringing 🌱, month_challenge 📐, learn_one 💡, and the rest),
+the 54 reflection rows, the welcome answer pills, the energy breakdown lines, the recording dot ●.

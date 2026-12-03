@@ -155,11 +155,11 @@ export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: 
         <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
           {(VIDEO_ENABLED ? (['photo', 'video'] as const) : (['photo'] as const)).map(m => (
             <button key={m} type="button" className={mode === m ? 'btn-primary' : 'btn-secondary'} style={{ padding: '6px 12px', fontSize: 13 }} disabled={recording} onClick={() => setMode(m)}>
-              {m === 'photo' ? <Label icon={ICON.camera} size={16}>Photo</Label> : '🎥 Video'}
+              {m === 'photo' ? <Label icon={ICON.camera} size={16}>Photo</Label> : <Label icon={ICON.video} size={16}>Video</Label>}
             </button>
           ))}
           <div style={{ flex: 1 }} />
-          <button type="button" className="btn-secondary" style={{ padding: '6px 12px', fontSize: 13 }} disabled={recording} onClick={() => setFacing(f => f === 'user' ? 'environment' : 'user')} title="Switch camera">🔄</button>
+          <button type="button" className="btn-secondary" style={{ padding: '6px 12px', fontSize: 13 }} disabled={recording} onClick={() => setFacing(f => f === 'user' ? 'environment' : 'user')} title="Switch camera" aria-label="Switch camera"><Icon src={ICON.cameraSwitch} size={18} /></button>
         </div>
       )}
 
@@ -276,7 +276,7 @@ export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onCl
                 ? <img src={`/api/game/captures/${r.id}`} alt={r.note ?? 'Photo'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <video src={`/api/game/captures/${r.id}`} controls playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </div>
-            <div style={{ fontSize: 12, marginTop: 6 }}>{r.kind === 'photo' ? <Icon src={ICON.camera} size={14} style={{ display: 'inline-block', verticalAlign: 'middle' }} /> : '🎥'} {when(r.createdAt)}{r.durationMs != null ? ` · ${formatDuration(r.durationMs / 1000)}` : ''}</div>
+            <div style={{ fontSize: 12, marginTop: 6 }}>{r.kind === 'photo' ? <Icon src={ICON.camera} size={14} style={{ display: 'inline-block', verticalAlign: 'middle' }} /> : <Icon src={ICON.video} size={14} style={{ display: 'inline-block', verticalAlign: 'middle' }} />} {when(r.createdAt)}{r.durationMs != null ? ` · ${formatDuration(r.durationMs / 1000)}` : ''}</div>
             {r.note && <div style={{ fontSize: 12, color: 'var(--edg-fg-soft)', marginTop: 2 }}>{r.note}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
               <span style={{ fontSize: 11, color: 'var(--muted)' }}>{r.note ?? ''}</span>

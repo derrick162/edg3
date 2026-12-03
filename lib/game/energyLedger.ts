@@ -13,7 +13,9 @@ import { avatarById } from './catalog';
 import { POND_GOAL_ID, pondEnergy } from './pond';
 import { WELCOME_GIFT_ENERGY, WELCOME_GIFT_GOAL_ID } from './welcomeGift';
 
-export interface LedgerEntry { date: string; emoji: string; label: string; amount: number }
+/** `kind` + `goalId` (2026-12-03) let the panel draw the silver-and-copper icon; `emoji` stays as the fallback. */
+export type LedgerKind = 'goal' | 'pond' | 'letter' | 'gift' | 'reflection' | 'milestone' | 'adjust';
+export interface LedgerEntry { date: string; emoji: string; label: string; amount: number; kind: LedgerKind; goalId?: string }
 export interface EnergyLedger { balance: number; earned: number; spent: number; entries: LedgerEntry[] }
 
 export function energyLedger(userId: number): EnergyLedger {
@@ -23,30 +25,30 @@ export function energyLedger(userId: number): EnergyLedger {
   for (const r of gameQueries.goalLogAll(userId)) {
     if (r.goal_id === POND_GOAL_ID) {
       const n = pondEnergy(r.ref_id ?? 0); if (n <= 0) continue;
-      entries.push({ date: r.date, emoji: '🐸', label: `Pond game: crossed ${n === 1 ? '1 level' : `${n} levels`}`, amount: n });
+      entries.push({ kind: 'pond', date: r.date, emoji: '🐸', label: `Pond game: crossed ${n === 1 ? '1 level' : `${n} levels`}`, amount: n });
     } else if (r.goal_id.startsWith(LETTER_GOAL_PREFIX)) {
       const l = doorQueries.getLetter(userId, Number(r.goal_id.slice(LETTER_GOAL_PREFIX.length)));
-      entries.push({ date: r.date, emoji: '✉️', label: `A letter from ${l?.friend_name ?? 'a friend'}`, amount: LETTER_ENERGY });
+      entries.push({ kind: 'letter', date: r.date, emoji: '✉️', label: `A letter from ${l?.friend_name ?? 'a friend'}`, amount: LETTER_ENERGY });
     } else if (r.goal_id === WELCOME_GIFT_GOAL_ID) {
-      entries.push({ date: r.date, emoji: '🎁', label: `Your welcome gift from ${companion}`, amount: WELCOME_GIFT_ENERGY });
+      entries.push({ kind: 'gift', date: r.date, emoji: '🎁', label: `Your welcome gift from ${companion}`, amount: WELCOME_GIFT_ENERGY });
     } else if (r.goal_id.startsWith('reflection:')) {
       const ref = reflectionById(r.goal_id.slice('reflection:'.length)); if (!ref) continue;
-      entries.push({ date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });
+      entries.push({ kind: 'reflection', date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });
     } else {
       const g = goalById(r.goal_id); if (!g) continue;
       const how = r.source === 'photo' ? ' (photo)' : r.source === 'call' ? ' (on a call)' : '';
-      entries.push({ date: r.date, emoji: g.emoji, label: g.text.replace('{avatar}', companion) + how, amount: g.energy });
+      entries.push({ kind: 'goal', goalId: g.id, date: r.date, emoji: g.emoji, label: g.text.replace('{avatar}', companion) + how, amount: g.energy });
     }
   }
   for (const m of gameQueries.milestonesUnlocked(userId)) {
     if (m.via !== 'energy') continue;
     const ms = milestoneById(m.milestone_id); if (!ms || !ms.cost) continue;
-    entries.push({ date: m.unlocked_at.slice(0, 10), emoji: ms.emoji, label: `Opened early: ${ms.title}`, amount: -ms.cost });
+    entries.push({ kind: 'milestone', date: m.unlocked_at.slice(0, 10), emoji: ms.emoji, label: `Opened early: ${ms.title}`, amount: -ms.cost });
   }
   entries.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const balance = gameQueries.getEnergy(userId);
   const sum = entries.reduce((n, e) => n + e.amount, 0);
-  if (sum !== balance) entries.push({ date: '', emoji: '🧮', label: 'Earlier adjustments', amount: balance - sum });
+  if (sum !== balance) entries.push({ kind: 'adjust', date: '', emoji: '🧮', label: 'Earlier adjustments', amount: balance - sum });
   return {
     balance,
     earned: entries.filter(e => e.amount > 0).reduce((n, e) => n + e.amount, 0),
