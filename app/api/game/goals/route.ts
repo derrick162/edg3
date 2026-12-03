@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
-import { todaysGoals, completeGoal, setGoalPlan } from '@/lib/game/goals';
+import { todaysGoals, completeGoal, setGoalPlan, addBonusGoal } from '@/lib/game/goals';
 
 // GET  /api/game/goals — today's Home goals (from the starter plan) with done flags + the avatar's energy.
 // POST /api/game/goals { goalId, source: 'check' | 'photo', captureId? } — complete a goal (idempotent per day);
 //      call goals complete themselves when the call is answered.
+// POST /api/game/goals { bonusId } — after every goal is done, add a today-only extra goal; returns the view.
 // PUT  /api/game/goals { ids: string[] } — set the goal list from the catalog (no custom goals); returns the view.
 export async function GET() {
   const user = await getSession();
@@ -35,8 +36,13 @@ export async function POST(req: NextRequest) {
   const rl = checkRateLimit('tasksWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
 
-  let body: { goalId?: unknown; source?: unknown; captureId?: unknown };
+  let body: { goalId?: unknown; source?: unknown; captureId?: unknown; bonusId?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
+  if (body.bonusId !== undefined) {
+    const b = addBonusGoal(user.id, body.bonusId);
+    if (!b.ok) return NextResponse.json({ error: b.error }, { status: 400 });
+    return NextResponse.json(todaysGoals(user.id));
+  }
   if (typeof body.goalId !== 'string') return NextResponse.json({ error: 'goalId required' }, { status: 400 });
   const source = body.source === 'photo' ? 'photo' : 'check';
   let refId: number | null = null;

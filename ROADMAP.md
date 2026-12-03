@@ -124,6 +124,7 @@ other lane and the PM can see live ownership claims.
 ---
 
 ## Changelog
+- **2026-12-02 (29)** — **Zone3 Home: "All done today. Up for one more?" now works with a full list. Add was greyed out because the list was at its 7-goal limit; extras are now today-only bonus goals on top of the list (up to 3 a day, tap or photo goals, never added to the saved list), marked "Extra for today".**
 - **2026-12-02 (28)** — **Zone3: item cards in the 3D town stay open after one tap on phones. The ✦ button opens the card on finger-down, and the lift landed on the card's "Nice" button in the same corner, closing it at once while the voice started anyway. "Nice" now only closes for a press that began on the card, and the voice never starts for a card that is already closed. Applies to every item.**
 - **2026-12-02 (27)** — **Zone3 pond game: from level 4 the frog started out of sight. The pond picture was sized once for level 1's four rows of water and never grew when later levels added rows, so the start bank and the frog were drawn below its bottom edge. It now resizes whenever the row count changes.**
 - **2026-12-02 (32)** — **Zone3 Settings: "Back to Edg3" (a link to the v1 dashboard) replaced by a Sign out button (clears the session, lands on the Zone 3 sign-in); the settings line no longer promises three-minute calls. Gabby's door video is at `/game/door/gabby.mp4` (named file, not the token: the GitHub repo is public).**

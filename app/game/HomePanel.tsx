@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null }
+interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null; bonus?: boolean }
 interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
 interface GoalCategory { id: string; label: string; emoji: string }
 interface Companion { id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number; answeredCalls: number; goalsDone: number; energy: number; voice: { own: boolean; label: string }; renameable: boolean }
@@ -111,7 +111,17 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
     try { const res = await fetch('/api/game/companion', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); setProfile((await res.json()) as Companion); }
     catch { setProfile(null); setError('Could not load the companion card.'); }
   };
-  const planIds = goals?.map(g => g.id) ?? [];
+  const planIds = goals?.filter(g => !g.bonus).map(g => g.id) ?? [];
+  /** "Up for one more?": a today-only extra on top of the list (doesn't touch the saved list or its limit). */
+  const addBonus = async (id: string) => {
+    setSaving(true); setError(null);
+    try {
+      const res = await fetch('/api/game/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bonusId: id }) });
+      const j = (await res.json().catch(() => ({}))) as GoalsView & { error?: string };
+      if (!res.ok) { setError(j.error ?? 'Could not add that goal.'); return; }
+      setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []);
+    } finally { setSaving(false); }
+  };
   const addGoal = (id: string) => { if (planIds.length >= max || planIds.includes(id)) return; void savePlan([...planIds, id]); };
   const removeGoal = (id: string) => { if (planIds.length <= 1) return; void savePlan(planIds.filter(x => x !== id)); };
   const kindLabel = (k: CatalogGoal['kind']) => k === 'call' ? `${avatarName} calls and asks` : k === 'photo' ? 'take a photo' : 'tap when done';
@@ -200,9 +210,9 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <span style={{ fontSize: 24, width: 32, textAlign: 'center' }}>{g.emoji}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 15, textDecoration: g.done ? 'line-through' : 'none' }}>{withAvatar(g.text)}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.done ? `Done · +${g.energy} ⚡` : `+${g.energy} ⚡ · ${g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}`}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.bonus ? 'Extra for today · ' : ''}{g.done ? `Done · +${g.energy} ⚡` : `+${g.energy} ⚡ · ${g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}`}</div>
           </div>
-          {editing ? (() => { const i = planIds.indexOf(g.id); const sw = (j: number) => { const ids = [...planIds]; [ids[i], ids[j]] = [ids[j], ids[i]]; void savePlan(ids); }; return (
+          {editing && !g.bonus ? (() => { const i = planIds.indexOf(g.id); const sw = (j: number) => { const ids = [...planIds]; [ids[i], ids[j]] = [ids[j], ids[i]]; void savePlan(ids); }; return (
             <span style={{ display: 'flex', gap: 4 }}>
               <button type="button" className="btn-secondary" aria-label="Move up" style={{ padding: '6px 9px', fontSize: 13 }} disabled={saving || i <= 0} onClick={() => sw(i - 1)}>▲</button>
               <button type="button" className="btn-secondary" aria-label="Move down" style={{ padding: '6px 9px', fontSize: 13 }} disabled={saving || i >= planIds.length - 1} onClick={() => sw(i + 1)}>▼</button>
@@ -215,7 +225,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
         </div>
       ))}
       {goals && goals.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>No goals yet.</p>}
-      {allDone && (
+      {allDone && recommended.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>All done today. Up for one more?</div>
           {recommended.map(g => (
@@ -225,10 +235,10 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
               </div>
-              <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length >= max} title={planIds.length >= max ? `Your list is full (${max}). Remove one in All goals.` : undefined} onClick={() => addGoal(g.id)}>Add</button>
+              <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving} onClick={() => void addBonus(g.id)}>Add</button>
             </div>
           ))}
-          {planIds.length >= max && <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 6px' }}>Your list is full ({max}). Swap one out in All goals.</p>}
+          <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 6px' }}>Extras are just for today. Your usual list stays the same.</p>
         </div>
       )}
       <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
