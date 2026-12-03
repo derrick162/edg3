@@ -146,7 +146,7 @@ export default function Onboarding({ avatarId, avatarName, firstName, onDone }: 
               <p style={{ textAlign: 'center', color: 'var(--muted)', margin: '4px 0 14px', fontSize: 15 }}>Try these easy goals with {avatarName}!</p>
               {plan.map((g, i) => (
                 <div key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 4px', borderTop: i ? '1px solid rgba(255,255,255,0.08)' : 'none', fontSize: 17, fontWeight: 600 }}>
-                  <span style={{ fontSize: 26, width: 34, textAlign: 'center' }}>{g.emoji}</span><span>{g.text}</span>
+                  <span style={{ fontSize: 26, width: 34, textAlign: 'center' }}>{g.emoji}</span><span>{g.text.replace('{avatar}', avatarName)}</span>
                 </div>
               ))}
             </div>
