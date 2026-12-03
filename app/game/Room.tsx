@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import HomePanel from './HomePanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
-import { ROOM_VIDEO } from '@/lib/game/mode';
+import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
 
@@ -21,6 +21,7 @@ export interface RoomProps {
   view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
   homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
   onCallNow: () => void; onHistory: () => void; onChat: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
+  /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
 }
 
 const glass: React.CSSProperties = { background: 'rgba(12,14,24,0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.12)', color: '#f3ecdf' };
@@ -36,6 +37,17 @@ export default function Room(p: RoomProps) {
   const [missing, setMissing] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false });
   useEffect(() => { setPhase(p.view === 'window' ? (missing.walk ? 'window' : 'walk') : 'home'); }, [p.view, missing.walk]);
   const sheetRef = useRef<HTMLDivElement>(null);
+  // background music: loops while sound is on, fades in, sits low under the guide's voice; silently off when the file is missing
+  const musicRef = useRef<HTMLAudioElement>(null);
+  const [musicMissing, setMusicMissing] = useState(false);
+  useEffect(() => {
+    const a = musicRef.current; if (!a || musicMissing) return;
+    const target = p.soundOn ? (p.quiet ? 0.08 : 0.3) : 0;
+    if (p.soundOn && a.paused) { a.volume = 0; a.play().catch(() => { /* needs a tap first; the 🔊 button is one */ }); }
+    let raf = 0; const step = () => { const d = target - a.volume; if (Math.abs(d) < 0.01) { a.volume = target; if (!p.soundOn) a.pause(); return; } a.volume += Math.sign(d) * Math.min(Math.abs(d), 0.02); raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [p.soundOn, p.quiet, musicMissing]);
   useEffect(() => {
     const el = sheetRef.current; if (!el) return;
     const report = () => setSheetH(el.offsetHeight);
@@ -56,6 +68,7 @@ export default function Room(p: RoomProps) {
       {/* warm the other clips so the tap is instant */}
       {phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
       {phase === 'home' && !missing.window && <video src={ROOM_VIDEO.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
+      {!musicMissing && <audio ref={musicRef} src={ROOM_MUSIC} loop preload="none" onError={() => setMusicMissing(true)} />}
       {/* soft shade at the top for the bar, and at the bottom behind the sheet */}
       <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120, background: 'linear-gradient(180deg, rgba(5,8,18,0.55), rgba(5,8,18,0))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: Math.max(160, sheetH + 80), background: 'linear-gradient(0deg, rgba(5,8,18,0.6), rgba(5,8,18,0))', pointerEvents: 'none' }} />

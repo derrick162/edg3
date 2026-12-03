@@ -552,4 +552,6 @@ Tests: `lib/game/welcomeGift.test.ts` (+5), updated `pond.test.ts`, `windowLine.
 
 **The switch.** `lib/game/mode.ts`: `homeOnly()` is true unless `NEXT_PUBLIC_ZONE3_TOWN=1` at build time. `app/game/page.tsx` keeps every town branch behind `!ROOM_MODE` (renderers, message panel, top bar, 3D Home, storage, garden, tree, pond, milestones, door, desktop chat rail); the room renders `app/game/Room.tsx` instead and reuses the page's state, polling, after-call chime, item card (the modal variant), capture modal, calls, chat, settings and energy ledger. Nothing town-side was deleted; the data model and APIs are unchanged. On wide screens the room is a 480 px column on dark navy.
 
-**Not yet.** Items landing visibly in the picture (they are a card for now); backdrop themes and upgrades with energy; music; shared insights; the personalised companion; a Vinyl room clip (the room is Orbit's).
+**Not yet.** Items landing visibly in the picture (they are a card for now); backdrop themes and upgrades with energy; shared insights; the personalised companion; a Vinyl room clip (the room is Orbit's).
+
+**Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).

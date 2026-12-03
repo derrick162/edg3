@@ -474,7 +474,8 @@ export default function GamePage() {
           view={homeView} windowLine={windowLine} onToggleWindow={toggleWindow}
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
           onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onChat={() => setPanel('chat')}
-          soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')} />
+          soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
+          quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none'} />
       ) : renderer === '2d' ? (
         <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems2d}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
