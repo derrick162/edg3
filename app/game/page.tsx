@@ -20,6 +20,8 @@ const Town3D = dynamic(() => import('./Town3D'), { ssr: false });
 import MessagePanel, { RevealPanel } from './MessagePanel';
 import PondGame from './PondGame';
 import { CaptureModal, CapturesPanel } from './CapturePanel';
+import DailyOpener from './DailyOpener';
+import { localDayKey } from '@/lib/game/dailyOpener';
 import Onboarding from './Onboarding';
 import HomePanel from './HomePanel';
 import { CallsPanel } from './CallsPanel';
@@ -92,6 +94,7 @@ export default function GamePage() {
   const giftArmed = useRef(false); const prevPanel = useRef<string>('none');   // the welcome gift drops once, a little after the first time Home is left
   // tap ⚡: every way the energy was earned (and spent)
   const [energyOpen, setEnergyOpen] = useState(false);
+  const [openerDone, setOpenerDone] = useState<string | null>(null);   // the daily opener's key once Start today was tapped
   const [ledger, setLedger] = useState<{ balance: number; earned: number; spent: number; entries: Array<{ date: string; emoji: string; label: string; amount: number }> } | { error: true } | null>(null);
   const [roomClean, setRoomClean] = useState(true);
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
@@ -443,6 +446,11 @@ export default function GamePage() {
   if (!state.player.onboarded) return <Onboarding avatarId={state.player.avatarId} avatarName={state.player.avatarName} firstName={state.firstName} onDone={() => { setPanel('home'); void load(false); }} />;
 
   const avatarName = state.player.avatarName;
+  // the daily opener: once per device per local day, the first time the room is opened (Derrick, 2026-12-03)
+  const openerKey = ROOM_MODE ? `zone3-day-opener:${state.player.createdAt}:${localDayKey()}` : null;
+  let openerSeen = true;
+  if (openerKey && openerDone !== openerKey) { try { openerSeen = localStorage.getItem(openerKey) === '1'; } catch { openerSeen = false; } }
+  const showOpener = !!openerKey && !openerSeen;
   const lastCall = state.calls[0];
   const workshopActive = (state.items ?? []).some(i => i.kind === 'town' && i.themeId === 'music');
   const chatProps = {
@@ -467,6 +475,10 @@ export default function GamePage() {
         @media (min-width: 900px) { .game-mobile-only { display: none !important; } }
         @media (max-width: 899px) { .game-desktop-only { display: none !important; } }
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
+      {showOpener && openerKey && (
+        <DailyOpener day={daysWith(state.player.createdAt)} avatarId={state.player.avatarId} avatarName={avatarName}
+          onStart={() => { try { localStorage.setItem(openerKey, '1'); } catch { /* private mode: shows again next open */ } setOpenerDone(openerKey); }} />
+      )}
       <div style={{ position: 'relative', flex: ROOM_MODE ? '0 1 480px' : 1, minWidth: 0, width: '100%' }}>
       {ROOM_MODE ? (
         <Room avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy} active={state.player.active} callTime={fmtTime(state.player.callTime)}

@@ -536,6 +536,15 @@ Derrick made a brand-new account and walked the first ten minutes. What changed:
 
 Tests: `lib/game/welcomeGift.test.ts` (+5), updated `pond.test.ts`, `windowLine.test.ts`, `onboarding.test.ts`, `reflection.test.ts`, `copyTruth.test.ts`.
 
+### §5az. The daily opener (2026-12-03)
+
+Derrick, comparing with Finch: the first open of each day gets its own screen before the room. Ours, top to bottom: **Day N** (days since the player set up, from `daysWith(createdAt)`), one introspective line (no "Thoughtful Thursday"), a square card with the day's picture and the **Daily inspiration** written over its top (first person, last word in amber), a large ⚡ with "Help Orbit fill up on energy today, so she can get out to explore and grow", and **Start today**, which fades the screen out over the already-loaded room.
+
+- Content: `lib/game/dailyOpener.ts` (`dailyOpener(day)` → `{ title, line, picture }`, thirty entries, day 31 wraps to day 1; `energyAsk(avatarId, name)` with a pronoun map, "they" by default; `localDayKey()`). No entry names a count, so the cycle reads fine on day 45.
+- Shown once per device per local day: `localStorage` key `zone3-day-opener:<createdAt>:<YYYY-MM-DD>`, set on Start today (private mode: it shows again next open). Room mode only (`homeOnly()`); the town is untouched.
+- Pictures: `public/game/daily/day01.jpg` … `day30.jpg`, square, replaced in place by Derrick's. The shipped ones are generated placeholders (navy sky, sunset band, sea, a faint ringed planet in the lower sky, clear of the text).
+- Tests: `lib/game/dailyOpener.test.ts` (thirty distinct days with a picture each, wrapping, plain copy with no em dashes / weekday puns / counts / "avatar" / "town", pronouns, the day key). Verified at 375 × 812: opener on first load, Start today → room, reload → no opener.
+
 ### §5ay. The room (2026-12-03)
 
 **Why.** Derrick (2026-12-03): "there's a lot going on in the game ... being stimulated is important, but being overwhelmed is probably not what is needed." The hypothesis to test: the whole product is the companion, sitting in a quiet room, with goals and reflections as the two things, a daily call, and energy. No town.
