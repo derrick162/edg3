@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playUi } from '@/lib/game/sfx';
+import { GoalIcon, InlineIcon, ALL_GOALS_ICON } from './GoalIcon';
 
 interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null; bonus?: boolean }
 interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
@@ -172,7 +173,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   );
 
   if (inventory) return (
-    <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked} onInset={onInset} embedded={embedded}>
+    <Sheet onClose={onClose} title={<span><InlineIcon src={ALL_GOALS_ICON} />All goals</span>} docked={docked} onInset={onInset} embedded={embedded}>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Pick up to {max} for your day. {planIds.length} of {max} on your list.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 8 }}>
@@ -182,7 +183,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       </div>
       {(tab === 'suggested' ? suggested.map(id => catalog.find(g => g.id === id)).filter((g): g is CatalogGoal => !!g) : catalog.filter(g => g.category === tab)).map(g => (
         <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8 }}>
-          <span style={{ fontSize: 22, width: 30, textAlign: 'center' }}>{g.emoji}</span>
+          <GoalIcon id={g.id} emoji={g.emoji} size={24} slot={30} emojiSize={22} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
@@ -226,7 +227,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       {goals?.map(g => (
         <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8, opacity: g.done ? 0.6 : 1 }}>
-          <span style={{ fontSize: 24, width: 32, textAlign: 'center' }}>{g.emoji}</span>
+          <GoalIcon id={g.id} emoji={g.emoji} size={24} slot={32} emojiSize={24} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 15, textDecoration: g.done ? 'line-through' : 'none' }}>{withAvatar(g.text)}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.bonus ? 'Extra for today · ' : ''}{g.done ? `Done · +${g.energy} ⚡` : `+${g.energy} ⚡ · ${g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}`}</div>
@@ -249,7 +250,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>All done today. Up for one more?</div>
           {recommended.map(g => (
             <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8 }}>
-              <span style={{ fontSize: 22, width: 30, textAlign: 'center' }}>{g.emoji}</span>
+              <GoalIcon id={g.id} emoji={g.emoji} size={24} slot={30} emojiSize={22} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
@@ -260,7 +261,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 6px' }}>Extras are just for today. Your usual list stays the same.</p>
         </div>
       )}
-      <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span style={{ display: 'inline-flex', alignItems: 'center' }}><InlineIcon src={ALL_GOALS_ICON} />All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
       <p style={{ color: 'var(--muted)', fontSize: 12, margin: '12px 0 4px' }}>Goals reset every day. Energy stays with {avatarName}.</p>
       {!room && (<>
       <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '16px 0 2px' }}>Activities</div>
