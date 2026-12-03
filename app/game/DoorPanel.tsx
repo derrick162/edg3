@@ -86,7 +86,9 @@ export function DoorPanel({ onClose, avatarName, firstName, mode, onEnergy, onCh
     const res = await fetch(`/api/game/door?id=${id}`, { method: 'DELETE' });
     if (res.ok) setView((await res.json()) as View);
   };
-  const linkFor = (inv: InviteView) => `${window.location.origin}/door/${inv.token}`;
+  // On the game's own domain the link reads as www.zone3.ai whichever host the player opened; elsewhere (the Railway host, dev) it keeps the current origin.
+  const linkBase = () => (/(^|\.)zone3\.ai$/.test(window.location.hostname) ? 'https://www.zone3.ai' : window.location.origin);
+  const linkFor = (inv: InviteView) => `${linkBase()}/door/${inv.token}`;
   const share = async (inv: InviteView) => {
     if (!inv.token) return;
     const url = linkFor(inv);

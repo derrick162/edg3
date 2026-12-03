@@ -20,6 +20,11 @@ import { NextRequest, NextResponse } from 'next/server';
 export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === 'development';
 
+  // zone3.ai is the game's own domain (2026-12-02): its front door is the town, not the v1 assistant's landing page.
+  // Everything else on that host (login, /door/<token>, the APIs) is served as is.
+  const host = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '').toLowerCase();
+  if (/(^|\.)zone3\.ai$/.test(host) && request.nextUrl.pathname === '/') return NextResponse.redirect(new URL('/game', request.url), 308);
+
   const cspHeader = `
     default-src 'self';
     script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''};

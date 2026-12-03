@@ -449,6 +449,14 @@ pond crossing per level.
   level-cross banner, splash animation and the summary card (the shared dev player was being reset
   by another session mid-run); worth one real run on next play.
 
+### 5av. zone3.ai, the game's own domain (2026-12-02)
+
+- Derrick owns `zone3.ai` (GoDaddy). Both `zone3.ai` and `www.zone3.ai` were added as custom domains on the Railway `edg3` service (ids `f474555a…` and `900a903e…`; `railway domain status <id>` shows verification). Railway wants CNAME `@` → `yqwfvw8w.up.railway.app` + TXT `_railway-verify`, and CNAME `www` → `wg52tcvw.up.railway.app` + TXT `_railway-verify.www`. GoDaddy cannot hold a CNAME at the apex, so either the zone moves to Cloudflare (CNAME flattening, as edg3.ai already is) or GoDaddy forwards the bare domain to `https://www.zone3.ai` and only `www` is served by Railway.
+- `proxy.ts`: on any `*.zone3.ai` host, `/` redirects (308) to `/game`; every other path (login, `/door/<token>`, the APIs) is served unchanged. The v1 landing page keeps serving on the Railway host and via www.edg3.ai.
+- `DoorPanel`: the share link's base is `https://www.zone3.ai` whenever the player is on a zone3.ai host, otherwise the current origin, so links never point at a domain that is not live yet.
+- Login is v1's own email + password (`app/api/auth/login`), so nothing has to be registered elsewhere for the new host; sessions are per host, so players sign in once more on zone3.ai. `NEXT_PUBLIC_APP_URL` stays `https://www.edg3.ai` because the Google Calendar and Whoop OAuth callbacks are registered there and proxied to v1 by the edg3-ai app.
+- Later: point the edg3-ai `/game` redirect at `https://www.zone3.ai/game` once DNS is verified, and swap the privacy/terms wording.
+
 ### 5au. A friend leaves something at your door (2026-12-02)
 
 Milestone `letter` (day 10) is built. The player invites a friend; the companion calls the friend
