@@ -448,7 +448,7 @@ export function allAmbients(): AmbientDef[] {
  * lawn a little after a new player first steps out of Home (Derrick, 2026-12-02). Not in any theme, so calls never pick it.
  */
 export const WELCOME_GIFT: TownObject = {
-  id: 'tw_welcome_gift', name: 'Welcome gift', sprite: 'gift', x: 4, y: 6, loop: 'mail',   // one tile out from the front door (the door tile is (4,5)), clear of the garden and the tree
+  id: 'tw_welcome_gift', name: 'Welcome gift', sprite: 'gift', x: 3, y: 7, loop: 'mail',   // diagonal from the front door (door tile (4,5)), between the garden (2,6) and the mailbox (2,8); at (4,6) the gratitude tree's crown (6,8, 4.8 wide) hid it from the camera
   interact: 'A small wrapped box on the lawn by your front door, with your name on the tag.',
   desc: 'A small wrapped box with your name on the tag.',
 };

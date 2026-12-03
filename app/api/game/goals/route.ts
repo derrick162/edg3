@@ -20,7 +20,7 @@ export async function PUT(req: NextRequest) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!gameQueries.getPlayer(user.id)) return NextResponse.json({ error: 'Set up the game first' }, { status: 400 });
-  const rl = checkRateLimit('tasksWrite', user.id.toString());
+  const rl = checkRateLimit('gameWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
   let body: { ids?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!gameQueries.getPlayer(user.id)) return NextResponse.json({ error: 'Set up the game first' }, { status: 400 });
-  const rl = checkRateLimit('tasksWrite', user.id.toString());
+  const rl = checkRateLimit('gameWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
 
   let body: { goalId?: unknown; source?: unknown; captureId?: unknown; bonusId?: unknown };

@@ -7,7 +7,7 @@ import { openLetter } from '@/lib/game/door';
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const rl = checkRateLimit('tasksWrite', user.id.toString());
+  const rl = checkRateLimit('gameWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
   const id = parseInt((await params).id, 10);
   if (!Number.isFinite(id) || id < 1) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });

@@ -37,6 +37,10 @@ export function dropWelcomeGift(userId: number): DropResult | { error: string } 
   if (!gameQueries.getPlayer(userId)) return { error: 'Not set up yet' };
   const ob = gameQueries.getOnboarding(userId);
   if (!ob) return { error: 'Not onboarded yet' };
+  // new players only: the note looks forward to "our first call", so a player who has already talked with their
+  // companion never gets it (when it shipped it reached every existing player once)
+  const known = gameQueries.listItems(userId).some(i => i.item_id === WELCOME_GIFT.id);
+  if (!known && gameQueries.recentCalls(userId, 50).some(c => c.status === 'answered')) return { error: 'Only for new players' };
   const id = gameQueries.addItem(userId, null, 'town', WELCOME_GIFT.id, WELCOME_GIFT_THEME, null);
   if (id === null) return { created: false, id: gameQueries.listItems(userId).find(i => i.item_id === WELCOME_GIFT.id)?.id ?? null };
   const firstName = (userQueries.findById(userId)?.name ?? '').split(' ')[0] || 'friend';

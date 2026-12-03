@@ -9,7 +9,7 @@ import { dropWelcomeGift } from '@/lib/game/welcomeGift';
 export async function POST() {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const rl = checkRateLimit('tasksWrite', user.id.toString());
+  const rl = checkRateLimit('gameWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
   const r = dropWelcomeGift(user.id);
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 409 });

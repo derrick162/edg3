@@ -194,6 +194,14 @@ export async function POST(req: NextRequest) {
     // Decrypt PII columns at rest (transcript / user_response) before any use.
     const briefing = dbmod.decryptBriefingRow(briefingRaw);
 
+    // Zone3 — the moment a game call hangs up (Vapi 'status-update' → 'ended'), stop showing "calling you now". The
+    // end-of-call report that carries the transcript can arrive a minute or more later; the world change waits for it.
+    if (type === 'status-update' && payload.status === 'ended' && briefing.is_game) {
+      const gc = dbmod.gameQueries.getCallByBriefing(briefing.id);
+      if (gc && gc.status === 'calling') dbmod.gameQueries.recordEvent(gc.user_id, 'call_hung_up', { gameCallId: gc.id });
+      return NextResponse.json({ received: true });
+    }
+
     // T4-4: Atomic idempotency gate — eliminates the TOCTOU race in the status-flag check.
     // SQLite INSERT OR IGNORE is serialized within the DB; the second concurrent webhook
     // for the same (callId, type) gets changes=0 and returns immediately.
