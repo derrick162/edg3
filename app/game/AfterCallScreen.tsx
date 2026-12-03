@@ -22,7 +22,7 @@ export default function AfterCallScreen({ name, shown, gained, line, hasNew, onO
         <div style={{ fontSize: 13, letterSpacing: '0.18em', textTransform: 'uppercase', opacity: 0.7, fontWeight: 600 }}>After your call with {name}</div>
         <div style={{ display: 'grid', placeItems: 'center', marginTop: 18, filter: 'drop-shadow(0 6px 18px rgba(251,191,36,0.45))' }} aria-hidden><Icon src={ICON.energyBolt} size={72} /></div>
         <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1 }}>{shown}</div>
-        <div style={{ fontSize: 20, color: '#fbbf24', fontWeight: 700 }}>{gained > 0 ? `+${gained} energy` : 'Energy saved'}</div>
+        <div style={{ fontSize: 20, color: 'var(--z3-energy)', fontWeight: 700 }}>{gained > 0 ? `+${gained} energy` : 'Energy saved'}</div>
         <p style={{ margin: '22px 0 0', fontSize: 18, lineHeight: 1.4, maxWidth: 340, fontWeight: 600 }}>{line}</p>
         <div style={{ height: 28 }} />
         {hasNew && <button type="button" className="zo-after-btn main" onClick={onOpen}>Open it</button>}

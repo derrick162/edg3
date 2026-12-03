@@ -216,7 +216,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       </div>}
 
       {energy === 0 && goals && doneCount === 0 && (
-        <div className="glass-card" style={{ padding: '12px 14px', marginBottom: 12, borderColor: 'rgba(250,204,21,0.45)', background: 'rgba(250,204,21,0.08)' }}>
+        <div className="glass-card" style={{ padding: '12px 14px', marginBottom: 12, borderColor: 'var(--z3-energy-border)', background: 'var(--z3-energy-tint)' }}>
           <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Welcome home, {firstName}.</div>
           <div style={{ fontSize: 14, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' }}>Your job right now is to earn energy. You have 0. Tick off the goals below as you do them, or do a reflection with {avatarName}, and watch the number climb.{room ? '' : ' Energy opens up more of the town.'}</div>
           <button type="button" className="btn-secondary" style={{ marginTop: 10, padding: '8px 12px', fontSize: 13 }} onClick={onReflections}><Label icon={ICON.microphone} size={16}>Try a reflection</Label></button>

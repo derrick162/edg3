@@ -817,6 +817,10 @@ button:disabled,
   --z3-copper-bright: #d49a7c;
   --z3-copper-deep:   #955840;
   --z3-cream:         #f8f1e4;
+  /* energy: the old Tailwind yellow (#facc15 / #fbbf24) read as a third colour; it is copper now, like the bolt's core */
+  --z3-energy:        var(--z3-copper-bright);
+  --z3-energy-tint:   rgba(184, 119, 90, 0.12);
+  --z3-energy-border: rgba(184, 119, 90, 0.40);
 
   --accent:            var(--z3-copper);
   --accent-glow:       rgba(184, 119, 90, 0.30);

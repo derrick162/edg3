@@ -161,7 +161,7 @@ export default function Room(p: RoomProps) {
           </div>
         )}
         {first && p.view === 'room' && (
-          <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'rgba(250,204,21,0.45)' }}>
+          <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'var(--z3-energy-border)' }}>
             <Icon src={isGift ? ICON.gift : ICON.newFromCall} size={30} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{isGift ? `Something arrived for you, ${p.firstName}.` : `Something new from your call.`}</div>
