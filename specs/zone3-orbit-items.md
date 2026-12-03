@@ -67,3 +67,22 @@ oatmeal, lavender accents, frosted glass that glows faintly.
   about the item's purpose for her (what she can now do out there), not about where it stands in the room.
 - Later: the items show in the room (on the shelf, by the door), and an outside view once she has enough to go out.
 - Pictures land at `public/game/items/<slug>.png`, slugs in the order above (`dawn-helmet`, `dune-boots`, ...).
+
+## Prompts for the image tool (2026-12-03)
+
+Base prompt, the same for every item; replace `[ITEM]` with the item's line from the brief column above, written as a
+single noun phrase (for example "rounded explorer helmet with a clear visor reflecting a faint sunset, oatmeal fabric
+lining, small brass chin clasp"):
+
+> A single [ITEM], centered, isolated on a fully transparent background. Soft photoreal 3D render in the style of a quiet
+> sci-fi film still: matte materials, gentle warm sunset rim light from the upper left, a faint cool lavender fill from
+> the right, soft contact shadow only. Materials limited to brushed brass, oiled walnut, oatmeal waxed canvas, lavender
+> accents, and frosted glass that glows faintly amber. Handmade, well used, slightly worn, as if it belongs to a traveler
+> who just landed on a calm alien coast. No text, no logos, no hands, no people, no ground, no background scene. Square,
+> 1024 by 1024, the item fills about 80 percent of the frame with even margins.
+
+Negative prompt where the tool takes one: cartoon, flat vector, clip art, toy-like, plastic, neon, chrome, text,
+watermark, hands, character, background, floor, clutter, multiple items, low detail.
+
+Generate the helmet first and use the chosen version as the reference image for the rest. If transparency is not
+available, ask for a plain dark navy background (#0b1020) and the items are cut out afterwards.
