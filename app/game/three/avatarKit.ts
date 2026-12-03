@@ -60,6 +60,10 @@ export type Part = {
   shrink?: number;
   /** hair: its own material (4th group); `hairUV` says where to sample */
   hair?: boolean;
+  /** hair only: how far the sample point is pulled toward the hair centre (passed to `hairUV`; the builder's default when unset) */
+  hairPull?: number;
+  /** draw with this material group instead of the view's sheet material (e.g. a softer skin material for the head) */
+  material?: number;
   /** optional remap of the sample point from the vertex + face normal (null = unchanged) */
   sampleAt?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => [number, number, number] | null;
 };
@@ -111,7 +115,7 @@ export function makeBones(L: BoneLayout): { bones: THREE.Bone[]; root: THREE.Bon
  */
 export function assembleCharacter(opts: {
   name: string; parts: Part[]; bones: THREE.Bone[]; root: THREE.Bone; materials: THREE.Material[]; sheet: SheetSpec;
-  hairUV?: (x: number, y: number, z: number, view: ViewKey) => [ViewKey, number, number, number];
+  hairUV?: (x: number, y: number, z: number, view: ViewKey, pull?: number) => [ViewKey, number, number, number];
 }): { mesh: THREE.SkinnedMesh; skeleton: THREE.Skeleton; group: THREE.Group } {
   const { parts, bones, sheet } = opts;
   const boneIndex = new Map(bones.map((b, i) => [b.name, i]));
@@ -132,13 +136,13 @@ export function assembleCharacter(opts: {
       const bias = part.viewBias ?? {};
       const scoreFront = Math.max(0, nz) + (bias.front ?? 0), scoreBack = Math.max(0, -nz) + (bias.back ?? 0), scoreSide = Math.abs(nx) + (bias.side ?? 0);
       const view: ViewKey = scoreFront >= scoreBack && scoreFront >= scoreSide ? 'front' : scoreBack >= scoreSide ? 'back' : 'side';
-      triView[v / 3] = part.hair ? 3 : VIEW_INDEX[view];
+      triView[v / 3] = part.hair ? 3 : part.material ?? VIEW_INDEX[view];
       for (let k = 0; k < 3; k++) {
         const x = pos.getX(v + k), y = pos.getY(v + k), z = pos.getZ(v + k);
         const sk = part.shrink ?? 1;
         const remap = part.sampleAt?.(x, y, z, nx, ny, nz) ?? null;
         let u: number, vv: number;
-        if (part.hair && opts.hairUV) { const [hv, hx, hy, hz] = opts.hairUV(x, y, z, view); [u, vv] = projectUV(sheet, hv, hx, hy, hz); }
+        if (part.hair && opts.hairUV) { const [hv, hx, hy, hz] = opts.hairUV(x, y, z, view, part.hairPull); [u, vv] = projectUV(sheet, hv, hx, hy, hz); }
         else if (remap) [u, vv] = projectUV(sheet, view, remap[0], remap[1], remap[2]);
         else [u, vv] = projectUV(sheet, view, sk === 1 ? x : cxP + (x - cxP) * sk, y, sk === 1 ? z : czP + (z - czP) * sk);
         uv[(v + k) * 2] = u; uv[(v + k) * 2 + 1] = vv;
@@ -150,9 +154,10 @@ export function assembleCharacter(opts: {
   });
   // hair sampled by facing: a hair triangle that faces the side picks the side view's hair, etc.
   // (hair material is the 4th group but its uvs still come from the view chosen above when no hairUV is given)
+  const nGroups = Math.max(4, opts.materials.length);
   const order: number[] = [];
-  for (let view = 0; view < 4; view++) for (let t = 0; t < triView.length; t++) if (triView[t] === view) order.push(t);
-  const counts = [0, 1, 2, 3].map(view => triView.reduce((a, v) => a + (v === view ? 1 : 0), 0));
+  for (let view = 0; view < nGroups; view++) for (let t = 0; t < triView.length; t++) if (triView[t] === view) order.push(t);
+  const counts = Array.from({ length: nGroups }, (_, view) => triView.reduce((a, v) => a + (v === view ? 1 : 0), 0));
   const take = (src: ArrayLike<number>, itemSize: number, Ctor: { new(n: number): Float32Array | Uint16Array }) => {
     const out = new Ctor(count * itemSize);
     order.forEach((t, i) => { for (let k = 0; k < 3; k++) for (let c = 0; c < itemSize; c++) out[(i * 3 + k) * itemSize + c] = src[(t * 3 + k) * itemSize + c]; });
@@ -191,9 +196,18 @@ export function hairByFacing(headCentre: [number, number, number], pull = 0.8) {
  * armchair pose for the Home room (hips at `sitHipsY`, ping-pong breathing). Rotations are the same for every
  * humanoid; only the hips heights come from the layout.
  */
-export function standardClips(L: { hipsY: number; sitHipsY: number; headPitch?: number }): THREE.AnimationClip[] {   // sitHipsY: thighs ON the cushion (Home cushion top 0.42)
-  const e = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
-  const rot = (name: string, times: number[], eul: Array<[number, number, number]>) => new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, eul.flatMap(([x, y, z]) => e(x, y, z).toArray()));
+/** Per-character tweaks to the seated pose (Euler radians; the hands use ZYX order so a palm can turn down onto a thigh). */
+export interface SitOverrides {
+  thighZ?: number;                                   // knees apart (default 0.08)
+  upperArm?: [number, number, number];               // left arm; the right mirrors y and z
+  forearm?: [number, number, number];
+  hand?: [number, number, number];
+  chest?: [number, number, number];
+}
+export function standardClips(L: { hipsY: number; sitHipsY: number; headPitch?: number }, sitOv: SitOverrides = {}): THREE.AnimationClip[] {   // sitHipsY: thighs ON the cushion (Home cushion top 0.42)
+  const e = (x: number, y: number, z: number, order: THREE.EulerOrder = 'XYZ') => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, order));
+  const rot = (name: string, times: number[], eul: Array<[number, number, number]>, order: THREE.EulerOrder = 'XYZ') => new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, eul.flatMap(([x, y, z]) => e(x, y, z, order).toArray()));
+  const mirror = ([x, y, z]: [number, number, number]): [number, number, number] => [x, -y, -z];
   const posT = (name: string, times: number[], vals: Array<[number, number, number]>) => new THREE.VectorKeyframeTrack(`${name}.position`, times, vals.flat());
   const hp = L.headPitch ?? -0.2;   // pitched up a little: the follow camera looks down at the character
   const h = L.hipsY;
@@ -224,16 +238,19 @@ export function standardClips(L: { hipsY: number; sitHipsY: number; headPitch?: 
     rot('head', T, [[hp, -0.06, 0], [hp, 0, 0], [hp, 0.06, 0], [hp, 0, 0], [hp, -0.06, 0]]),
   ]);
   const S = [0, 1.6, 3.2], sh = L.sitHipsY;
+  const tz = sitOv.thighZ ?? 0.08;
+  const ua = sitOv.upperArm ?? [-0.2, 0, -0.4], fa = sitOv.forearm ?? [-0.6, 0, 0], hd = sitOv.hand ?? [0.25, 0, 0], ch = sitOv.chest ?? [-0.12, 0, 0];
+  const breathe = ([x, y, z]: [number, number, number], dx: number): [number, number, number] => [x + dx, y, z];
   const sit = new THREE.AnimationClip('Sit', 3.2, [
     posT('hips', S, [[0, sh, 0.02], [0, sh + 0.01, 0.02], [0, sh, 0.02]]),
-    rot('thighL', S, [[-1.25, 0, 0.08], [-1.25, 0, 0.08], [-1.25, 0, 0.08]]), rot('thighR', S, [[-1.25, 0, -0.08], [-1.25, 0, -0.08], [-1.25, 0, -0.08]]),
+    rot('thighL', S, [[-1.25, 0, tz], [-1.25, 0, tz], [-1.25, 0, tz]]), rot('thighR', S, [[-1.25, 0, -tz], [-1.25, 0, -tz], [-1.25, 0, -tz]]),
     rot('shinL', S, [[1.15, 0, 0], [1.15, 0, 0], [1.15, 0, 0]]), rot('shinR', S, [[1.15, 0, 0], [1.15, 0, 0], [1.15, 0, 0]]),
     rot('footL', S, [[0.05, 0, 0], [0.05, 0, 0], [0.05, 0, 0]]), rot('footR', S, [[0.05, 0, 0], [0.05, 0, 0], [0.05, 0, 0]]),
-    rot('chest', S, [[-0.12, 0, 0], [-0.09, 0.01, 0], [-0.12, 0, 0]]),
+    rot('chest', S, [ch, [ch[0] + 0.03, ch[1] + 0.01, ch[2]], ch]),
     rot('head', S, [[0.02, 0.05, 0.01], [0.0, -0.04, -0.01], [0.02, 0.05, 0.01]]),
-    rot('upperArmL', S, [[-0.2, 0, -0.4], [-0.22, 0, -0.4], [-0.2, 0, -0.4]]), rot('upperArmR', S, [[-0.2, 0, 0.4], [-0.22, 0, 0.4], [-0.2, 0, 0.4]]),
-    rot('forearmL', S, [[-0.6, 0, 0], [-0.6, 0, 0], [-0.6, 0, 0]]), rot('forearmR', S, [[-0.6, 0, 0], [-0.6, 0, 0], [-0.6, 0, 0]]),
-    rot('handL', S, [[0.25, 0, 0], [0.25, 0, 0], [0.25, 0, 0]]), rot('handR', S, [[0.25, 0, 0], [0.25, 0, 0], [0.25, 0, 0]]),
+    rot('upperArmL', S, [ua, breathe(ua, -0.02), ua]), rot('upperArmR', S, [mirror(ua), breathe(mirror(ua), -0.02), mirror(ua)]),
+    rot('forearmL', S, [fa, fa, fa]), rot('forearmR', S, [mirror(fa), mirror(fa), mirror(fa)]),
+    rot('handL', S, [hd, hd, hd], 'ZYX'), rot('handR', S, [mirror(hd), mirror(hd), mirror(hd)], 'ZYX'),
   ]);
   return [idle, walk, sit];
 }

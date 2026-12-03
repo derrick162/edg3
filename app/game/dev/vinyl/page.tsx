@@ -14,10 +14,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { buildVinyl, VINYL_HEIGHT } from '../../three/vinylBuilder3';
 import { buildOrbit, ORBIT_HEIGHT } from '../../three/orbitBuilder';
 
-/** Which character this page builds + the file it exports (the game loads vinyl-head-fix.glb for a01, orbit-v3.glb for a04). */
+/** Which character this page builds + the file it exports (the game loads vinyl-head-fix.glb for a01, orbit-v4.glb for a04). */
 function pickAvatar(): { key: string; build: () => ReturnType<typeof buildVinyl>; height: number; glb: string } {
   const key = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('avatar') : null;
-  if (key === 'orbit') return { key, build: buildOrbit, height: ORBIT_HEIGHT, glb: 'orbit-v3.glb' };
+  if (key === 'orbit') return { key, build: buildOrbit, height: ORBIT_HEIGHT, glb: 'orbit-v4.glb' };
   return { key: 'vinyl', build: buildVinyl, height: VINYL_HEIGHT, glb: 'vinyl-head-fix.glb' };
 }
 
@@ -26,7 +26,7 @@ const W = 900, H = 640;
 export default function VinylBuilderPage() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [log, setLog] = useState<string[]>([]);
-  const api = useRef<{ render(): void; setClip(n: string): void; setGray(on: boolean): void; setWire(on: boolean): void; shotAt(p: [number, number, number], t: [number, number, number], fov?: number, time?: number): Promise<Blob>; exportGlb(): Promise<Blob>; shot(view: string, time?: number): Promise<Blob>; walkFrames(n: number, view?: string): Promise<Blob[]>; reloadFromGlb(url: string): Promise<void> } | null>(null);
+  const api = useRef<{ render(): void; setClip(n: string): void; setGray(on: boolean): void; setWire(on: boolean): void; pose(p: Record<string, { rot?: [number, number, number]; order?: THREE.EulerOrder; pos?: [number, number, number] }> | null): void; shotAt(p: [number, number, number], t: [number, number, number], fov?: number, time?: number): Promise<Blob>; exportGlb(): Promise<Blob>; shot(view: string, time?: number): Promise<Blob>; walkFrames(n: number, view?: string): Promise<Blob[]>; reloadFromGlb(url: string): Promise<void> } | null>(null);
   const avatar = useRef(pickAvatar());
   const say = (m: string) => setLog(l => [...l.slice(-30), m]);
 
@@ -55,7 +55,10 @@ export default function VinylBuilderPage() {
     setupActions();
     const clock = new THREE.Clock();
     let raf = 0;
-    const loop = () => { mixer.update(clock.getDelta()); controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop); };
+    // dev: a manual bone pose applied after the mixer each frame (Euler radians; 'hips' may also carry a position)
+    let manualPose: Record<string, { rot?: [number, number, number]; order?: THREE.EulerOrder; pos?: [number, number, number] }> | null = null;
+    const applyPose = () => { if (!manualPose) return; built.root.traverse(o => { const b = o as THREE.Bone; if (!b.isBone) return; const p = manualPose![b.name]; if (!p) return; if (p.rot) b.quaternion.setFromEuler(new THREE.Euler(...p.rot, p.order ?? 'XYZ')); if (p.pos) b.position.set(...p.pos); }); };
+    const loop = () => { mixer.update(clock.getDelta()); applyPose(); controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
 
     const frame = (view: string) => {
@@ -123,8 +126,9 @@ export default function VinylBuilderPage() {
       },
       setGray(on) { setGray(on); },
       setWire(on) { setWire(on); },
-      async shotAt(p, t, fov = 24, time = 0) { camera.position.set(...p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...t); controls.target.set(...t); mixer.setTime(time); return shotNow(); },
-      async shot(view, time = 0) { frame(view); mixer.setTime(time); return shotNow(); },
+      async shotAt(p, t, fov = 24, time = 0) { camera.position.set(...p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...t); controls.target.set(...t); mixer.setTime(time); applyPose(); return shotNow(); },
+      async shot(view, time = 0) { frame(view); mixer.setTime(time); applyPose(); return shotNow(); },
+      pose(p) { manualPose = p; },
       async walkFrames(n, view = 'three-quarter') {
         frame(view); api.current!.setClip('Walk');
         const out: Blob[] = [];

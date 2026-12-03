@@ -15,7 +15,7 @@ export const MODEL_URLS = {
   headphones: '/game/models/headphones.glb',
   vinyl: '/game/models/vinyl-head-fix.glb',
   // 3D avatar pilots: roster id → published GLB (see AVATAR_MODEL_URLS)
-  orbit: '/game/models/orbit-v3.glb',   // v3: gloves with fingers, sculpted nose + sheet face outline, boots on their own footprint (v1/v2 kept for comparison)
+  orbit: '/game/models/orbit-v4.glb',   // v4: seated pose with hands on the thighs, smooth knees, matte skin/hair (v1–v3 kept for comparison)
   // workshop realism pack
   workshopDetail: '/game/models/workshop-detail.glb',
   treeGreen: '/game/models/tree-green.glb',

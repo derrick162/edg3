@@ -22,6 +22,12 @@
  * tapers to the chin). The sole was a rounded-rectangle slab wider than the boot (a plate under each foot); the sole
  * and heel now follow the boot's own footprint, the boot is as tall as the sheet's (shaft to 0.335, pant cuff
  * bloused over it) and the toe box is longer and rounder (reference video, profile at 0:09–0:12).
+ *
+ * v4 (2026-12-02, seated polish): the thigh was a capsule ending in a ball above the knee, so the knee bulged when the
+ * shin bent; the leg is now one tube from hip to boot cuff with the knee weights blended across the joint. The seated
+ * pose is Orbit's own (`SitOverrides`): hands on the thighs, shoulders dropped, knees together. The head and neck draw
+ * with a matte skin material and the hair with a matte hair material (the suit keeps its gloss); each hair clump
+ * samples a small patch of the sheet so the curl texture no longer streaks across it; fingers curl toward the palm.
  */
 import * as THREE from 'three';
 import { assembleCharacter, loadSheetTex, makeBones, ringTube, seeded, smooth, standardClips, type BuiltCharacter, type Part, type SheetSpec, type Weights } from './avatarKit';
@@ -51,8 +57,10 @@ function hairlineY(sx: number, sz: number): number {
 
 export function buildOrbit(): BuiltCharacter {
   const texFront = loadSheetTex(SHEET.views.front.file), texSide = loadSheetTex(SHEET.views.side.file), texBack = loadSheetTex(SHEET.views.back.file);
-  const mk = (map: THREE.Texture, name: string, roughness = 0.55) => new THREE.MeshStandardMaterial({ map, roughness, metalness: 0.08, name });
-  const materials = [mk(texFront, 'Sheet front'), mk(texSide, 'Sheet side'), mk(texBack, 'Sheet back'), mk(texBack, 'Hair', 0.5)];
+  const mk = (map: THREE.Texture, name: string, roughness = 0.55, metalness = 0.08) => new THREE.MeshStandardMaterial({ map, roughness, metalness, name });
+  // the suit keeps its gloss (iridescence is in the paint); hair and skin are matte so highlights stay soft
+  const materials = [mk(texFront, 'Sheet front'), mk(texSide, 'Sheet side'), mk(texBack, 'Sheet back'), mk(texBack, 'Hair', 0.82, 0), mk(texFront, 'Skin', 0.9, 0)];
+  const SKIN = 4;
 
   const { bones, root } = makeBones({
     hipsY: 0.82, chestY: 1.04, neckY: 1.40, headY: 1.46,
@@ -100,11 +108,12 @@ export function buildOrbit(): BuiltCharacter {
     headG.computeVertexNormals(); headG.translate(...HEAD_C);
     // underside → the sheet's chin row; side-facing cheeks/jaw → the front view's cheek pixels (not the side view's ear/jaw shadow)
     const cheekX = (x: number) => { const a = Math.abs(x); return Math.sign(x) * (a <= 0.065 ? a : 0.065 + (a - 0.065) * 0.45); };   // the outer cheek keeps sampling cheek pixels, never the ear/hair edge
-    parts.push({ geo: headG, weights: one('head'), viewBias: { front: 0.95, back: 0.3 }, sampleAt: (x, y, z, _nx, ny) => ny < -0.8 ? [x * 0.8, 1.49, z] : [cheekX(x), y, z] }); }
+    parts.push({ geo: headG, weights: one('head'), viewBias: { front: 3 }, material: SKIN, sampleAt: (x, y, z, _nx, ny) => ny < -0.8 ? [x * 0.8, 1.49, z] : [cheekX(x), y, z] }); }
   // brow ridge, eyelids, nose, ears: real bumps so the face reads in three-quarter and profile, each sampling the sheet's own feature
-  { for (const s of [-1, 1]) { const brow = new THREE.SphereGeometry(0.012, 14, 8); brow.scale(2.6, 0.45, 0.55); brow.rotateZ(s * 0.15); brow.translate(s * 0.036, 1.615, 0.086); add(brow, one('head'), { front: 2 }); }
-    for (const s of [-1, 1]) { const lid = new THREE.SphereGeometry(0.012, 14, 8); lid.scale(1.9, 0.62, 0.8); lid.translate(s * 0.034, 1.585, 0.083); add(lid, one('head'), { front: 2 }); }
-    for (const s of [-1, 1]) { const ear = new THREE.SphereGeometry(0.019, 12, 10); ear.scale(0.45, 1.1, 0.8); ear.translate(s * 0.093, 1.575, -0.012); add(ear, one('head'), { side: 0.4 }); } }
+  { const skin = (geo: THREE.BufferGeometry, sampleAt?: Part['sampleAt']) => parts.push({ geo, weights: one('head'), viewBias: { front: 3 }, material: SKIN, sampleAt });
+    for (const s of [-1, 1]) { const brow = new THREE.SphereGeometry(0.012, 14, 8); brow.scale(2.6, 0.45, 0.55); brow.rotateZ(s * 0.15); brow.translate(s * 0.036, 1.615, 0.086); skin(brow); }
+    for (const s of [-1, 1]) { const lid = new THREE.SphereGeometry(0.012, 14, 8); lid.scale(1.9, 0.62, 0.8); lid.translate(s * 0.034, 1.585, 0.083); skin(lid); }
+    for (const s of [-1, 1]) { const ear = new THREE.SphereGeometry(0.019, 12, 10); ear.scale(0.45, 1.1, 0.8); ear.translate(s * 0.093, 1.575, -0.012); skin(ear, (x, y, z) => [s * 0.06, y, z]); } }
   // hair: a cap hugging the skull above the swept hairline (its lower edge dips inside the skull so there is no lip),
   // plus tousled clumps lying along the scalp. Textured by facing from the sheet, samples pulled toward the skull centre.
   { const cap = new THREE.SphereGeometry(HEAD_R, 56, 40);
@@ -139,9 +148,9 @@ export function buildOrbit(): BuiltCharacter {
       clumps.push(c);
     }
     const hair = mergeGeometries(clumps, false)!; clumps.forEach(c => c.dispose());
-    parts.push({ geo: hair, weights: one('head'), hair: true }); }
+    parts.push({ geo: hair, weights: one('head'), hair: true, hairPull: 0.25 }); }   // each clump samples a small patch around its own centre: a soft gradient per curl, no stretched streaks
   // neck
-  { const n = new THREE.CylinderGeometry(0.05, 0.056, 0.1, 24); n.translate(0, 1.485, 0.004); add(n, (y) => [['chest', 1 - smooth(1.45, 1.5, y)], ['head', smooth(1.45, 1.5, y)]], { front: 0.3 }, undefined, (x, y, z) => [x * 0.7, Math.min(1.488, Math.max(1.474, y)), z * 0.7]); }
+  { const n = new THREE.CylinderGeometry(0.05, 0.056, 0.1, 24); n.translate(0, 1.485, 0.004); parts.push({ geo: n, weights: (y) => [['chest', 1 - smooth(1.45, 1.5, y)], ['head', smooth(1.45, 1.5, y)]], viewBias: { front: 3 }, material: SKIN, sampleAt: (x, y, z) => [x * 0.7, Math.min(1.488, Math.max(1.474, y)), z * 0.7] }); }
   // helmet collar ring: a brushed ring around the neck base, tilted up at the back like the sheet (1.47 back, 1.40 front)
   { const ring = new THREE.TorusGeometry(0.135, 0.017, 10, 44); ring.rotateX(Math.PI / 2); ring.rotateX(-0.15); ring.translate(0, 1.462, 0.012);
     add(ring, one('chest'), { side: 0.15 }); }
@@ -159,7 +168,7 @@ export function buildOrbit(): BuiltCharacter {
   for (const s of [1, -1]) {
     const side = s > 0 ? 'L' : 'R';
     const sleeve = ringTube(ARM.map(([y, cx, r]) => ({ y, cx: s * cx, rx: r, rz: r * 0.92, cz: 0.028 })), 22, false, true);
-    add(sleeve, (y) => y > 1.16 ? [['upperArm' + side, 1]] : y > 0.99 ? [['upperArm' + side, 1 - smooth(1.16, 1.08, y)], ['forearm' + side, smooth(1.16, 1.08, y)]] : [['forearm' + side, 1 - smooth(0.99, 0.92, y)], ['hand' + side, smooth(0.99, 0.92, y)]], { front: 1.2, back: 1.0 }, 0.9);
+    add(sleeve, (y) => y > 1.16 ? [['upperArm' + side, 1]] : y > 1.02 ? [['upperArm' + side, 1 - smooth(1.16, 1.08, y)], ['forearm' + side, smooth(1.16, 1.08, y)]] : [['forearm' + side, 1 - smooth(1.02, 0.955, y)], ['hand' + side, smooth(1.02, 0.955, y)]], { front: 1.2, back: 1.0 }, 0.9);   // the sleeve cuff (<= 0.955) moves with the glove so a flexed wrist (seated) never pulls it off the glove; the crease folds in the puffy sleeve above
     // glove: a flattened palm hanging from the wrist (palm toward the thigh), four fingers with a little curl and a thumb
     // pointing forward-down, textured from the sheet's own glove (samples pulled toward the glove's centre so no face
     // reaches the gray background). Sheet: cuff 0.95 → fingertips 0.75, ~0.05 thick (front view), ~0.09 wide (side view).
@@ -171,24 +180,24 @@ export function buildOrbit(): BuiltCharacter {
       const FINGERS: Array<[number, number]> = [[0.036, 0.058], [0.012, 0.064], [-0.012, 0.06], [-0.036, 0.048]];
       for (const [fz, len] of FINGERS) {
         const f = new THREE.CapsuleGeometry(0.0115, len, 4, 10); f.translate(0, -len / 2 - 0.0115, 0);   // top at the knuckle line
-        f.rotateZ(s * 0.18); f.translate(HX + s * 0.004, 0.852, HZ + fz);
+        f.rotateZ(-s * 0.3); f.rotateX(0.12); f.translate(HX + s * 0.004, 0.852, HZ + fz);   // a natural curl toward the palm (the palm faces the thigh)
         add(f, one('hand' + side), { front: 1.2, back: 1.0 }, undefined, gloveAt);
       }
       const thumb = new THREE.CapsuleGeometry(0.0125, 0.042, 4, 10); thumb.translate(0, -0.021 - 0.0125, 0);
       thumb.rotateX(-0.42); thumb.rotateZ(s * 0.12); thumb.translate(HX - s * 0.01, 0.9, HZ + 0.036);   // lies along the front edge of the palm, pointing down and a little forward
       add(thumb, one('hand' + side), { front: 1.2, back: 1.0 }, undefined, gloveAt); }
-    // legs: cargo thigh, then the pant leg gathering over the boot shaft
-    const th = new THREE.CapsuleGeometry(0.095, 0.24, 6, 22); th.scale(1, 1, 0.95); th.translate(s * 0.1, 0.6, 0);
-    add(th, (y) => [['thigh' + side, 1 - smooth(0.48, 0.36, y)], ['shin' + side, smooth(0.48, 0.36, y)]], undefined, 0.9);
+    // leg: one tube from the hip to the boot cuff (thigh, a slightly narrower knee, the pant cuff bloused over the boot
+    // top at 0.335); thigh → shin weights blend across the knee (0.47 → 0.29, joint at 0.38) so the bend stays smooth
     // lower-leg samples: the sheet's legs stand wider apart than the rig's (centre ~0.14, flaring to ~0.18 at the boot)
     // and the side figure's leg sits ~6 cm behind centre; the drawn boot runs from z -0.16 (heel) to +0.15 (toe).
     const legAt: Part['sampleAt'] = (x, y, z) => {
       const xc = 0.14 + Math.max(0, 0.2 - y) * 0.22;
       return [s * (xc + (Math.abs(x) - 0.1) * 0.6), Math.max(0.012, y), y < 0.2 && z > -0.06 ? -0.055 + z * 1.05 : -0.06 + z * 0.6];
     };
-    // pant cuff: bloused over the boot top (sheet: boot top 0.34, pants from 0.35)
-    const sn = ringTube([[0.42, 0.083, 0.004], [0.385, 0.086, 0.004], [0.355, 0.087, 0.002], [0.335, 0.084, 0], [0.312, 0.079, -0.002]].map(([y, r, cz]) => ({ y, cx: s * 0.1, rx: r, rz: r * 0.96, cz })).reverse(), 24, false, false);
-    add(sn, one('shin' + side), undefined, undefined, legAt);
+    const LEG: Array<[number, number, number]> = [[0.78, 0.09, 0], [0.74, 0.095, 0], [0.68, 0.097, 0], [0.6, 0.095, 0.002], [0.52, 0.09, 0.004], [0.46, 0.085, 0.006], [0.41, 0.081, 0.008], [0.37, 0.082, 0.007], [0.345, 0.086, 0.003], [0.325, 0.083, 0], [0.312, 0.079, -0.002]];
+    const leg = ringTube(LEG.map(([y, r, cz]) => ({ y, cx: s * 0.1, rx: r, rz: r * 0.95, cz })).reverse(), 26, true, false);
+    add(leg, (y) => [['thigh' + side, 1 - smooth(0.47, 0.29, y)], ['shin' + side, smooth(0.47, 0.29, y)]], undefined, undefined,
+      (x, y, z) => y < 0.42 ? legAt(x, y, z, 0, 0, 0) : [s * 0.1 + (x - s * 0.1) * 0.9, y, z * 0.9]);
     // boot shaft to mid-calf (sheet 0.11 wide at the ankle, 0.15 at the top with the buckles; ~0.13 deep in profile)
     const shaft = ringTube([[0.06, 0.062, 0.076, -0.004], [0.1, 0.057, 0.068, -0.01], [0.16, 0.056, 0.065, -0.012], [0.24, 0.06, 0.069, -0.01], [0.3, 0.066, 0.075, -0.006], [0.335, 0.07, 0.079, -0.004]].map(([y, rx, rz, cz]) => ({ y, cx: s * 0.1, rx, rz, cz })), 28, true, false);
     add(shaft, (y) => [['foot' + side, 1 - smooth(0.1, 0.22, y)], ['shin' + side, smooth(0.1, 0.22, y)]], undefined, undefined, legAt);
@@ -208,8 +217,13 @@ export function buildOrbit(): BuiltCharacter {
 
   const hairC: [number, number, number] = [0, 1.62, -0.03];   // hair samples are pulled well inside the drawn hair mass so no clump reaches the gray background
   const { mesh, skeleton, group } = assembleCharacter({ name: 'Orbit', parts, bones, root, materials, sheet: SHEET,
-    hairUV: (x, y, z) => ['back', hairC[0] + (x - hairC[0]) * 0.42, hairC[1] + (y - hairC[1]) * 0.42, hairC[2] + (z - hairC[2]) * 0.42] });
-  const clips = standardClips({ hipsY: 0.82, sitHipsY: 0.535 });
+    hairUV: (x, y, z, _view, pull = 0.42) => ['back', hairC[0] + (x - hairC[0]) * pull, hairC[1] + (y - hairC[1]) * pull, hairC[2] + (z - hairC[2]) * pull] });   // cap: default pull; clumps pass their own (hairPull)
+  // seated: knees nearly together, shoulders dropped, upper arms hanging straight (the sheet's 20 deg outward lean cancelled),
+  // elbows easy, and the wrists flexed so each palm lies flat on the upper thigh with the fingers pointing along it. Orbit's
+  // arms are short by the sheet (the wrist hangs at hip height), so a bent elbow cannot reach the thigh top; the hand has to
+  // turn at the wrist instead. Solved on the dev page against the posed skeleton: palm normal within 1 deg of the thigh top,
+  // fingers within 1 deg of the thigh line, palm 2-3 cm above the surface (glove thickness), hand centred over the thigh.
+  const clips = standardClips({ hipsY: 0.82, sitHipsY: 0.535 }, { thighZ: 0.03, upperArm: [-0.05, 0, -0.52], forearm: [0, 0, 0], hand: [-1.612, 0.331, -1.065], chest: [0.06, 0, 0] });   // hand euler is ZYX (see standardClips)
   return { root: group, mesh, skeleton, clips, atlas: null };
 }
 
