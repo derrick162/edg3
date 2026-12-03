@@ -8,9 +8,9 @@
  *
  * `buildWorldState` is the read side the game page consumes.
  */
-import { gameQueries, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
+import { gameQueries, userQueries, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
 import {
-  themeById, accessoryById, townObjectById, ambientById, avatarById, FALLBACK_THEME_ID, THEMES,
+  themeById, accessoryById, townObjectById, ambientById, avatarById, FALLBACK_THEME_ID, THEMES, WELCOME_GIFT, giftName,
   type Theme, type AvatarAccessory, type TownObject, type AmbientDef,
 } from './catalog';
 import { interpretAnswer, playerSideOfTranscript, type Interpretation, type InterpretContext } from './interpret';
@@ -204,11 +204,14 @@ export function buildWorldState(userId: number): WorldState {
   const player: GamePlayer | undefined = gameQueries.getPlayer(userId);
   if (!player) return { player: null, items: [], photoItems: [], undiscovered: 0, calls: [], nextQuestion: null, inFlight: false };
 
-  const items: WorldStateItem[] = assignStorage(gameQueries.listItems(userId).filter(r => AVATAR_ITEMS_ENABLED || r.kind !== 'avatar').flatMap((row): WorldStateItem[] => {
+  const rows = gameQueries.listItems(userId);
+  // the welcome gift is named for the player ("A gift for Derrick"); the 3D tag and the card both read from this name
+  const firstName = rows.some(r => r.item_id === WELCOME_GIFT.id) ? ((userQueries.findById(userId)?.name ?? '').split(' ')[0] || 'you') : '';
+  const items: WorldStateItem[] = assignStorage(rows.filter(r => AVATAR_ITEMS_ENABLED || r.kind !== 'avatar').flatMap((row): WorldStateItem[] => {
     const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
     if (row.kind === 'town') {
       const o = townObjectById(row.item_id); if (!o) return [];
-      return [{ ...base, name: o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact, place: o.place }];
+      return [{ ...base, name: o.id === WELCOME_GIFT.id ? giftName(firstName) : o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact, place: o.place }];
     }
     if (row.kind === 'avatar') {
       const a = accessoryById(row.item_id); if (!a) return [];

@@ -95,8 +95,14 @@ describe('banking a run', () => {
     expect(r2).toMatchObject({ created: false, gained: 0, energy: 4 });
     expect(pondStatus(1)).toMatchObject({ playedToday: true, todayLevel: 4, best: 4, energy: 4 });
   });
-  it('refuses runs that crossed nothing or are not a real level', () => {
-    expect(recordPondRun(1, 0)).toMatchObject({ ok: false });
+  it('a run that crossed nothing uses up the day (level 0, nothing banked); a later run that day changes nothing', () => {
+    const r0 = recordPondRun(1, 0); if (!r0.ok) throw new Error(r0.error);
+    expect(r0).toMatchObject({ created: true, level: 0, gained: 0, energy: 0 });
+    expect(pondStatus(1)).toMatchObject({ playedToday: true, todayLevel: 0 });
+    const r1 = recordPondRun(1, 5); if (!r1.ok) throw new Error(r1.error);
+    expect(r1).toMatchObject({ created: false, gained: 0, energy: 0 });
+  });
+  it('refuses levels that are not real', () => {
     expect(recordPondRun(1, 11)).toMatchObject({ ok: false });
     expect(recordPondRun(1, '5' as unknown as number)).toMatchObject({ ok: false });
     expect(recordPondRun(1, Infinity)).toMatchObject({ ok: false });

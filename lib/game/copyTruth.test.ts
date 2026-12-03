@@ -26,6 +26,11 @@ describe('game text matches the game', () => {
     expect(lines.length).toBeGreaterThan(0);
     for (const l of lines) expect(l).toMatch(/!m\.built/);
   });
+  it('the starter plan fills in the companion\'s name (Derrick saw "Take {avatar}\'s call" on 2026-12-02)', () => {
+    const src = readFileSync('app/game/Onboarding.tsx', 'utf8');
+    expect(src).toMatch(/g\.text\.replace\('\{avatar\}', avatarName\)/);
+    expect(src).not.toMatch(/<span>\{g\.text\}<\/span>/);
+  });
   it('players never see the word "avatar" in the game\'s visible text (it is their companion)', () => {
     for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx', 'app/game/PondGame.tsx']) {
       const src = readFileSync(f, 'utf8');

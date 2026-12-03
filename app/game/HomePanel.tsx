@@ -6,6 +6,7 @@
  * Completing a goal earns energy once per day; the list resets at midnight in the player's timezone.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { playUi } from '@/lib/game/sfx';
 
 interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null }
 interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
@@ -63,6 +64,14 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  // ⚡ counting up after a goal is ticked off here (calls and photos get the same treatment from the page)
+  const [countUp, setCountUp] = useState<{ to: number; shown: number } | null>(null);
+  useEffect(() => {
+    if (!countUp) return;
+    if (countUp.shown >= countUp.to) { const t = window.setTimeout(() => setCountUp(null), 1200); return () => window.clearTimeout(t); }
+    const t = window.setTimeout(() => setCountUp(c => c ? { ...c, shown: Math.min(c.to, c.shown + 1) } : c), 220);
+    return () => window.clearTimeout(t);
+  }, [countUp]);
   const [callingGoal, setCallingGoal] = useState<string | null>(null); // the goal whose call is in flight (server truth, local until it answers)
   const [recommended, setRecommended] = useState<CatalogGoal[]>([]);
   const [catalog, setCatalog] = useState<CatalogGoal[]>([]);
@@ -92,6 +101,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       const j = (await res.json().catch(() => ({}))) as { error?: string; gained?: number; energy?: number };
       if (!res.ok) { setError(j.error ?? 'Could not complete that.'); return; }
       setFlash(`+${j.gained ?? 0} ⚡`); window.setTimeout(() => setFlash(null), 1800);
+      if ((j.gained ?? 0) > 0 && typeof j.energy === 'number') { playUi('energy'); setCountUp({ to: j.energy, shown: Math.max(0, j.energy - (j.gained ?? 0)) }); }
       await load(); onEnergy();
     } finally { setChecking(null); }
   };
@@ -184,12 +194,19 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>{firstName}&apos;s companion · {doneCount}/{goals?.length ?? 0} goals today</div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>⚡ {energy ?? '…'}</div>
+          <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1, transform: countUp && countUp.shown < countUp.to ? 'scale(1.12)' : 'none', transition: 'transform .15s' }}>⚡ {countUp ? countUp.shown : (energy ?? '…')}</div>
           <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>energy{flash ? ` · ${flash}` : ''}</div>
         </div>
         <span style={{ color: 'var(--muted)', fontSize: 18, marginLeft: 2 }}>›</span>
       </div>
 
+      {energy === 0 && goals && doneCount === 0 && (
+        <div className="glass-card" style={{ padding: '12px 14px', marginBottom: 12, borderColor: 'rgba(250,204,21,0.45)', background: 'rgba(250,204,21,0.08)' }}>
+          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Welcome home, {firstName}.</div>
+          <div style={{ fontSize: 14, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' }}>Your job right now is to earn energy ⚡. You have 0. Tick off the goals below as you do them, or do a reflection with {avatarName}, and watch the number climb. Energy opens up more of the town.</div>
+          <button type="button" className="btn-secondary" style={{ marginTop: 10, padding: '8px 12px', fontSize: 13 }} onClick={onReflections}>🎙️ Try a reflection</button>
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
         <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Today&apos;s goals</div>
         {goals && goals.length > 0 && <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setEditing(e => !e)}>{editing ? 'Done editing' : 'Edit list'}</button>}

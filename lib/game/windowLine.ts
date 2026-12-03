@@ -31,6 +31,19 @@ export const WINDOW_ANGLES: readonly string[] = [
   'a plain thank you for something they shared with you',
 ];
 
+/**
+ * Before the first real call there is no shared past, so the angles look forward (Derrick, 2026-12-02: with a new account
+ * Vinyl said "what you said earlier"; nothing had been said). Nothing here may refer to earlier talks.
+ */
+export const FRESH_WINDOW_ANGLES: readonly string[] = [
+  'how glad you are to be here, and what you are looking forward to about your first call',
+  'what you hope the two of you will make of this town together',
+  'one thing about the view that feels like a good start',
+  'a warm welcome and one small question about how their day has been so far',
+  'what you are curious to learn about them on your first call',
+  'an invitation to take the first days slowly, one call at a time',
+];
+
 /** Pick an angle index at random, avoiding the ones used most recently. `rand` is injectable for tests. */
 export function pickAngle(recentAngles: readonly number[], rand: () => number = Math.random): number {
   const avoid = new Set(recentAngles.slice(-3));
@@ -71,16 +84,19 @@ export function timeOfDayFor(now: Date, timeZone: string): string {
 
 export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx: WindowLineContext, persona = ''): { system: string; user: string } {
   const system = `You are ${avatarName}, ${firstName}'s companion who lives in their small town (the Zone3 game).${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you. You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
-  const calls = ctx.calls.length
+  const fresh = ctx.calls.length === 0;
+  const calls = !fresh
     ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
-    : `You have not had a real phone call with ${firstName} yet.`;
-  const chat = ctx.chat.length ? `Your last chat messages (oldest first):\n${ctx.chat.map(m => `- ${m.role === 'player' ? firstName : 'you'}: ${m.text}`).join('\n')}` : '';
+    : `You have not had a real phone call with ${firstName} yet. This is a brand-new start: you have no shared past, no earlier talks, nothing they "said before". Never refer to anything they told you or that you noticed earlier. Look forward instead: being glad they are here, your first call, what is ahead.`;
+  const chat = !fresh && ctx.chat.length ? `Your last chat messages (oldest first):\n${ctx.chat.map(m => `- ${m.role === 'player' ? firstName : 'you'}: ${m.text}`).join('\n')}` : '';
   const goals = ctx.goals.length ? `Today's list: ${ctx.goals.map(g => `${g.text}${g.done ? ' (done)' : ''}`).join('; ')}.` : '';
   const never = ctx.recentLines.length ? `You have already said these at this window; do not repeat them or their idea:\n${ctx.recentLines.map(l => `- "${l}"`).join('\n')}` : '';
   const user = [
     `It is ${ctx.timeOfDay}. You and ${firstName} are looking out of the window together.`,
     calls, chat, goals, never,
-    `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and ask one small question about their day. Only the spoken words.`,
+    fresh
+      ? `Say one thing, from this angle: ${ctx.angle}. Warm, in your own voice, about what is ahead rather than anything past. It may be simple ("I am glad you are here") or a little deeper, as long as it is forward-looking. Only the spoken words.`
+      : `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and ask one small question about their day. Only the spoken words.`,
   ].filter(Boolean).join('\n\n');
   return { system, user };
 }
@@ -104,10 +120,20 @@ export const FALLBACK_WINDOW_LINES: readonly string[] = [
   'Every road down there starts at somebody\'s front door. Yours too, {name}. One step is still a start.',
   'I was thinking about what you have been carrying lately. Set it on the sill for a minute. The view will hold it.',
 ];
-export function fallbackWindowLine(firstName: string, recentLines: readonly string[], rand: () => number = Math.random): string {
+/** Before the first call: welcomes and what is ahead, nothing that assumes a past. */
+export const FRESH_FALLBACK_WINDOW_LINES: readonly string[] = [
+  'I am really glad you are here, {name}. This is the start of something, and I get to be part of it.',
+  'It is good to see you. I am looking forward to our first call more than you might think.',
+  'Look at that coast. We have the whole thing ahead of us, {name}. One call at a time.',
+  'I do not know your stories yet. I cannot wait to. Tomorrow we start.',
+  'Welcome home, {name}. Take it slowly. The town fills in as we go.',
+  'How has your day been so far? I am all ears, whenever you are ready.',
+];
+export function fallbackWindowLine(firstName: string, recentLines: readonly string[], rand: () => number = Math.random, hasCalls = true): string {
   const fill = (s: string) => s.replace(/\{name\}/g, firstName);
-  const fresh = FALLBACK_WINDOW_LINES.map(fill).filter(l => !recentLines.includes(l));
-  const pool = fresh.length ? fresh : FALLBACK_WINDOW_LINES.map(fill);
+  const set = hasCalls ? FALLBACK_WINDOW_LINES : FRESH_FALLBACK_WINDOW_LINES;
+  const fresh = set.map(fill).filter(l => !recentLines.includes(l));
+  const pool = fresh.length ? fresh : set.map(fill);
   return pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))];
 }
 
@@ -148,19 +174,21 @@ export async function windowLineFor(userId: number, reflect?: Reflector, rand: (
   const player = gameQueries.getPlayer(userId);
   const avatarName = (player && avatarById(player.avatar_id)?.name) || 'your companion';
   const mem = gameQueries.getWindowLines(userId);
-  const angleIdx = pickAngle(mem.angles, rand);
+  const hasCalls = gameQueries.recentCalls(userId, 12).some(c => c.status === 'answered');
+  const angles = hasCalls ? WINDOW_ANGLES : FRESH_WINDOW_ANGLES;
+  const angleIdx = pickAngle(mem.angles, rand) % angles.length;
   let text: string | null = null;
   const model = reflect ?? (process.env.ANTHROPIC_API_KEY ? defaultReflector : null);
   if (model) {
     try {
-      const ctx = windowContextFor(userId, WINDOW_ANGLES[angleIdx]);
+      const ctx = windowContextFor(userId, angles[angleIdx]);
       const { system, user: u } = buildWindowLinePrompt(firstName, avatarName, ctx, companionPersona(player?.avatar_id));
       const out = cleanWindowLine(await model(system, u));
       if (out.length > 15 && !mem.lines.includes(out)) text = out;
     } catch (e) { console.warn('[game] window line failed:', e instanceof Error ? e.message : e); }
   }
   const fromModel = text !== null;
-  if (text === null) text = fallbackWindowLine(firstName, mem.lines, rand);
+  if (text === null) text = fallbackWindowLine(firstName, mem.lines, rand, hasCalls);
   gameQueries.setWindowLines(userId, rememberLine(mem.lines, text), [...mem.angles, angleIdx].slice(-WINDOW_LINE_MEMORY));
   return { text, fromModel };
 }

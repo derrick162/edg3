@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef } from 'react';
 import type { WorldStateItem } from '@/lib/game/engine';
+import { WELCOME_GIFT } from '@/lib/game/catalog';
 
 export interface MessagePanelProps {
   open: boolean;
@@ -30,6 +31,9 @@ export interface MessagePanelProps {
 export function updateCopy(avatarName: string, pending: WorldStateItem[], callTime: string, inFlight: boolean): { title: string; body: string; action: { label: string; kind: 'town' | 'avatar' | 'ambient' | 'call' } | null; target: WorldStateItem | null } {
   if (inFlight) return { title: `${avatarName} is calling`, body: `Pick up: one question, up to three minutes. ${avatarName} will have something for you after.`, action: null, target: null };
   if (!pending.length) return { title: 'All quiet', body: `Nothing new since the last call. ${avatarName} calls at ${callTime}, or call now and see what changes.`, action: { label: '📞 Call me now', kind: 'call' }, target: null };
+  // the welcome gift is not from a call: it was left on the doorstep
+  const gift = pending.find(i => i.itemId === WELCOME_GIFT.id);
+  if (gift) return { title: `${avatarName} · a delivery`, body: 'Something just landed on the lawn by your front door. It has your name on it.', action: { label: '➜ Take me there', kind: 'town' }, target: gift };
   const town = pending.find(i => i.kind === 'town');
   const avatar = pending.find(i => i.kind === 'avatar');
   const ambient = pending.find(i => i.kind === 'ambient');

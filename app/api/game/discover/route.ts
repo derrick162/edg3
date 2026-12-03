@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 import { isPhotoItemId } from '@/lib/game/quests';
+import { openWelcomeGift } from '@/lib/game/welcomeGift';
 
 // POST /api/game/discover { id } — the player interacted with a new item for the first time.
 // Owner-scoped; a second call for the same item is a no-op (returns discovered:false).
@@ -20,5 +21,7 @@ export async function POST(req: NextRequest) {
 
   const discovered = gameQueries.markDiscovered(user.id, body.id);
   if (discovered) gameQueries.recordEvent(user.id, 'change_discovered', { kind: typeof body.kind === 'string' ? body.kind.slice(0, 16) : 'unknown' });
-  return NextResponse.json({ discovered });
+  // the welcome gift is the first ⚡ a new player earns: credited once, when the box is first opened
+  const gift = discovered ? openWelcomeGift(user.id, body.id) : null;
+  return NextResponse.json(gift && gift.gained > 0 ? { discovered, gained: gift.gained, energy: gift.energy } : { discovered });
 }

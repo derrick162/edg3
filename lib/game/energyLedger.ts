@@ -11,6 +11,7 @@ import { reflectionById } from './reflections';
 import { milestoneById } from './milestones';
 import { avatarById } from './catalog';
 import { POND_GOAL_ID, pondEnergy } from './pond';
+import { WELCOME_GIFT_ENERGY, WELCOME_GIFT_GOAL_ID } from './welcomeGift';
 
 export interface LedgerEntry { date: string; emoji: string; label: string; amount: number }
 export interface EnergyLedger { balance: number; earned: number; spent: number; entries: LedgerEntry[] }
@@ -26,6 +27,8 @@ export function energyLedger(userId: number): EnergyLedger {
     } else if (r.goal_id.startsWith(LETTER_GOAL_PREFIX)) {
       const l = doorQueries.getLetter(userId, Number(r.goal_id.slice(LETTER_GOAL_PREFIX.length)));
       entries.push({ date: r.date, emoji: '✉️', label: `A letter from ${l?.friend_name ?? 'a friend'}`, amount: LETTER_ENERGY });
+    } else if (r.goal_id === WELCOME_GIFT_GOAL_ID) {
+      entries.push({ date: r.date, emoji: '🎁', label: `Your welcome gift from ${companion}`, amount: WELCOME_GIFT_ENERGY });
     } else if (r.goal_id.startsWith('reflection:')) {
       const ref = reflectionById(r.goal_id.slice('reflection:'.length)); if (!ref) continue;
       entries.push({ date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });

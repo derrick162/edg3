@@ -73,7 +73,7 @@ export type ObjectSprite =
   | 'writingDesk' | 'mailbox' | 'stretchBars' | 'hoop' | 'bookNook' | 'readingBench' | 'picnicTable'
   | 'campfire' | 'signpost' | 'balloon' | 'workbench' | 'windmill' | 'dock' | 'rowboat' | 'arcade'
   | 'chessTable' | 'telescope' | 'observatory' | 'wishingWell' | 'lanterns'
-  | 'snapshot';
+  | 'snapshot' | 'gift';
 
 /** Short synthesized sound loops the player hears when they interact (see ./sfx.ts). */
 export type LoopSound =
@@ -443,8 +443,23 @@ export function allAmbients(): AmbientDef[] {
   return THEMES.flatMap(t => t.ambient);
 }
 
+/**
+ * The welcome gift (lib/game/welcomeGift.ts): a wrapped box with the player's name on the tag that lands on the front
+ * lawn a little after a new player first steps out of Home (Derrick, 2026-12-02). Not in any theme, so calls never pick it.
+ */
+export const WELCOME_GIFT: TownObject = {
+  id: 'tw_welcome_gift', name: 'Welcome gift', sprite: 'gift', x: 4, y: 6, loop: 'mail',   // one tile out from the front door (the door tile is (4,5)), clear of the garden and the tree
+  interact: 'A small wrapped box on the lawn by your front door, with your name on the tag.',
+  desc: 'A small wrapped box with your name on the tag.',
+};
+/** How long after the player first leaves Home the box lands (Derrick: within 30 seconds). */
+export const WELCOME_GIFT_DELAY_MS = 20_000;
+export function giftName(firstName: string): string { return `A gift for ${firstName}`; }
+/** The tag on the box, from the item's name ("A gift for Derrick" becomes "For Derrick"). */
+export function giftTag(name: string): string { return name.replace(/^A gift for\s+/, 'For '); }
+
 export function townObjectById(id: string): TownObject | undefined {
-  return allTownObjects().find(o => o.id === id);
+  return id === WELCOME_GIFT.id ? WELCOME_GIFT : allTownObjects().find(o => o.id === id);
 }
 
 export function accessoryById(id: string): AvatarAccessory | undefined {

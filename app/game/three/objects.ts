@@ -4,7 +4,7 @@
  * rendered once to a canvas and shown as a billboard, so all 28 objects work in 3D today.
  */
 import * as THREE from 'three';
-import type { ObjectSprite } from '@/lib/game/catalog';
+import { giftTag, type ObjectSprite } from '@/lib/game/catalog';
 import { drawObject } from '../GameCanvas';
 import { loadGlb, cloneGlb, nodeByName, disposeObject, MODEL_URLS } from './assets';
 
@@ -68,7 +68,8 @@ function buildPhotoStand(group: THREE.Group, track: <T extends { dispose(): void
   return top;
 }
 
-export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?: string, mode: 'ground' | 'wall' = 'ground'): ItemHandle {
+/** `label` is the item's name; only the welcome gift uses it (the tag on the box reads "For <name>"). */
+export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?: string, mode: 'ground' | 'wall' = 'ground', label?: string): ItemHandle {
   const group = new THREE.Group(); group.position.set(tx + 0.5, 0, ty + 0.5);
   const disposables: Array<{ dispose(): void }> = [];
   const track = <T extends { dispose(): void }>(d: T): T => { disposables.push(d); return d; };
@@ -141,6 +142,25 @@ export function buildItem(sprite: ObjectSprite, tx: number, ty: number, itemId?:
       group.add(model);
       top = 0.95;
     });
+  } else if (sprite === 'gift') {
+    // the welcome gift: a wrapped box in the town's teal with a brass ribbon and bow, and a cream tag with the player's name
+    const teal = track(new THREE.MeshStandardMaterial({ color: 0x1f6f78, roughness: 0.55 }));
+    const tealLight = track(new THREE.MeshStandardMaterial({ color: 0x2a8f9a, roughness: 0.55 }));
+    const ribbon = track(new THREE.MeshStandardMaterial({ color: 0xd4a84b, roughness: 0.35, metalness: 0.6 }));
+    const m = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => { const mm = new THREE.Mesh(g, mat); mm.position.set(x, y, z); mm.castShadow = true; group.add(mm); return mm; };
+    m(new THREE.BoxGeometry(0.56, 0.4, 0.56), teal, 0, 0.2, 0);                                     // the box
+    m(new THREE.BoxGeometry(0.6, 0.1, 0.6), tealLight, 0, 0.45, 0);                                  // the lid
+    m(new THREE.BoxGeometry(0.08, 0.52, 0.61), ribbon, 0, 0.26, 0);                                  // ribbon both ways
+    m(new THREE.BoxGeometry(0.61, 0.52, 0.08), ribbon, 0, 0.26, 0);
+    for (const rz of [0.7, -0.7]) { const loop = m(new THREE.TorusGeometry(0.09, 0.025, 8, 18), ribbon, Math.sign(rz) * 0.1, 0.57, 0); loop.rotation.set(0, 0, rz); }   // the bow
+    m(new THREE.SphereGeometry(0.045, 10, 8), ribbon, 0, 0.55, 0);
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fdf6e3'; ctx.fillRect(0, 0, 256, 128); ctx.strokeStyle = '#9a7b3a'; ctx.lineWidth = 6; ctx.strokeRect(6, 6, 244, 116);
+    const text = label ? giftTag(label) : 'For you';
+    ctx.fillStyle = '#0b1220'; ctx.font = `bold ${text.length > 12 ? 30 : 42}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 128, 66);
+    const tagTex = track(new THREE.CanvasTexture(c)); tagTex.colorSpace = THREE.SRGBColorSpace;
+    const tag = m(new THREE.PlaneGeometry(0.34, 0.17), track(new THREE.MeshStandardMaterial({ map: tagTex, roughness: 0.8, side: THREE.DoubleSide })), 0.14, 0.3, 0.33); tag.rotation.set(-0.12, 0.25, -0.08);
+    top = 0.75;
   } else if (sprite === 'snapshot' && itemId?.startsWith('photo:')) {
     const [, mode, stand, size, ...rest] = itemId.split(':');
     top = buildPhotoStand(group, track, { mode: mode as 'upright' | 'flat', stand: stand as 'easel' | 'table', size: Number(size) || 1, assetUrl: rest.join(':') }, () => disposed);
