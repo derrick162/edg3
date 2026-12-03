@@ -222,3 +222,28 @@ Still emoji: 29 goals (cares_person 🧑, stand10 🧍, just_be 🐣, gratitude_
 tell_parent 👵, hug 🫂, family_time 👨‍👩‍👧, notice_three 👀, trash_walk 🗑️, no_youtube_late 🎥, sit_still 🪑,
 trash_out 🚮, vacuum 🌀, bathroom 🚽, closet ✨, desk 🖥️, upbringing 🌱, month_challenge 📐, learn_one 💡, and the rest),
 the 54 reflection rows, the welcome answer pills, the energy breakdown lines, the recording dot ●.
+
+## Update, evening: no emoji left on a Goals or Reflections row
+
+Derrick spotted Take out the trash and Vacuum one room still on emoji, and every reflection row too.
+Checked in the running app at phone width: all 87 goal rows (every chip of All goals) and all 54
+reflection rows (all six tabs) now draw an icon from the set.
+
+- **Seven more goals reuse a picture that says them:** check in on an old friend (handset), gratitude
+  list before sleeping (copper leaf), darken the room (sleeping moon), wind-down (steaming mug), sit still
+  (armchair), learn one new thing (bulb), just be (hatching chick).
+- **Eighteen reflections reuse one:** thoughts dump (pen), mood check (sun behind a cloud, for "if your
+  mood were weather"), gratitude jar (leaf), today I learned (bulb), meal time (plate), personal mirror
+  (mirror), deep thoughts (wave), daily habits (potted sprout), your inner voice (book), hype machine
+  (flame), fun times (smiling sun), observe your body (seated figure), morning reflection (sunrise),
+  sleep reflection (sleeping moon), perspective (telescope), loving-kindness (heart), what would you say
+  to a loved one (handshake), managing your triggers (alarm clock).
+- **The rest stand in with their category's icon** until their own lands: 16 goals (the broom on the
+  five Tidy ones, for example) and 36 reflections (the icon of their first tab other than Night, so the
+  Night list is not a column of moons). This is a stand-in; it repeats.
+- **Sheets 12 to 20** in `IMAGE-PROMPT.md` give those 52 their own pictures (plus a trophy and an
+  envelope for the milestone and letter rows of the energy breakdown), with the file names in brackets.
+  Each one swaps in by adding a line to the maps in `app/game/GoalIcon.tsx`.
+
+Still emoji: the welcome-question answer pills (seen once), and the pond, letter, milestone and
+adjustment rows of the energy breakdown.

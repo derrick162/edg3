@@ -5,7 +5,7 @@
  * phones with that reflection's opening question and leads the conversation from there.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { ChipLabel, DoneMark, Bolt, Label, ICON } from './GoalIcon';
+import { ChipLabel, DoneMark, Bolt, Label, ICON, Icon, reflectionIconSrc } from './GoalIcon';
 
 interface Category { id: string; label: string; emoji: string; blurb: string }
 interface Row { id: string; emoji: string; title: string; opener: string; categories: string[]; energy: number; deep: boolean }
@@ -51,7 +51,9 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall, 
         const isDone = done.includes(r.id);
         return (
           <div key={r.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8, opacity: isDone ? 0.7 : 1 }}>
-            <span style={{ fontSize: 24, width: 32, textAlign: 'center' }}>{r.emoji}</span>
+            {(() => { const src = reflectionIconSrc(r.id, r.categories); return src
+              ? <span aria-hidden="true" style={{ width: 32, display: 'grid', placeItems: 'center', flex: 'none' }}><Icon src={src} size={24} /></span>
+              : <span aria-hidden="true" style={{ fontSize: 24, width: 32, textAlign: 'center' }}>{r.emoji}</span>; })()}
             <div style={{ flex: 1, minWidth: 0 }}>
               {r.deep && <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Deep dive</div>}
               <div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div>

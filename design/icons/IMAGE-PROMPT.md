@@ -139,13 +139,99 @@ File names in brackets are what the cut script will call each icon.
 5. A small medal on a short ribbon, silver medal, copper ribbon (one thing I did well). [goal-proud]
 6. A paint brush with a copper tip (ten minutes of making something). [goal-create]
 
-Left after these: the 54 reflection rows, which each carry their own emoji today. Those are nine more sheets;
-the cheaper option is to drop the per-row picture and let the category chip (already an icon) carry it.
+## Still to draw (written 2026-12-03, evening): sheets 12 to 20
+
+Every Goals and Reflections row now shows an icon from the set: its own where one fits, otherwise its
+category's (the broom on Take out the trash, the moon or the flame on a reflection) until its picture
+lands. These nine sheets give the 16 goals and 36 reflections still on a stand-in their own picture.
+Same prompt as above; attach the earlier sheets as the style reference.
+
+## Sheet 12: goals, people and the body
+
+1. The head and shoulders of one person, silver, with a small copper heart on the chest (name one person who cares for me). [goal-cares-person]
+2. A figure standing up from a low stool, silver, copper shorts (stand up for 10 seconds). [goal-stand]
+3. A figure lying on its back mid crunch, knees bent, silver, copper shorts. [goal-crunches]
+4. A rounded speech bubble, silver, with a copper heart inside (tell a parent I love them). [goal-tell-parent]
+5. Two rounded figures in a hug, silver, one with a copper arm round the other. [goal-hug]
+6. Three figures side by side, two tall and one small in the middle, silver, the small one copper (family time). [goal-family]
+
+## Sheet 13: goals, presence and tidying
+
+1. An eye, silver, with a copper iris (notice three small things). [goal-notice]
+2. A litter picker holding a crumpled paper, silver, copper handle (pick up trash on a walk). [goal-trash-walk]
+3. A small screen with a play triangle, silver, with a copper crescent moon in its corner (no YouTube after 9 PM). [goal-no-video-late]
+4. A lidded bin, silver, copper lid handle (take out the trash). [goal-trash-out]
+5. An upright vacuum cleaner, silver, copper bag. [goal-vacuum]
+6. A spray bottle, silver, copper trigger (clean the bathroom). [goal-bathroom]
+
+## Sheet 14: goals, tidying and the mind; two reflections
+
+1. A two-door wardrobe, silver, copper knobs (organise my closet). [goal-closet]
+2. A small desk with a lamp on it, silver desk, copper lamp shade (clear my desk). [goal-desk]
+3. A small tree with a copper swing hanging from one branch (share how you grew up). [goal-upbringing]
+4. A mountain peak, silver, with a copper flag on top (a personal challenge for the month). [goal-month-challenge]
+5. A closed briefcase, silver, with a small copper crescent moon on its side (work cooldown). [refl-work-cooldown]
+6. A round silver disc with a copper heartbeat line across it (feel better: the most alive minute). [refl-feel-better]
+
+## Sheet 15: reflections, feelings
+
+1. A heart mended with a copper seam down the middle, silver (moment of vulnerability). [refl-vulnerability]
+2. A compass, silver, copper needle (regroup time). [refl-regroup]
+3. A magnifying glass, silver, with a small copper sun inside the lens (happiness magnifier). [refl-magnifier]
+4. An envelope, silver, sealed with a copper heart (affection practice). [refl-affection]
+5. A star, silver on one half and copper on the other (honest reviews). [refl-reviews]
+6. A pair of round glasses, silver frames, copper bridge (first impressions). [refl-first-impressions]
+
+## Sheet 16: reflections, opinions and love
+
+1. A short stack of coins, silver, the top coin copper (spending habits). [refl-spending]
+2. A chili pepper, silver, copper stem (hot takes). [refl-hot-takes]
+3. Balance scales, silver, copper pans (opinions). [refl-opinions]
+4. An open heart-shaped locket, silver, copper hinge (past romances). [refl-past-romances]
+5. Two interlocked rings, one silver and one copper (romantic partners). [refl-partners]
+6. A figure standing tall with hands on hips, silver, copper cape (confidence booster). [refl-confidence]
+
+## Sheet 17: reflections, family and growing up
+
+1. A large hand holding a small hand, the large one silver, the small one copper (parenting). [refl-parenting]
+2. A small house, silver, with three copper lit windows (family). [refl-family]
+3. Two armchairs side by side, silver, copper cushions (parents). [refl-parents]
+4. A juice box with a bent straw, silver box, copper straw (childhood). [refl-childhood]
+5. A cassette tape, silver, copper reels (teen years). [refl-teen-years]
+6. A picture frame, silver, with a simple copper hill inside (memory lane). [refl-memory-lane]
+
+## Sheet 18: reflections, growth and living
+
+1. An apple, silver, copper leaf (nutrition). [refl-nutrition]
+2. A sprout pushing up through a crack in a stone, silver stone, copper sprout (growth mindset). [refl-growth]
+3. A kite, silver, copper tail (living to the fullest). [refl-living-fullest]
+4. A question mark, silver, copper dot (hypothetical scenarios). [refl-hypothetical]
+5. An open hand, silver, with a small copper star resting on the palm (affirmation of the day). [refl-affirmation]
+6. Two mugs clinking, one silver and one copper (friendships). [refl-friendships]
+
+## Sheet 19: reflections, mornings and the week
+
+1. A soft cloud, silver, with a copper crescent moon tucked into it (dream diary). [refl-dream-diary]
+2. A few keys on a ring, silver keys, copper ring (adulting). [refl-adulting]
+3. A strip of seven small squares, silver, with a copper arrow pointing right (weekly look forward). [refl-week-ahead]
+4. The same strip of seven squares, with a copper arrow curving back to the left (weekly lookback). [refl-week-back]
+5. A calendar page with a grid, silver, copper binding rings, a copper arrow pointing right (monthly look forward). [refl-month-ahead]
+6. The same calendar page, with a copper arrow curving back to the left (monthly lookback). [refl-month-back]
+
+## Sheet 20: reflections, the year and values; two energy rows
+
+1. A thick stack of calendar pages, silver, with a copper arrow pointing right (yearly look forward). [refl-year-ahead]
+2. The same stack, with a copper arrow curving back to the left (yearly lookback). [refl-year-back]
+3. A cut gem, silver, with one copper facet (life values). [refl-values]
+4. A spoon, silver, with a copper drop of honey on it (savoring pleasant moments). [refl-savoring]
+5. A small trophy cup, silver, copper handles (a milestone, in the energy breakdown). [ledger-milestone]
+6. An envelope, silver, with a copper wax seal (a letter, in the energy breakdown). [ledger-letter]
+
 The welcome-question answer pills (about 70) are seen once per player, so they can wait.
 
 ## After the images come back
 
 Save each sheet as `design/icons/sheet-N.webp` (or png). The cut script
-`design/icons/export-goal-icons.py` takes a 3 x 2 sheet and writes six 96 x 96 transparent PNGs; the
-icon names for each sheet are in `ICON-AUDIT.md` under "Next icons to create". If a sheet comes back
+`design/icons/export-icons.py` takes a 3 x 2 sheet and writes six 96 x 96 transparent PNGs; the
+icon names for each sheet are the names in square brackets above. If a sheet comes back
 with a white background instead of a transparent one, say so and the cut gets a white-removal step.

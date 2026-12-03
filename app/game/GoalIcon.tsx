@@ -1,8 +1,11 @@
 /**
  * Goal icons (2026-12-03): Derrick's brushed silver and muted copper set, cut from the sheets in design/icons (export-icons.py)
  * into public/game/art/icons (transparent 96 x 96 PNGs, shown at 24 px). Mapped by goal id, never by the label, so
- * copy changes and reordering do not break it. Goals without a custom icon keep their emoji.
+ * copy changes and reordering do not break it. Goals and reflections without a picture of their own show their
+ * category's icon until theirs is drawn.
  */
+import { goalById } from '@/lib/game/onboarding';
+
 const GOAL_ICON_BY_ID: Record<string, string> = {
   focus: '/game/art/icons/goal-focus.png',          // the hourglass: one 25-minute focus block
   grateful: '/game/art/icons/goal-grateful.png',    // the copper leaf: three things you're grateful for
@@ -62,15 +65,29 @@ const GOAL_ICON_BY_ID: Record<string, string> = {
   proud: '/game/art/icons/goal-proud.png',
   create: '/game/art/icons/goal-create.png',
   declutter: '/game/art/icons/cat-tidy.png',        // the broom: clean my room
+  // reused (2026-12-03, evening), where an icon from the set already says the goal
+  message: '/game/art/icons/calls.png',             // the handset: check in on an old friend
+  gratitude_sleep: '/game/art/icons/goal-grateful.png', // the copper leaf: a gratitude list before sleeping
+  dark_room: '/game/art/icons/goal-lights-out.png', // the sleeping moon: darken the room before bed
+  wind_down: '/game/art/icons/goal-warm-drink.png', // the steaming mug: a 10-minute wind-down
+  sit_still: '/game/art/icons/armchair.png',        // the armchair: sit still for two minutes
+  learn_one: '/game/art/icons/cat-suggested.png',   // the bulb: learn one new thing
+  just_be: '/game/art/icons/cat-easy.png',          // the hatching chick: just be, for one minute
 };
 /** The notebook with a checkmark: the All goals list. */
 export const ALL_GOALS_ICON = '/game/art/icons/goal-all.png';
 
-export function goalIconSrc(id: string): string | undefined { return GOAL_ICON_BY_ID[id]; }
+/** The goal's own icon; a goal still waiting for its picture (sheets 12 to 14 in design/icons/IMAGE-PROMPT.md) shows its category's icon, so no row is an emoji. */
+export function goalIconSrc(id: string): string | undefined {
+  const own = GOAL_ICON_BY_ID[id];
+  if (own) return own;
+  const cat = goalById(id)?.category;
+  return cat ? CATEGORY_ICON_BY_ID[cat] : undefined;
+}
 
 /** A custom icon, drawn in a size x size slot, or the goal's emoji when it has none. Decorative: screen readers skip it. */
 export function GoalIcon({ id, emoji, size = 24, slot = 32, emojiSize = 24 }: { id: string; emoji: string; size?: number; /** width of the column the icon sits in, so rows line up */ slot?: number; emojiSize?: number }) {
-  const src = GOAL_ICON_BY_ID[id];
+  const src = goalIconSrc(id);
   if (!src) return <span aria-hidden="true" style={{ fontSize: emojiSize, width: slot, textAlign: 'center', flex: 'none' }}>{emoji}</span>;
   return (
     <span aria-hidden="true" style={{ width: slot, display: 'grid', placeItems: 'center', flex: 'none' }}>
@@ -130,6 +147,39 @@ const CATEGORY_ICON_BY_ID: Record<string, string> = {
   big: '/game/art/icons/refl-big.png',             // the telescope
 };
 
+/**
+ * Reflection rows (2026-12-03, evening). Mapped where an icon from the set already says the reflection; the rest show
+ * the icon of their first tab other than Night (so a Night list is not a column of moons) until their own pictures land
+ * (sheets 15 to 20 in design/icons/IMAGE-PROMPT.md).
+ */
+const REFLECTION_ICON_BY_ID: Record<string, string> = {
+  thoughts_dump: '/game/art/icons/goal-one-line.png',      // the pen nib
+  mood_log: '/game/art/icons/goal-outside.png',            // sun behind a cloud: "if your mood were weather"
+  gratitude_jar: '/game/art/icons/goal-grateful.png',      // the copper leaf
+  today_learned: '/game/art/icons/cat-suggested.png',      // the bulb
+  meal_time: '/game/art/icons/goal-dishes.png',            // fork and plate
+  personal_mirror: '/game/art/icons/goal-mirror.png',      // the hand mirror
+  deep_thoughts: '/game/art/icons/refl-deep.png',          // the wave
+  daily_habits: '/game/art/icons/goal-plants.png',         // the potted sprout
+  inner_voice: '/game/art/icons/goal-book.png',            // the open book
+  hype_machine: '/game/art/icons/refl-energize.png',       // the flame
+  fun_times: '/game/art/icons/goal-happy.png',             // the smiling sun
+  observe_body: '/game/art/icons/goal-yoga.png',           // the seated figure
+  morning_reflection: '/game/art/icons/refl-morning.png',  // the sun on the horizon
+  sleep_reflection: '/game/art/icons/goal-lights-out.png', // the sleeping moon
+  perspective: '/game/art/icons/refl-big.png',             // the telescope
+  loving_kindness: '/game/art/icons/cat-loved.png',        // the heart
+  loved_one_compassion: '/game/art/icons/goal-hands.png',  // the handshake
+  triggers: '/game/art/icons/goal-same-wake.png',          // the alarm clock
+};
+
+export function reflectionIconSrc(id: string, categories: string[]): string | undefined {
+  const own = REFLECTION_ICON_BY_ID[id];
+  if (own) return own;
+  const cat = categories.find(c => c !== 'night') ?? categories[0];
+  return cat ? CATEGORY_ICON_BY_ID[cat] : undefined;
+}
+
 /** One icon from the set, inline, decorative. */
 export function Icon({ src, size = 24, style }: { src: string; size?: number; style?: React.CSSProperties }) {
   return <img src={src} alt="" aria-hidden="true" width={size} height={size} draggable={false} style={{ width: size, height: size, objectFit: 'contain', display: 'block', flex: 'none', ...style }} />;
@@ -149,7 +199,7 @@ export function ChipLabel({ id, emoji, children }: { id: string; emoji: string; 
 
 /** A row of the energy breakdown: the goal's icon, the gift, the microphone for a reflection; the emoji where no icon exists (pond, letters, milestones, adjustments). */
 export function LedgerIcon({ kind, goalId, emoji, size = 24 }: { kind?: string; goalId?: string; emoji: string; size?: number }) {
-  const src = kind === 'goal' && goalId ? GOAL_ICON_BY_ID[goalId] : kind === 'gift' ? ICON.gift : kind === 'reflection' ? ICON.microphone : undefined;
+  const src = kind === 'goal' && goalId ? goalIconSrc(goalId) : kind === 'gift' ? ICON.gift : kind === 'reflection' ? ICON.microphone : undefined;
   if (!src) return <span aria-hidden="true" style={{ fontSize: size * 0.75, width: size, textAlign: 'center', flex: 'none' }}>{emoji}</span>;
   return <Icon src={src} size={size} />;
 }
