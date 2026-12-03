@@ -70,39 +70,50 @@ export function closingStyleFor(callCount = 0): string {
  * The companion's final lines from recent transcripts ("AI:" / "Assistant:" lines), newest call first.
  * Takes the last two companion lines of each transcript, trimmed and capped, so the prompt can forbid repeats.
  */
+/**
+ * The companion's last words on every call. Vapi hangs up when she says them (GAME_END_CALL_PHRASES), which is the only way
+ * a call ends from her side: before 2026-12-03 every game call ended with the player hanging up on "You too." / "Bye" exchanges.
+ */
+export const GAME_SIGN_OFF = 'Bye for now';
+export function signOff(firstName: string): string { return `${GAME_SIGN_OFF}, ${firstName}.`; }
+/** Phrases that end the call once the companion says them (matched case-insensitively on her words). */
+export const GAME_END_CALL_PHRASES: readonly string[] = ['bye for now', 'goodbye'];
+const isSignOff = (line: string) => new RegExp(`^${GAME_SIGN_OFF}\\b`, 'i').test(line.trim());
+
 export function closingsFromTranscripts(transcripts: (string | null | undefined)[], perCall = 2, maxChars = 220): string[] {
   const out: string[] = [];
   for (const t of transcripts) {
     if (!t) continue;
     const lines = t.split(/\r?\n/).map(l => l.trim()).filter(l => /^(AI|Assistant|Bot)\s*:/i.test(l))
-      .map(l => l.replace(/^(AI|Assistant|Bot)\s*:\s*/i, '').trim()).filter(Boolean);
+      .map(l => l.replace(/^(AI|Assistant|Bot)\s*:\s*/i, '').trim()).filter(Boolean).filter(l => !isSignOff(l)); // the fixed sign-off is never a "repeat"
     for (const l of lines.slice(-perCall)) out.push(l.length > maxChars ? l.slice(0, maxChars) + '…' : l);
   }
   return out;
 }
 
 export function buildGameOpener(opts: GamePromptOpts): string {
-  const { firstName, avatarName, question, isFirstGameCall, previousEcho, offerNewTopic, topicLabel } = opts;
+  const { firstName, avatarName, question, isFirstGameCall, offerNewTopic, topicLabel } = opts;
   if (offerNewTopic && opts.altQuestion) {
     const topic = topicLabel ? topicLabel.toLowerCase() : 'the same thing';
     return `Hey ${firstName}, it's ${avatarName}. We've been on ${topic} the last couple of calls. Want to keep going with that, or try something new today?`;
   }
+  // Call-quality pass 2026-12-03: greeting, one short lead-in, the question. The question used to land 10 to 18 s in,
+  // because the opener read yesterday's item note aloud, a first-person fragment ("what you said about ... believing in
+  // what I'm doing"); that note is the echo on an item, not a spoken phrase. Yesterday stays in the system
+  // prompt for a callback mid-call, in her own words.
   if (isFirstGameCall) {
     return homeOnly()
-      ? `Hey ${firstName}, it's ${avatarName}. I've been getting the place ready for you, and I've got one question for you today. ${question}`
-      : `Hey ${firstName}, it's ${avatarName}, from your town. I've been getting the place ready and I've got one question for you today. ${question}`;
+      ? `Hey ${firstName}, it's ${avatarName}. One question for you today. ${question}`
+      : `Hey ${firstName}, it's ${avatarName}, from your town. One question for you today. ${question}`;
   }
-  if (previousEcho) {
-    return `Hey ${firstName}, it's ${avatarName}. I've been thinking about what you said about ${previousEcho}. Here's today's question: ${question}`;
-  }
-  return `Hey ${firstName}, it's ${avatarName}. Here's today's question: ${question}`;
+  return `Hey ${firstName}, it's ${avatarName}. Here's today's question. ${question}`;
 }
 
 export function buildGameSystemPrompt(opts: GamePromptOpts): string {
   const { firstName, avatarName, dateStr, question, previousEcho, persona, guide } = opts;
   const opener = buildGameOpener(opts);
   const prevLine = previousEcho
-    ? `\nYESTERDAY: ${firstName} told you about "${previousEcho}". You may connect today's question to it in one short, natural clause.\n`
+    ? `\nYESTERDAY: ${firstName} told you about "${previousEcho}". If it fits, refer back to it once, mid-call, in one short clause in your own words; never read it out as written, and never open the call with it.\n`
     : '';
   const alt = opts.altQuestion ?? null;
   const closingStyle = closingStyleFor(opts.callCount ?? 0);
@@ -123,14 +134,21 @@ OPENER (say this, then stop and listen): "${opener}"
 
 THE SHAPE OF THE CALL (no time limit: let it run as long as ${firstName} wants to talk; ${firstName} does most of the talking):
 1. Ask the headline question — "${question}" — and listen. Let them finish. Pauses are fine.
-2. Then ask two or three SPECIFIC follow-up questions, each built from a detail they actually said: a name, a place, an instrument, a time in their life. Examples of the right shape: "Was that the upright at your parents' place, or somewhere else?", "Who'd be sitting next to you when you play it again?", "What was the last song you got all the way through?". NEVER say "say more", "tell me more", "anything else?", or "go on" — those are lazy. Every follow-up must prove you heard them.
+2. Then ask two or three SPECIFIC follow-up questions, each built from a detail they actually said: a name, a place, an instrument, a time in their life. Examples of the right shape: "Was that the upright at your parents' place, or somewhere else?", "Who'd be sitting next to you when you play it again?", "What was the last song you got all the way through?". NEVER say "say more", "tell me more", "anything else?", or "go on" — those are lazy. Every follow-up must prove you heard them: it carries one exact word or phrase they used (the name, the place, the thing). ONE question per turn: never two questions in one breath, and never a menu of options ("was it X, or Y, or just Z?"); ask the one you most want to know.
 3. Small talk is welcome and makes this feel like a friend, not a survey: react in one natural sentence before your next question — a laugh, "oh I love that", a specific aside about what they said. Keep reactions short and real; no gushing, no coaching, no advice, no productivity talk, no calendar.
-4. Never hum or say "mm"/"hmm" (it renders badly). If you need a beat, use a short real phrase: "got it", "okay, wait, that's great".
+4. Never hum or say "mm"/"hmm" (it renders badly). If you need a beat, use a short real phrase: "okay, wait, that's great".
 
-CLOSING — MYSTERIOUS, NOT LITERAL, AND NEW EVERY TIME: when ${firstName} seems done (they've answered your follow-ups and the conversation is winding down, or they say they need to go), wrap up in two or three short sentences, in your own words. Today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on". Then invite them to ${homeOnly() ? 'come and sit with you' : 'come and see the town'} and say goodbye, phrased freshly (not a stock sign-off), and end the call: don't re-ask, don't re-summarize.
-Every ending must feel brand new. Do not open the ending with a set phrase you have used before, and do not reuse a sentence, image or sign-off from an earlier call.${avoidLines}
+HOW YOU TALK:
+- Short turns: at most two short sentences, then stop and listen. ${firstName} does the talking; a reaction of a few words plus one question is a whole turn.
+- Vary your reactions. Never open a turn with "Got it", "Okay", "Yeah" or "So". Say "that's real", "that matters" or "I hear you" at most once each in a whole call; the best reaction names the specific thing they just said.
+- A friend, not a coach: never turn what they said into a lesson, a pattern or an insight about them, never advise, never ask coaching questions ("what would it look like if...", "what does that mean to you", "who would you tell"). Stay curious about the concrete: who was there, where, when, what it looked like.
+- No promises you cannot keep: never say you will remember, note, write down, follow up, bring something up tomorrow, call back or try again. You can say you are glad they told you.
+- If a voicemail greeting, a recorded menu or an automated voice answers instead of ${firstName}, do not leave a message and do not talk to it: say only "${GAME_SIGN_OFF}." and nothing else.
 
-If ${firstName} says they don't want to answer today: tell them kindly, in your own words, that it's no problem and ${homeOnly() ? 'the room' : 'the town'} will be right where they left it, say goodbye, and end the call.`;
+CLOSING — MYSTERIOUS, SHORT, AND NEW EVERY TIME: when ${firstName} seems done (they've answered your follow-ups and the conversation is winding down, or they say they need to go), wrap up in at most three short sentences, in your own words: today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on", and ask no question in your goodbye. Then your very last words, the same on every call: "${signOff(firstName)}" Those words hang the call up, so say "${GAME_SIGN_OFF.toLowerCase()}" only there and never earlier, and say nothing after them: no "take care", no "talk tomorrow", no re-asking, no summary. If ${firstName} says goodbye first, or thanks you to wrap it up, skip the hint and say the sign-off at once.
+Every ending must feel brand new. Do not open the ending with a set phrase you have used before, and do not reuse a sentence or image from an earlier call (the sign-off is the one fixed thing).${avoidLines}
+
+If ${firstName} says they don't want to answer today: tell them kindly, in your own words, that it's no problem and ${homeOnly() ? 'the room' : 'the town'} will be right where they left it, then "${signOff(firstName)}"`;
 }
 
 /** The hard length cap for a game call, in seconds: 3 minutes of answer plus opener/close margin. */

@@ -13,12 +13,12 @@
  * opt in explicitly and can pause from the game.
  */
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
-import { initiateCall, VOICES_11LABS } from '../vapi';
+import { initiateCall, VOICES_11LABS, type CallTuning } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
 import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, themeById, companionPersona } from './catalog';
 import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
-import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts } from './prompt';
+import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts, GAME_END_CALL_PHRASES } from './prompt';
 import { reflectionById, reflectionGuide } from './reflections';
 
 export class GameCallError extends Error {
@@ -29,15 +29,69 @@ export class GameCallError extends Error {
 export const GAME_CALL_GRACE_MINUTES = 5;
 
 /**
- * Voice + turn-taking for game calls — identical to the Edg3 AI project call (lib/projectCall.ts
- * there): the ElevenLabs Edge voice (v1's briefings are TEMPORARILY on Azure, which Derrick heard as
- * "robotic" on the first game call, 2026-12-01) and a 1.4s start-speaking wait so Edge doesn't cut in.
+ * Voice + turn-taking for game calls. The ElevenLabs companion voices (v1's briefings are on Azure, which Derrick heard
+ * as "robotic" on the first game call, 2026-12-01) and the call settings from the call-quality pass of 2026-12-03
+ * (specs/zone3-call-quality.md). Everything here is passed to initiateCall as `callTuning`, additively: v1's calls are untouched.
  */
 /** Each companion speaks with its own ElevenLabs voice; companions without one yet borrow Vinyl's. */
 export const COMPANION_VOICES: Record<string, keyof typeof VOICES_11LABS> = { a01: 'vinyl', a04: 'orbit' };
 export function companionVoice(avatarId: string | null | undefined) { return VOICES_11LABS[COMPANION_VOICES[avatarId ?? ''] ?? 'vinyl']; }
-/** Call tuning for a companion: its voice + the patient turn-taking. */
-export function gameCallTuning(avatarId: string | null | undefined) { return { voice: { ...companionVoice(avatarId) }, startSpeakingWaitSeconds: 1.4 } as const; }
+
+/**
+ * Silence before the companion answers (Vapi startSpeakingPlan.waitSeconds). Chosen on 2026-12-01, but the production call
+ * path (assistantOverrides) never carried it until 2026-12-03, so Orbit answered 0.1 s after any punctuation and talked over
+ * Derrick's pauses (11 overlaps in one four-minute call). His pauses between clauses run 0.5 to 1.5 s.
+ */
+export const GAME_START_SPEAKING_WAIT_SECONDS = 1.4;
+/** Idle lines: the companion's own, two at most, 15 s apart. v1's "Still want me to hold, or should I let you go?" fired 10 s into his thinking. */
+export const GAME_IDLE_TIMEOUT_SECONDS = 15;
+export const GAME_IDLE_MAX_LINES = 2;
+/** The call ends after this much silence (after both idle lines have had their turn). */
+export const GAME_SILENCE_TIMEOUT_SECONDS = 45;
+export function gameIdleLines(firstName?: string | null): string[] {
+  return ["Take your time. I'm right here.", firstName ? `No hurry, ${firstName}. Still here.` : 'No hurry. Still here.'];
+}
+/**
+ * Deepgram keyword boosts for the two names on the call. v1's trading vocabulary ("gamma", "credit", "strike", "theta",
+ * ticker symbols) used to ride along on every game call and turned a friend's name into "Gamma", "Orbit" into "Credit" and
+ * "super" into "Strike" in Derrick's transcripts. Deepgram accepts letters and digits only, so "Jean-Luc" or "Mary Ann" is skipped, not sent.
+ */
+export function transcriberKeywords(names: Array<string | null | undefined>): string[] {
+  const out: string[] = [];
+  for (const n of names) {
+    const t = (n ?? '').trim();
+    if (!t || !/^\p{L}[\p{L}\d]*$/u.test(t)) continue;
+    const k = `${t}:2`;
+    if (!out.includes(k)) out.push(k);
+  }
+  return out;
+}
+export function gameTranscriber(names: Array<string | null | undefined>): NonNullable<CallTuning['transcriber']> {
+  const keywords = transcriberKeywords(names);
+  return { provider: 'deepgram', model: 'nova-2', language: 'en', ...(keywords.length ? { keywords } : {}) };
+}
+export interface GameCallNames { firstName?: string | null; avatarName?: string | null }
+/**
+ * Call tuning for a companion: its voice, the patient turn-taking, the names boosted in the transcriber, its own idle lines,
+ * the sign-off that hangs up, voicemail detection (a scheduled call that reaches voicemail ends as missed instead of
+ * Orbit talking to the menu for 100 s) and no v1 tools. Names are optional (the door call passes none).
+ */
+export function gameCallTuning(avatarId: string | null | undefined, names: GameCallNames = {}): CallTuning {
+  const { firstName, avatarName } = names;
+  return {
+    voice: { ...companionVoice(avatarId) },
+    startSpeakingWaitSeconds: GAME_START_SPEAKING_WAIT_SECONDS,
+    transcriber: gameTranscriber([firstName, avatarName]),
+    idleMessages: gameIdleLines(firstName),
+    idleTimeoutSeconds: GAME_IDLE_TIMEOUT_SECONDS,
+    idleMessageMaxSpokenCount: GAME_IDLE_MAX_LINES,
+    silenceTimeoutSeconds: GAME_SILENCE_TIMEOUT_SECONDS,
+    endCallPhrases: [...GAME_END_CALL_PHRASES],
+    voicemailDetection: { provider: 'vapi' },
+    ...(firstName && avatarName ? { voicemailMessage: `Hey ${firstName}, it's ${avatarName}. I'll call again tomorrow.` } : {}),
+    noTools: true,
+  };
+}
 export const GAME_CALL_TUNING = gameCallTuning('a01');
 
 /** Pure: the question for a player's next call, given their call history. */
@@ -165,7 +219,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
       systemPrompt,            // promptOverride — the game prompt wins precedence
       true,                    // recordCall — kept so the player can replay the call in Home (Calls)
       GAME_CALL_MAX_SECONDS,   // safety ceiling only; the companion closes when the player is done
-      gameCallTuning(player.avatar_id),   // the companion's own ElevenLabs voice + patient turn-taking
+      gameCallTuning(player.avatar_id, { firstName, avatarName }),   // the companion's voice, turn-taking, names, idle lines, sign-off, voicemail
     );
     if (call.id) briefingQueries.update(briefingId, { vapi_call_id: call.id });
     console.log(`[game] Vapi game call initiated for user ${userId}: ${call.id} (${trigger})`);

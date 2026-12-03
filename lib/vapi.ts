@@ -639,6 +639,70 @@ export function isAfterQuietHours(timezone: string, now: Date = new Date()): boo
   return hour >= QUIET_HOURS_END;
 }
 
+/**
+ * Per-call tuning (Zone3 game calls; null = v1 briefing behaviour). Every field is optional and only applied when set,
+ * so v1's calls are untouched. Zone3 call-quality pass 2026-12-03 (specs/zone3-call-quality.md): the production call path
+ * uses `assistantOverrides`, which never carried `startSpeakingPlan`, so the game's 1.4 s wait never reached Vapi and the
+ * companion spoke 0.1 s after any punctuation (the dashboard assistant's default). `tuningOverrides()` builds the shared part.
+ */
+export interface CallTuning {
+  voice?: { provider: string; voiceId: string; model?: string; stability?: number; similarityBoost?: number; speed?: number };
+  /** Minimum silence before the companion answers (Vapi startSpeakingPlan.waitSeconds, 0 to 5). */
+  startSpeakingWaitSeconds?: number;
+  /** The call's own transcriber (a game call boosts the two names on the call, not v1's trading vocabulary). */
+  transcriber?: { provider: string; model: string; language?: string; keywords?: string[] };
+  /** The companion's own idle lines (spoken after idleTimeoutSeconds of silence, at most idleMessageMaxSpokenCount times). */
+  idleMessages?: string[];
+  idleTimeoutSeconds?: number;
+  idleMessageMaxSpokenCount?: number;
+  /** Silence after which the call ends (Vapi silenceTimeoutSeconds). */
+  silenceTimeoutSeconds?: number;
+  /** Phrases that hang the call up once the companion has said them (matched on her words, case-insensitive). */
+  endCallPhrases?: string[];
+  /** Hang up (after voicemailMessage, if any) when a voicemail system answers instead of the player. */
+  voicemailDetection?: { provider: 'vapi' };
+  voicemailMessage?: string;
+  /** True: the model gets none of v1's calendar / task tools. The companion only talks. */
+  noTools?: boolean;
+}
+
+const BRIEFING_IDLE_MESSAGES = [
+  'Still here — take your time.',
+  "No rush, I'm still on the line.",
+  "Still want me to hold, or should I let you go? You can always call me back.",
+];
+
+/** Pure: the assistant fields a call's tuning decides, with v1's defaults when the tuning leaves them out. */
+export function tuningOverrides(
+  callTuning: CallTuning | null,
+  defaults: { transcriber: Record<string, unknown>; endCallPhrases: string[] },
+): {
+  transcriber: Record<string, unknown>;
+  endCallPhrases: string[];
+  messagePlan: { idleMessages: string[]; idleTimeoutSeconds: number; idleMessageMaxSpokenCount: number };
+  silenceTimeoutSeconds: number;
+  extra: Record<string, unknown>;
+} {
+  const idle = callTuning?.idleMessages?.length ? callTuning.idleMessages : null;
+  const extra: Record<string, unknown> = {};
+  if (callTuning?.startSpeakingWaitSeconds != null) {
+    extra.startSpeakingPlan = { waitSeconds: callTuning.startSpeakingWaitSeconds, smartEndpointingPlan: { provider: 'livekit' } };
+  }
+  if (callTuning?.voicemailDetection) {
+    extra.voicemailDetection = callTuning.voicemailDetection;
+    if (callTuning.voicemailMessage) extra.voicemailMessage = callTuning.voicemailMessage;
+  }
+  return {
+    transcriber: callTuning?.transcriber ?? defaults.transcriber,
+    endCallPhrases: callTuning?.endCallPhrases ?? defaults.endCallPhrases,
+    messagePlan: idle
+      ? { idleMessages: idle, idleTimeoutSeconds: callTuning?.idleTimeoutSeconds ?? 10, idleMessageMaxSpokenCount: callTuning?.idleMessageMaxSpokenCount ?? idle.length }
+      : { idleMessages: BRIEFING_IDLE_MESSAGES, idleTimeoutSeconds: 10, idleMessageMaxSpokenCount: 3 },
+    silenceTimeoutSeconds: callTuning?.silenceTimeoutSeconds ?? 40,
+    extra,
+  };
+}
+
 export async function initiateCall(
 
   phoneNumber: string,
@@ -694,7 +758,7 @@ export async function initiateCall(
   // Edg3 Game — per-call tuning so a game call can use the SAME voice + turn-taking as the Edg3 AI
   // project calls (ElevenLabs Edge voice; 1.4s start-speaking wait so Edge never cuts the player
   // off) without touching the briefing defaults. null = briefing behaviour.
-  callTuning: { voice?: { provider: string; voiceId: string; model?: string; stability?: number; similarityBoost?: number; speed?: number }; startSpeakingWaitSeconds?: number } | null = null,
+  callTuning: CallTuning | null = null,
 
 ): Promise<VapiCallResponse> {
 
@@ -1166,6 +1230,10 @@ Always end with warmth. This person is building something — remind them of tha
 
   const effectiveBackgroundSound = ambientUrl || 'office';
 
+  // Zone3 — the game call's own transcriber, idle lines, silence, end phrases, start-speaking wait and voicemail
+  // handling; v1 calls (callTuning null) get exactly the values they always had.
+  const tuned = tuningOverrides(callTuning, { transcriber, endCallPhrases: effectiveEndCallPhrases });
+
 
 
   const payload: Record<string, unknown> = {
@@ -1192,7 +1260,7 @@ Always end with warmth. This person is building something — remind them of tha
 
       voice: effectiveVoice,
 
-      transcriber,
+      transcriber: tuned.transcriber,
 
       model: {
 
@@ -1202,7 +1270,7 @@ Always end with warmth. This person is building something — remind them of tha
 
         systemPrompt: effectiveSystemPrompt,
 
-        toolIds: [
+        toolIds: callTuning?.noTools ? undefined : [
 
           'cb7f9a73-49eb-47a8-8124-b9d593a6ad2c',
 
@@ -1328,29 +1396,14 @@ Always end with warmth. This person is building something — remind them of tha
 
       //    against the live Vapi API before relying on this — idle behaviour needs a real call to validate.
 
-      messagePlan: {
-
-        idleMessages: [
-
-          'Still here — take your time.',
-
-          "No rush, I'm still on the line.",
-
-          "Still want me to hold, or should I let you go? You can always call me back.",
-
-        ],
-
-        idleTimeoutSeconds: 10,
-
-        idleMessageMaxSpokenCount: 3,
-
-      },
-
-      silenceTimeoutSeconds: 40,
+      messagePlan: tuned.messagePlan,
+      silenceTimeoutSeconds: tuned.silenceTimeoutSeconds,
+      // Zone3 — startSpeakingPlan (when the tuning sets a wait) + voicemail detection; nothing for v1 calls.
+      ...tuned.extra,
 
       maxDurationSeconds: maxDurationSecondsOverride ?? 1800,
 
-      endCallPhrases: effectiveEndCallPhrases,
+      endCallPhrases: tuned.endCallPhrases,
 
       artifactPlan,
 
@@ -1364,11 +1417,11 @@ Always end with warmth. This person is building something — remind them of tha
 
       backgroundSound: effectiveBackgroundSound,
 
-      endCallPhrases: effectiveEndCallPhrases,
+      endCallPhrases: tuned.endCallPhrases,
 
       voice: effectiveVoice,
 
-      transcriber,
+      transcriber: tuned.transcriber,
 
       model: {
 
@@ -1378,7 +1431,7 @@ Always end with warmth. This person is building something — remind them of tha
 
         systemPrompt: effectiveSystemPrompt,
 
-        toolIds: [
+        toolIds: callTuning?.noTools ? undefined : [
 
           'cb7f9a73-49eb-47a8-8124-b9d593a6ad2c',
 
@@ -1469,25 +1522,10 @@ Always end with warmth. This person is building something — remind them of tha
       // R40 T3 — 2 words required before Edge stops talking; ambient noise (cough/chair bump) is 0 words.
       stopSpeakingPlan: { numWords: 2, voiceSeconds: 0.3, backoffSeconds: 1 },
 
-      messagePlan: {
-
-        idleMessages: [
-
-          'Still here — take your time.',
-
-          "No rush, I'm still on the line.",
-
-          "Still want me to hold, or should I let you go? You can always call me back.",
-
-        ],
-
-        idleTimeoutSeconds: 10,
-
-        idleMessageMaxSpokenCount: 3,
-
-      },
-
-      silenceTimeoutSeconds: 40,
+      messagePlan: tuned.messagePlan,
+      silenceTimeoutSeconds: tuned.silenceTimeoutSeconds,
+      // Zone3 — startSpeakingPlan (when the tuning sets a wait) + voicemail detection; nothing for v1 calls.
+      ...tuned.extra,
 
       // Without this override the dashboard assistant's 600s default applies and calls hard-drop
       // at 10 min mid-sentence (live incident 2026-07-31: journal + briefing calls cut off).
