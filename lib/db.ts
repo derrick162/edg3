@@ -716,8 +716,8 @@ export function initSchema(db: Database.Database) {
       meta       TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    -- Edg3 Game chat: the running conversation between the player and their avatar, plus the
-    -- call summaries / call events Edge drops into it. text is encrypted at rest (player words).
+    -- Edg3 Game chat (REMOVED 2026-12-03, Derrick: voice only). The table stays for the rows players already have
+    -- and for account deletion; nothing writes or reads it any more. text is encrypted at rest (player words).
     CREATE TABLE IF NOT EXISTS game_messages (
       id           INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id      INTEGER NOT NULL REFERENCES users(id),

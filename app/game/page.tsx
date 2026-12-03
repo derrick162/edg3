@@ -52,7 +52,6 @@ function pickRenderer(): '3d' | '2d' {
     return c.getContext('webgl2') || c.getContext('webgl') ? '3d' : '2d';
   } catch { return '2d'; }
 }
-import ChatPanel from './ChatPanel';
 import Room from './Room';
 import { homeOnly, place, GUIDE_AVATAR_ID, roleWord } from '@/lib/game/mode';
 import { Bolt, Label, ICON } from './GoalIcon';
@@ -74,7 +73,7 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
   const [doorMode, setDoorMode] = useState<'mailbox' | 'invite'>('invite');   // the ✉️ panel: opened at the mailbox (read the newest letter) or from Milestones / Home (invites)
   // visiting another town (Milestones → Visit another town): the plaza's items stay home; residents' doors can be knocked
   const [visiting, setVisiting] = useState<TownDef | null>(() => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visit') === 'harbour' ? HARBOUR : null);   // dev: ?visit=harbour starts in the Harbour
@@ -164,10 +163,6 @@ export default function GamePage() {
   const [benchNear, setBenchNear] = useState(false);
   const [landmarkNear, setLandmarkNear] = useState<{ id: string; name: string } | null>(null);
   const [wide, setWide] = useState(true);
-  // desktop: the chat rail can be tucked away (remembered per browser)
-  const [chatHidden, setChatHidden] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { try { if (localStorage.getItem('edg3-game-chat-hidden') === '1') setChatHidden(true); } catch { /* private mode */ } }, []);
   // Phones: Safari zooms the page on a double tap or when a text box gets focus and keeps that zoom, which pushed the HUD off
   // the left edge and the D-pad under the toolbar on an iPhone. The town is a fixed full-screen scene, so lock the page scale
   // while the game is open (setting the meta also snaps an existing zoom back to 1) and restore the site default on leave.
@@ -179,7 +174,6 @@ export default function GamePage() {
   // phones get the ✦ button; a mouse gets "click" (a left click on the town does what E does)
   const [touch, setTouch] = useState(false);
   useEffect(() => { try { setTouch(window.matchMedia('(pointer: coarse)').matches); } catch { /* no matchMedia */ } }, []);
-  const toggleChat = () => { setChatHidden(h => { const n = !h; try { localStorage.setItem('edg3-game-chat-hidden', n ? '1' : '0'); } catch { /* ignore */ } return n; }); if (soundOn) playUi('blip'); };
   const prevPendingRef = useRef<number | null>(null);
   const bedRef = useRef<BedHandle | null>(null);
   const loopStopRef = useRef<(() => void) | null>(null);
@@ -324,7 +318,7 @@ export default function GamePage() {
     if (!state?.player?.onboarded || state.items.some(i => i.itemId === WELCOME_GIFT.id)) return;
     giftArmed.current = true;
     const firstName = state.firstName;
-    window.setTimeout(async () => {   // not cleared on a panel change: opening the chat in the meantime must not cancel the drop
+    window.setTimeout(async () => {   // not cleared on a panel change: opening a panel in the meantime must not cancel the drop
       try {
         const res = await fetch('/api/game/welcome-gift', { method: 'POST' });
         const j = res.ok ? await res.json() as { created: boolean } : null;
@@ -458,11 +452,6 @@ export default function GamePage() {
   const showOpener = !!openerKey && !openerSeen;
   const lastCall = state.calls[0];
   const workshopActive = (state.items ?? []).some(i => i.kind === 'town' && i.themeId === 'music');
-  const chatProps = {
-    firstName: state.firstName, avatarId: state.player.avatarId, avatarName, callTime: fmtTime(state.player.callTime),
-    active: state.player.active, inFlight: state.inFlight, nextQuestion: state.nextQuestion, busy, onCallNow: callNow,
-    refreshKey: `${state.calls.length}:${state.items.length}:${state.inFlight}:${state.calls[0]?.status ?? ''}`,
-  };
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: ROOM_MODE ? '#05070f' : '#0a0a0f', overflow: 'hidden', display: 'flex', justifyContent: ROOM_MODE ? 'center' : undefined, touchAction: 'manipulation' }}>
@@ -474,9 +463,6 @@ export default function GamePage() {
         .zo-window-line-name { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; margin-bottom: 3px; }
         @keyframes zo-window-line-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @media (max-width: 899px) { .zo-home-sheet { top: auto !important; bottom: 0 !important; right: 0 !important; left: 0 !important; width: 100% !important; max-height: 50vh; border-radius: 18px 18px 0 0; } }
-        .game-chat-desktop { width: 340px; flex: none; overflow: hidden; transition: width 420ms ease, opacity 300ms ease; }
-        .game-chat-desktop.collapsed { width: 0; opacity: 0; }
-        @media (max-width: 899px) { .game-chat-desktop { display: none; } }
         @media (min-width: 900px) { .game-mobile-only { display: none !important; } }
         @media (max-width: 899px) { .game-desktop-only { display: none !important; } }
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
@@ -490,7 +476,7 @@ export default function GamePage() {
           pending={pending} onOpenItem={(it) => openCard(it)}
           view={homeView} windowLine={windowLine} onToggleWindow={toggleWindow}
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
-          onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onChat={() => setPanel('chat')}
+          onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')}
           soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
           energy={state.player.energy} onEnergyTap={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }}
           quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none' || !!afterCall} foldKey={foldKey} />
@@ -563,8 +549,6 @@ export default function GamePage() {
               </div>
             </>)}
           </span>
-          <span className="game-desktop-only"><IconBtn label={chatHidden ? 'Show chat' : 'Hide chat'} onClick={toggleChat}>{chatHidden ? '💬' : '◨'}</IconBtn></span>
-          <span className="game-mobile-only"><IconBtn label="Chat" onClick={() => setPanel('chat')}>💬</IconBtn></span>
           <IconBtn label={soundOn ? 'Mute' : 'Sound on'} onClick={toggleSound}>{soundOn ? '🔊' : '🔇'}</IconBtn>
           <IconBtn label="Settings" onClick={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}>⚙️</IconBtn>
         </div>
@@ -760,13 +744,6 @@ export default function GamePage() {
         </Modal>
       )}
 
-      {/* phone: full-screen chat */}
-      {panel === 'chat' && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 20 }}>
-          <ChatPanel {...chatProps} onClose={() => setPanel('none')} />
-        </div>
-      )}
-
       {/* settings */}
       {panel === 'settings' && (
         <Modal onClose={() => setPanel('none')} title="Settings">
@@ -858,11 +835,6 @@ export default function GamePage() {
         </div>
       )}
       </div>
-
-      {/* desktop: the chat lives beside the town (the room is phone-shaped: chat opens from 💬) */}
-      {!ROOM_MODE && <aside className={`game-chat-desktop${(card && renderer === '3d') || chatHidden ? ' collapsed' : ''}`} aria-hidden={(!!card && renderer === '3d') || chatHidden}>
-        <ChatPanel {...chatProps} />
-      </aside>}
     </div>
   );
 }

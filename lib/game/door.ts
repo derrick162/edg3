@@ -272,10 +272,7 @@ export async function applyDoorCallOutcome(call: GameCall, transcript: string, c
   gameQueries.setCallStatus(call.id, 'answered');
   doorQueries.finishInvite(inv.id);
   gameQueries.recordEvent(call.user_id, 'door_letter_arrived', {});
-  // the companion drops a hint in the chat (never the content): the flag on the mailbox does the rest
-  const companion = (() => { const p = gameQueries.getPlayer(call.user_id); return (p && avatarById(p.avatar_id)?.name) || 'Your companion'; })();
-  gameQueries.addMessage(call.user_id, 'avatar', 'chat', `Someone stopped by while you were out. Have a look at the mailbox by your door when you get a minute.`, call.id);
-  void companion;
+  // no note anywhere: the flag on the mailbox is what tells the player (the chat is gone, 2026-12-03)
   console.log(`[game] door call ${call.id} (user ${call.user_id}) → letter ${letterId ?? 'already written'}`);
   return { applied: letterId !== null, reason: 'letter', letterId: letterId ?? undefined };
 }

@@ -56,7 +56,7 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - Polls state every 30 s while visible, so a reveal lands if the tab is left open.
 - Dev only: `POST /api/game/dev/simulate {answer}` fakes a completed call through the real engine (404 in production).
 
-## 5b. Art pack, voice and chat (added later on 2026-12-01)
+## 5b. Art pack, voice and chat (added later on 2026-12-01; the chat was REMOVED on 2026-12-03, see §5ba)
 - **Art:** `lib/game/art.ts` maps Derrick's plaza pack (`public/game/art`) onto the V1 map: terrain textures per tile, 7 buildings (home/café/workshop cycle; index 2 = the workshop at the top-right), fountain, border/interior trees, decor list (lamps with glow, benches, planters, signpost, bollards, railings, puddle decals). Solid decor joins the collision map; a test keeps decor off paths, object tiles and the spawn. The record player sits beside the workshop, which gets window glow + an entrance light pool once a music item exists.
 - **Voice:** game calls pass `callTuning` to `initiateCall` = the Edg3 AI project-call voice (ElevenLabs Edge, `VOICES_11LABS.daniel`) + `startSpeakingPlan.waitSeconds 1.4`. Briefing calls are untouched.
 - **Script:** `buildGameSystemPrompt` now: headline question → 2–3 specific follow-ups built from details the player said (never "say more") → brief small talk allowed → mysterious close ("I learned a bit more about you today, and I have a feeling {avatar} might be getting a few more keys"), never naming the change.
@@ -566,3 +566,14 @@ Derrick, comparing with Finch: the first open of each day gets its own screen be
 **Not yet.** Items landing visibly in the picture (they are a card for now); backdrop themes and upgrades with energy; shared insights; the personalised companion; a Vinyl room clip (the room is Orbit's).
 
 **Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).
+
+## 5ba. The chat is gone (2026-12-03)
+
+Derrick: "we got to focus the user on voice instead of chatting", and make the call with Orbit as close to ten out of ten
+as possible. So the in-app chat is removed everywhere: the 💬 button in the room's top bar and in the town's, the full-screen
+chat on phones, the desktop chat rail beside the town, `app/game/ChatPanel.tsx`, `app/api/game/chat`, and `lib/game/chat.ts`
+(the chat persona, `replyAsAvatar`, `describeWorldForChat`, `callExcerpt`). An answered or missed call and a door call no
+longer write a note into the thread (`engine.ts`, `door.ts`), and the window line (`windowLine.ts`) is written from calls
+and today's goals only. `game_messages` stays in the schema for the rows players already have and for account deletion;
+nothing writes or reads it. Between calls Orbit speaks through the after-call screen, the item cards (her spoken note),
+the window line and the reflections.

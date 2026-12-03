@@ -21,7 +21,7 @@ export interface RoomProps {
   /** things from calls not opened yet (the welcome gift included) */ pending: WorldStateItem[]; onOpenItem: (item: WorldStateItem) => void;
   view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
   homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
-  onCallNow: () => void; onHistory: () => void; onChat: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
+  onCallNow: () => void; onHistory: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
   /** ⚡ in the top bar (Derrick, 2026-12-03: energy up top, the guide's row out of the Goals tab); tap for where it came from */ energy: number; onEnergyTap: () => void;
   /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
   /** each increment folds the sheet to its title bar (back from a call: the room, and what arrived, come first) */ foldKey?: number;
@@ -149,7 +149,6 @@ export default function Room(p: RoomProps) {
             </div>
           </>)}
         </span>
-        <button type="button" aria-label="Chat" title="Chat" onClick={p.onChat} style={iconBtn}><Icon src={ICON.chat} size={22} /></button>
         <button type="button" aria-label={p.soundOn ? 'Mute' : 'Sound on'} title={p.soundOn ? 'Mute' : 'Sound on'} onClick={p.onSound} style={iconBtn}><Icon src={p.soundOn ? ICON.soundOn : ICON.soundOff} size={22} /></button>
         <button type="button" aria-label="Settings" title="Settings" onClick={p.onSettings} style={iconBtn}>⚙️</button>
       </div>
