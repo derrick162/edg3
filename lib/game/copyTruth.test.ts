@@ -54,6 +54,13 @@ describe('game text matches the game', () => {
     const room = readFileSync('app/game/Room.tsx', 'utf8');
     expect(room).toMatch(/fromCall \? `Something new from your call\.`/);
   });
+  it('the guide\'s card lists what the player has and counts the rest by group, never naming an unearned item or how to earn one', () => {
+    const src = readFileSync('app/game/HomePanel.tsx', 'utf8');
+    expect(src).toMatch(/Your items/); expect(src).toMatch(/Still to find/); expect(src).toMatch(/PLANET_GROUPS\.map/);
+    for (const i of PLANET_ITEMS) { expect(src, i.id).not.toContain(i.name); expect(src, i.id).not.toContain(i.because); expect(src, i.id).not.toMatch(new RegExp(`['"\`]${i.id}['"\`]`)); }
+    expect(src).not.toMatch(/\b(unlock|earn(ed|s)? (it|them|this) by|to get (it|this|one))\b/i);
+    expect(src).not.toMatch(/[—–]/);
+  });
   it('players never see the word "avatar" in the game\'s visible text (it is their companion)', () => {
     for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx', 'app/game/PondGame.tsx']) {
       const src = readFileSync(f, 'utf8');

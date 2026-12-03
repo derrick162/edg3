@@ -25,6 +25,7 @@ import AfterCallScreen from './AfterCallScreen';
 import { localDayKey } from '@/lib/game/dailyOpener';
 import Onboarding from './Onboarding';
 import HomePanel from './HomePanel';
+import { ItemIcon, itemPictureUrl } from './ItemIcon';
 import { CallsPanel } from './CallsPanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
 import { MilestonesPanel } from './MilestonesPanel';
@@ -473,7 +474,7 @@ export default function GamePage() {
       <div style={{ position: 'relative', flex: ROOM_MODE ? '0 1 480px' : 1, minWidth: 0, width: '100%' }}>
       {ROOM_MODE ? (
         <Room avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy} active={state.player.active} callTime={fmtTime(state.player.callTime)}
-          pending={pending} onOpenItem={(it) => openCard(it)}
+          pending={pending} items={state.items ?? []} onOpenItem={(it) => openCard(it)}
           view={homeView} windowLine={windowLine} onToggleWindow={toggleWindow}
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
           onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')}
@@ -845,42 +846,6 @@ export default function GamePage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0a0a0f', color: 'var(--foreground)', padding: 24 }}>{children}</div>;
-}
-
-/** Art-pack icon for items that have one (headphones, record player); an emoji otherwise. */
-/** A picture of the item: pack art where it exists, the server's generated art when it has it, else the town's own drawing of it. */
-function ItemIcon({ item, size }: { item: Pick<WorldStateItem, 'kind' | 'itemId' | 'picture'>; size: number }) {
-  // Orbit's planet items have their own pictures (public/game/items); the town's objects keep their art and drawings
-  const pack = item.picture ?? (item.itemId === 'av_headphones' ? '/game/art/sprites/headphones.png' : item.itemId === 'tw_record_player' ? '/game/art/sprites/record-player.png' : null);
-  const [src, setSrc] = useState<string | null>(pack);
-  useEffect(() => {
-    if (pack) { setSrc(pack); return; }
-    const drawn = item.kind === 'town' ? drawnItemDataUrl(item.itemId) : null;
-    setSrc(drawn);
-    if (item.kind === 'town' || item.kind === 'ambient') {
-      const probe = new Image(); probe.onload = () => setSrc(`/api/game/art/${encodeURIComponent(item.itemId)}`); probe.src = `/api/game/art/${encodeURIComponent(item.itemId)}`;
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.itemId, item.kind]);
-  if (src) return <img src={src} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} />;
-  return <>{item.kind === 'avatar' ? '🧢' : item.kind === 'ambient' ? '🌤️' : '📍'}</>;
-}
-const drawnCache = new Map<string, string | null>();
-/** The 2D town's drawing of a catalog object, rendered once to a data URL (the same art the lawn used before the 3D town). */
-function drawnItemDataUrl(itemId: string, px = 96): string | null {
-  const key = `${itemId}@${px}`;
-  if (drawnCache.has(key)) return drawnCache.get(key)!;
-  let url: string | null = null;
-  try {
-    const def = townObjectById(itemId);
-    if (def) { const c = document.createElement('canvas'); c.width = c.height = px; const ctx = c.getContext('2d')!; ctx.scale(px / 32, px / 32); drawObject(ctx, def.sprite as ObjectSprite, 0, 0, 0.3, false, false); url = c.toDataURL('image/png'); }
-  } catch { url = null; }
-  drawnCache.set(key, url); return url;
-}
-/** A picture for a memento frame: pack art where it exists, else a sharp copy of the town's own drawing. */
-function itemPictureUrl(itemId: string): string | null {
-  if (itemId === 'tw_record_player') return '/game/art/sprites/record-player.png';
-  return typeof document === 'undefined' ? null : drawnItemDataUrl(itemId, 256);
 }
 
 function Chip({ children }: { children: React.ReactNode }) {
