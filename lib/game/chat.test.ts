@@ -7,7 +7,7 @@ const ORIGINAL_DB_PATH = process.env.DB_PATH;
 process.env.DB_PATH = ':memory:';
 
 const { getDb, gameQueries, briefingQueries } = await import('../db');
-const { replyAsAvatar, buildChatSystemPrompt, describeWorldForChat } = await import('./chat');
+const { replyAsAvatar, buildChatSystemPrompt, describeWorldForChat, callExcerpt } = await import('./chat');
 const { applyGameCallOutcome } = await import('./engine');
 const { OPENING_QUESTION } = await import('./catalog');
 
@@ -88,5 +88,16 @@ describe('game chat', () => {
     const p = buildChatSystemPrompt('Derrick', 'Vinyl', 'Brass headphones, warm grin', world);
     expect(p).toMatch(/Call me now/);
     expect(p).not.toMatch(/—/);
+  });
+});
+
+describe('call memory in the chat', () => {
+  it('renames speakers and keeps the end of a long call', () => {
+    const t = 'AI: Hey, what did you learn today?\nUser: That octopuses have three hearts.\nAI: Three! Which one is the favourite?';
+    expect(callExcerpt(t, 'Derrick', 'Orbit')).toBe('Orbit: Hey, what did you learn today?\nDerrick: That octopuses have three hearts.\nOrbit: Three! Which one is the favourite?');
+    const long = Array.from({ length: 80 }, (_, i) => `User: line ${i}`).join('\n');
+    const ex = callExcerpt(long, 'D', 'O', 200);
+    expect(ex.startsWith('…D: line')).toBe(true); expect(ex.endsWith('D: line 79')).toBe(true); expect(ex.length).toBeLessThanOrEqual(201);
+    expect(callExcerpt(null, 'D', 'O')).toBe('');
   });
 });

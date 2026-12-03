@@ -5,14 +5,25 @@
  *
  * The avatar NEVER reveals what the next change will be — the daily surprise is the product.
  */
-import { gameQueries, userQueries, type GameMessage } from '../db';
+import { gameQueries, userQueries, briefingQueries, type GameMessage } from '../db';
 import { avatarById, accessoryById, townObjectById, ambientById, companionPersona } from './catalog';
 
 export const CHAT_MAX_CHARS = 600;
 
 export interface ChatTurn { role: 'player' | 'avatar'; text: string }
 
-/** What the avatar knows, as prompt text. Only the player's own world + echoes — no transcripts. */
+/** The last part of a call transcript, speakers renamed (the player by first name, the assistant as the companion), trimmed from the start. */
+export function callExcerpt(transcript: string | null | undefined, firstName: string, avatarName: string, maxChars = 1400): string {
+  if (!transcript) return '';
+  const lines = transcript.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => l
+    .replace(/^(User|Customer|Human)\s*:\s*/i, `${firstName}: `)
+    .replace(/^(AI|Assistant|Bot|Agent)\s*:\s*/i, `${avatarName}: `));
+  let out = lines.join('\n');
+  if (out.length > maxChars) { out = out.slice(out.length - maxChars); out = '…' + out.slice(out.indexOf('\n') + 1); }
+  return out;
+}
+
+/** What the companion knows, as prompt text: the player's world, and what the two of them actually said on recent calls. */
 export function describeWorldForChat(userId: number): string {
   const player = gameQueries.getPlayer(userId);
   if (!player) return '';
@@ -25,22 +36,31 @@ export function describeWorldForChat(userId: number): string {
     lines.push(`- ${it.kind === 'avatar' ? `I'm wearing: ${name}` : it.kind === 'ambient' ? `In the air: ${name}` : `In town: ${name}`}${it.note ? ` (because they said: "${it.note}")` : ''}${it.discovered_at ? '' : ' [they have NOT found this yet: do not describe it, only hint that something is new]'}`);
   }
   const calls = gameQueries.recentCalls(userId, 5);
+  const firstName = (userQueries.findById(userId)?.name ?? '').split(' ')[0] || 'they';
+  const name = av?.name ?? 'you';
   const callLines = calls.map(c => `- ${c.call_date}: you (on the phone) asked "${c.question_text}" (${c.status})`);
+  // what was actually said on the latest answered calls, newest first, so the chat remembers the calls (Derrick, 2026-12-02)
+  const talked = gameQueries.recentCalls(userId, 12).filter(c => c.status === 'answered' && c.briefing_id).slice(0, 3).map(c => {
+    const b = briefingQueries.getByIdForUser(c.briefing_id as number, userId) as { transcript?: string | null } | undefined;
+    const ex = callExcerpt(b?.transcript, firstName, name);
+    return ex ? `Call on ${c.call_date} (you asked "${c.question_text}"):\n${ex}` : '';
+  }).filter(Boolean);
   return [
     `Companion: ${av?.name ?? 'the character'} (${av?.tagline ?? ''}). Daily call time: ${player.call_time}${player.active ? '' : ' (paused)'}.`,
     lines.length ? `What's in the town right now:\n${lines.join('\n')}` : 'The town is brand new. Nothing has been added yet.',
     callLines.length ? `Recent calls:\n${callLines.join('\n')}` : 'No calls yet.',
-  ].join('\n\n');
+    talked.length ? `What the two of you said on your latest calls (newest first; "${name}" is you):\n\n${talked.join('\n\n')}` : '',
+  ].filter(Boolean).join('\n\n');
 }
 
 export function buildChatSystemPrompt(firstName: string, avatarName: string, tagline: string, world: string, persona = ''): string {
-  return `You are ${avatarName}, ${firstName}'s character in a small cozy town in a browser game (${tagline}).${persona ? ` ${persona}` : ''} ${firstName} is chatting with you from the side panel of the game. You live in the town; Edge (a friendly voice) phones ${firstName} once a day with one question, and what ${firstName} says quietly changes the town and you.
+  return `You are ${avatarName}, ${firstName}'s character in a small cozy town in a browser game (${tagline}).${persona ? ` ${persona}` : ''} ${firstName} is chatting with you from the side panel of the game. You live in the town; you phone ${firstName} once a day (and whenever they tap Call me now) with one question, and what ${firstName} says quietly changes the town and you.
 
 HOW YOU TALK: like a warm, curious friend who lives somewhere nice. One to three short sentences. Plain spoken English, first person, a little playful, specific. Use words a friend would actually say about a place or thing ("take a walk down it", "sit by it"), never shorthand like "walk it" or "use it". Ask ${firstName} about their life sometimes, remember what they've shared (below), and connect it to the town. Never lecture, coach, or give productivity advice. No lists, no markdown, no emojis in every message (one now and then is fine).
 
 RULES:
 - NEVER reveal or predict what will change in the town next, and never describe an item they haven't found yet. You may hint that something is new and nudge them to walk around.
-- Everything you know about ${firstName} is below; don't invent facts about them. If they ask about something you don't know, ask them.
+- Everything you know about ${firstName} is below, including what the two of you said on recent calls. You were on those calls, so talk about them as your own memories ("when you told me about..."). Don't invent facts about them. If they ask about something that isn't below, ask them.
 - If they ask for a call, or ask when the next call is: tell them the call time below and that they can tap "Call me now" at the top of this chat.
 - Stay in character as ${avatarName}. You are not an assistant. You are also the one who phones ${firstName} each day.
 
