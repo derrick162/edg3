@@ -448,3 +448,57 @@ pond crossing per level.
   behaviour unit-tested (`lib/game/pond.test.ts`, 11 tests). Not yet watched live end to end: the
   level-cross banner, splash animation and the summary card (the shared dev player was being reset
   by another session mid-run); worth one real run on next play.
+
+### 5au. A friend leaves something at your door (2026-12-02)
+
+Milestone `letter` (day 10) is built. The player invites a friend; the companion calls the friend
+once and asks one question about the player; the answer comes back as a letter in a mailbox by the
+player's front door, read aloud in the companion's voice.
+
+- **Invite** (`app/game/DoorPanel.tsx`, `POST /api/game/door`): a first name (letters only, up to
+  30) makes a share link `/door/<token>` (24 random bytes, base64url; the sha256 hash is the lookup
+  key, the raw token is stored encrypted so the link can be re-shared). 7-day expiry, 3 open links
+  per player, 3 rings per link, one completed call per link (`lib/game/mailbox.ts` holds the rules).
+  Optional video greeting: a same-origin path on the invite, or a file at
+  `public/game/door/<token>.mp4` (CSP has no `media-src`, so cross-origin video would be blocked).
+- **The friend's page** (`app/door/[token]`, public, no login, `robots: noindex`; `/api/door/*`
+  rate-limited per IP: `doorPublic` 60/h, `doorCall` 3/h): the companion's portrait + greeting by
+  name, spoken from the cached ElevenLabs clip (`/api/door/<token>/voice`) or the device's voice
+  when there is no key; plain consent copy (who calls, recorded and turned into a letter for the
+  player, number used for this one call, never stored, the player never sees it); phone field;
+  "Call me now". Unknown, expired, spent, done and revoked tokens all read as "no longer live" so
+  links cannot be probed.
+- **The call** (`lib/game/door.ts` `placeDoorCall`): `initiateCall` with `promptOverride` (the
+  friend's script: opener, the one question, one or two specific follow-ups, thanks, end; never
+  "say more"; declines and voicemail end politely), `gameCallTuning` (companion voice, 1.4 s wait),
+  `recordCall`, 210 s hard cap. Rows: `game_calls` with `trigger='door'` and
+  `question_id='door:<inviteId>'`, a `[Game]` briefing (so the webhook's `is_game` branch runs);
+  the invite flips `open → calling` atomically (a second tap races safely). `AUTO_CALLS_PAUSED`
+  only gates the scheduler, so door calls go out while daily calls are paused. The number is
+  normalised to E.164, dialed, and never written anywhere (not even logs).
+- **The letter** (`applyDoorCallOutcome`, dispatched from `applyGameCallOutcome` before the world
+  engine): the friend's side of the transcript → Haiku (their words only, 50 to 120 words, starts
+  "Player," ends with the friend's name, `NONE` if they said nothing about the player) → stored
+  encrypted in `game_letters` (`INSERT OR IGNORE` on the call id: idempotent under webhook
+  retries). No key: their own tidied sentences. Missed / declined / under 40 characters: nothing
+  is stored, the invite reopens for another ring (3 in all). The companion drops one hint in the
+  chat ("Have a look at the mailbox by your door"), never the content.
+- **The mailbox**: tile (2,8) on the front lawn (left of the garden; the gratitude tree's crown
+  hides anything nearer the door from the follow camera). 3D (`town.ts` `case 'mailbox'`,
+  `setMailbox(visible, flagUp)`): limestone plinth, post and cap, brass box with a rounded top and
+  a darker door, a red flag on a brass pin that swings up while a letter waits, the "!" bubble.
+  2D: a synthetic town item (`MAILBOX_ITEM_ID`) drawn by `drawObject('mailbox')`. Hidden until
+  the milestone opens. Nearest landmark wins where the garden and mailbox zones touch.
+- **Reading**: E / tap ✦ opens the panel on the newest unread letter; the companion says
+  "<Friend> left something at your door. Here it is." then the letter (ElevenLabs via
+  `/api/game/door/letters/<id>/voice`, cached; device voice without a key). First open:
+  `game_goal_log` row `door:letter:<id>` + 5 ⚡ (ledger line "A letter from <Friend>"), flag
+  down; the first opened letter records `milestone_completed`. Letters stay, newest first.
+- **Hidden from the rest of the game**: `trigger != 'door'` filters keep door calls out of call
+  history, question memory, gratitude leaves, companion stats and the in-flight check.
+- **Tests** (`lib/game/door.test.ts`): expiry / cap / cleaning rules, prompt builders, letter
+  parsing + fallback, invite cap on the server, token hashing, no-key dial rollback, the call →
+  letter path exactly once, ⚡ once per letter, missed calls reopening then spending the link,
+  the tables in the deletion order. Dev: `POST /api/game/dev/simulate { doorToken, answer }`.
+- **Prod go-live needs one real call** (Derrick, from prod, on his own second number): the live
+  Vapi behaviour of the friend script could not be exercised from the dev build (its key is real).

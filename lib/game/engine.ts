@@ -19,6 +19,7 @@ import { PHOTO_ITEM_ID_BASE, questById } from './quests';
 import { completeGoalsForCall } from './goals';
 import { weatherMood, type SkyMood } from './skyMood';
 import { gratitudeLeavesFor, type GratitudeLeaf } from './gratitude';
+import { isDoorCall, applyDoorCallOutcome, mailboxState } from './door';
 
 export interface WorldDelta {
   avatar: AvatarAccessory | null;
@@ -51,7 +52,9 @@ export function chooseDelta(themeId: string, owned: Set<string>): WorldDelta {
 
 export interface ApplyResult {
   applied: boolean;
-  reason: 'answered' | 'missed' | 'already_processed' | 'no_game_call';
+  reason: 'answered' | 'missed' | 'already_processed' | 'no_game_call' | 'letter' | 'no_invite';
+  /** set when the call was a friend's call (Milestones → a friend at your door): the letter written, if any */
+  letterId?: number;
   themeId?: string;
   added?: { avatar: string | null; town: string | null; ambient: string | null };
   /** the sky this call set for the rest of its day (weather talk, or the last-resort glow), else null */
@@ -72,6 +75,13 @@ export async function applyGameCallOutcome(
   const call = gameQueries.getCallByBriefing(briefingId);
   if (!call) return { applied: false, reason: 'no_game_call' };
   if (call.status !== 'calling') return { applied: false, reason: 'already_processed' };
+
+  // A call to a FRIEND (Milestones → a friend at your door): the transcript becomes a letter, never a world change.
+  // Same idempotency anchor (status flips once; the letter is INSERT OR IGNORE on the call id).
+  if (isDoorCall(call)) {
+    const r = await applyDoorCallOutcome(call, transcript, completed, haiku ? (system, user) => haiku(`${system}\n\n${user}`) : undefined);
+    return { applied: r.applied, reason: r.reason, letterId: r.letterId };
+  }
 
   const answer = playerSideOfTranscript(transcript);
   const avatarName = (() => { const p = gameQueries.getPlayer(call.user_id); return p ? avatarById(p.avatar_id)?.name : undefined; })();
@@ -164,6 +174,8 @@ export interface WorldState {
   sky?: { mood: SkyMood; callId: number; date: string } | null;
   /** Gratitude Tree leaves: calls where the player said what they're thankful for (their words), newest first */
   gratitude?: GratitudeLeaf[];
+  /** the mailbox by the front door (Milestones → a friend at your door): shown once the milestone is open; the flag is up while a letter waits */
+  mailbox?: { visible: boolean; flagUp: boolean; tile: { x: number; y: number } };
   nextQuestion: string | null;
   inFlight: boolean;
 }
@@ -237,6 +249,7 @@ export function buildWorldState(userId: number): WorldState {
     inFlight: !!gameQueries.inFlightCall(userId),
     sky: skyFor(userId),
     gratitude: gratitudeLeavesFor(userId),
+    mailbox: mailboxState(userId),
   };
 }
 

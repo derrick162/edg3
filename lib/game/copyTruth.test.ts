@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { MILESTONES } from './milestones';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
-const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\bpet\b/i, /\bletter\b/i, /\boverlook\b/i, /\btrail\b/i];
+const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\bpet\b/i, /\boverlook\b/i, /\btrail\b/i];
 
 describe('game text matches the game', () => {
   it('a milestone is "built" exactly when it has somewhere to go', () => {

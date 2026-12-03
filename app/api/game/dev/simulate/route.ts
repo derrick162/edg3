@@ -6,6 +6,7 @@ import { nextQuestionFor } from '@/lib/game/calls';
 import { applyGameCallOutcome } from '@/lib/game/engine';
 import { startPhotoItem } from '@/lib/game/photoItems';
 import { encodePngRgba } from '@/lib/game/imageTools';
+import { simulateDoorCall } from '@/lib/game/door';
 
 // POST /api/game/dev/simulate { answer } — DEV ONLY (404 in production). Pretends Edge called and
 // the player answered `answer`, then runs the real post-call engine. Lets you see the reveal
@@ -16,8 +17,18 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!gameQueries.getPlayer(user.id)) return NextResponse.json({ error: 'Set up the game first' }, { status: 400 });
 
-  let body: { answer?: string; reset?: boolean; fakePhotoItem?: { captureId: number; questId: string } };
+  let body: { answer?: string; reset?: boolean; fakePhotoItem?: { captureId: number; questId: string }; doorToken?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
+  if (body.doorToken) {
+    // DEV: a friend "answered" the door call for this invite (no dial): books the rows, writes the transcript, runs the
+    // same post-call path the webhook does, so the letter + mailbox flag can be checked locally
+    const answer = (body.answer ?? '').toString().slice(0, 4000);
+    const r = await simulateDoorCall(user.id, body.doorToken, answer);
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+    const transcript = briefingQueries.getByIdForUser(r.briefingId, user.id)?.transcript ?? '';
+    const result = await applyGameCallOutcome(r.briefingId, transcript, answer.length > 10);
+    return NextResponse.json({ door: true, gameCallId: r.gameCallId, result });
+  }
   if (body.fakePhotoItem) {
     // DEV: exercise the whole photo → item pipeline without the image model: the "edit" returns a transparent
     // PNG with a coloured subject in the middle, so placement, idempotency, polling and the asset route can be checked

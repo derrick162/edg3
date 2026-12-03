@@ -76,9 +76,12 @@ export function props3d(def: TownDef = PLAZA): Prop3D[] {
 
 export function lamps3d(def: TownDef = PLAZA): Vec2[] { return props3d(def).filter(p => p.sprite === 'lamp').map(p => ({ x: p.x, z: p.z })); }
 
-/** Landmarks with an interaction zone around them (the gratitude tree's trunk, the garden, the pond). */
+/** Landmarks with an interaction zone around them (the gratitude tree's trunk, the garden, the mailbox, the pond). */
 export function landmarks3d(def: TownDef = PLAZA): Array<Vec2 & { id: string; name: string; radius: number }> {
-  const out = def.decor.filter(d => d.sprite === 'gratitudeTree' || d.sprite === 'garden').map(d => d.sprite === 'garden' ? ({ ...tileCentre(d.x, d.y), id: 'garden', name: 'Garden', radius: 1.3 }) : ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
+  const out = def.decor.filter(d => d.sprite === 'gratitudeTree' || d.sprite === 'garden' || d.sprite === 'mailbox').map(d =>
+    d.sprite === 'garden' ? ({ ...tileCentre(d.x, d.y), id: 'garden', name: 'Garden', radius: 1.3 })
+    : d.sprite === 'mailbox' ? ({ ...tileCentre(d.x, d.y), id: 'mailbox', name: 'Your mailbox', radius: 1.15 })
+    : ({ ...tileCentre(d.x, d.y), id: 'gratitude_tree', name: 'Gratitude tree', radius: 1.35 }));
   if (def.water === 'pond') {
     // the pond (its '~' tiles): the zone reaches one bank tile past the water, so standing at the
     // edge offers the lily-pad game (app/game/PondGame.tsx)

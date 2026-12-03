@@ -25,6 +25,8 @@ import HomePanel from './HomePanel';
 import { CallsPanel } from './CallsPanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
 import { MilestonesPanel } from './MilestonesPanel';
+import { DoorPanel } from './DoorPanel';
+import { MAILBOX_ITEM_ID } from '@/lib/game/mailbox';
 import { HARBOUR, doorGreeting } from '@/lib/game/harbour';
 import type { TownDef } from '@/lib/game/layout3d';
 import type { FrameHit } from './HomeScene';
@@ -63,7 +65,8 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'chat' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
+  const [doorMode, setDoorMode] = useState<'mailbox' | 'invite'>('invite');   // the ✉️ panel: opened at the mailbox (read the newest letter) or from Milestones / Home (invites)
   // visiting another town (Milestones → Visit another town): the plaza's items stay home; residents' doors can be knocked
   const [visiting, setVisiting] = useState<TownDef | null>(() => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visit') === 'harbour' ? HARBOUR : null);   // dev: ?visit=harbour starts in the Harbour
   const [knock, setKnock] = useState<string | null>(null);
@@ -237,6 +240,16 @@ export default function GamePage() {
   const photoTownItems: CanvasTownItem[] = useMemo(() => (state?.photoItems ?? [])
     .map(p => ({ id: p.id, itemId: photoItemId(p.mode, p.stand, p.size, p.assetUrl), name: p.name, x: p.x, y: p.y, sprite: 'snapshot' as ObjectSprite, discovered: true })), [state]);
   const allTownItems = useMemo(() => [...townItems, ...photoTownItems], [townItems, photoTownItems]);
+  // the 2D town draws the mailbox as a town item (the 3D town builds it as a prop); the "!" shows while a letter waits
+  const townItems2d = useMemo<CanvasTownItem[]>(() => state?.mailbox?.visible ? [...allTownItems, { id: MAILBOX_ITEM_ID, itemId: 'mailbox', name: 'Your mailbox', x: state.mailbox.tile.x, y: state.mailbox.tile.y, sprite: 'mailbox' as ObjectSprite, discovered: !state.mailbox.flagUp }] : allTownItems, [allTownItems, state?.mailbox]);
+  // a letter arrived since the last look: say so once
+  const flagRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    const up = !!state.mailbox?.flagUp; const prev = flagRef.current; flagRef.current = up;
+    if (prev === false && up) showToast('Something is waiting in the mailbox by your front door.', 8000);
+  }, [state, showToast]);
+  const openMailbox = useCallback(() => { if (!state?.mailbox?.visible) return; setDoorMode('mailbox'); setPanel('door'); if (soundOn) playUi('open'); }, [state?.mailbox?.visible, soundOn]);
   // Found town items leave the lawn in batches of three (server rule, `assignStorage`) and live here instead.
   const stored: WorldStateItem[] = useMemo(() => (state?.items ?? []).filter(i => i.kind === 'town' && i.stored), [state]);
   const storedCountRef = useRef<number | null>(null);
@@ -357,9 +370,10 @@ export default function GamePage() {
   };
 
   const onInteract = useCallback((it: CanvasTownItem) => {
+    if (it.id === MAILBOX_ITEM_ID) { openMailbox(); return; }
     const item = state?.items.find(i => i.id === it.id);
     if (item) openCard(item);
-  }, [state, openCard]);
+  }, [state, openCard, openMailbox]);
 
   const callNow = async (goalId?: string, reflectionId?: string) => {
     setBusy(true);
@@ -412,7 +426,7 @@ export default function GamePage() {
         @media (max-width: 640px) { .game-banner { top: 104px; } .game-near { bottom: 190px; } }`}</style>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       {renderer === '2d' ? (
-        <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={allTownItems}
+        <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems2d}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
           paused={!!card || panel !== 'none' || pondOpen} soundOn={soundOn} onInteract={onInteract} onNear={setNear}
           workshopActive={workshopActive}
@@ -426,8 +440,9 @@ export default function GamePage() {
           navTarget={navTarget} onNavDone={() => { setNavTarget(null); const p = visitPendingRef.current; if (p) { visitPendingRef.current = null; openCard(p); } }}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
-          onLandmark={(id) => { if (id === 'garden') openGarden(); else if (id === 'pond') { setPondOpen(true); if (soundOn) playUi('open'); } else { setTreeOpen(true); void load(false); if (soundOn) playUi('open'); } }}
+          onLandmark={(id) => { if (id === 'garden') openGarden(); else if (id === 'mailbox') openMailbox(); else if (id === 'pond') { setPondOpen(true); if (soundOn) playUi('open'); } else { setTreeOpen(true); void load(false); if (soundOn) playUi('open'); } }}
           garden={{ visible: !!garden?.unlocked, stage: gardenStage }}
+          mailbox={{ visible: !visiting && !!state.mailbox?.visible, flagUp: !!state.mailbox?.flagUp }}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
       ) : null}
 
@@ -613,7 +628,9 @@ export default function GamePage() {
           </div>
         </div>
       )}
-      {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onGarden={() => { void loadGarden(); goToGarden(); }} onTree={() => { setPanel('none'); setTreeOpen(true); void load(false); }} onEnergy={() => { void load(false); void loadGarden(); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
+      {panel === 'door' && <DoorPanel onClose={() => setPanel('none')} avatarName={avatarName} firstName={state.firstName} mode={doorMode} speak={speak} stopVoice={stopVoice}
+        onEnergy={(gained, total) => { showToast(`+${gained} ⚡ for a letter from a friend (${total} total)`, 6000); }} onChanged={() => { void load(false); }} />}
+      {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onDoor={() => { setDoorMode('invite'); setPanel('door'); }} onGarden={() => { void loadGarden(); goToGarden(); }} onTree={() => { setPanel('none'); setTreeOpen(true); void load(false); }} onEnergy={() => { void load(false); void loadGarden(); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
       {knock && (() => { const av = avatarById(knock); return (
         <Modal onClose={() => setKnock(null)} title={av?.name ?? 'A neighbour'}>
           <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
@@ -652,6 +669,7 @@ export default function GamePage() {
           onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }}
           onCaptures={() => setPanel('captures')}
           onStorage={() => setPanel('storage')} storedCount={stored.length} onReflections={() => setPanel('reflections')}
+          onMailbox={state.mailbox?.visible ? () => { setDoorMode('invite'); setPanel('door'); } : undefined} unopenedLetters={state.mailbox?.flagUp ? 1 : 0}
           onEnergy={() => { void load(false); }} />
       )}
 

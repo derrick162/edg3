@@ -49,6 +49,8 @@ export interface Town3DProps {
   navTarget: { id: number } | { tile: { x: number; y: number } } | null;
   /** the garden bed: hidden until the milestone opens; 0 = planted? no: 0 = soil only, 1…10 = growth frame */
   garden?: { visible: boolean; stage: number };
+  /** the mailbox by the front door: hidden until its milestone opens; the flag is up while a letter waits */
+  mailbox?: { visible: boolean; flagUp: boolean };
   onNavDone: () => void;
   onInteract: (item: CanvasTownItem) => void;
   onNear: (item: CanvasTownItem | null) => void;
@@ -282,6 +284,7 @@ export default function Town3D(props: Town3DProps) {
       town.setWorkshopActive(p.workshopActive);
       town.setGardenVisible(!!p.garden?.visible); town.setGardenStage(p.garden?.stage ?? 0);
       town.setGratitudeLeaves(p.gratitudeLeaves ?? 0);
+      town.setMailbox(!!p.mailbox?.visible, !!p.mailbox?.flagUp);
       if (rig) rig.setHeadphones(p.equipped.includes('av_headphones'));
 
       // nav target → path
@@ -346,7 +349,7 @@ export default function Town3D(props: Town3DProps) {
       if (!best && !bench) for (const d of residentDoors) if (Math.hypot(d.x - player.x, d.z - player.z) < 1.2) door = d;
       if ((door?.avatarId ?? null) !== doorNear) { doorNear = door?.avatarId ?? null; p.onDoorNear?.(doorNear); }
       let landmark = null as (typeof landmarks)[number] | null;
-      if (!best && !bench) for (const l of landmarks) if (Math.hypot(l.x - player.x, l.z - player.z) < l.radius) landmark = l;
+      if (!best && !bench) { let ld = Infinity; for (const l of landmarks) { const d = Math.hypot(l.x - player.x, l.z - player.z); if (d < l.radius && d < ld) { landmark = l; ld = d; } } }   // the nearest zone wins where two touch (garden + mailbox)
       if ((landmark?.id ?? null) !== landmarkNear) { landmarkNear = landmark?.id ?? null; p.onLandmarkNear?.(landmark ? { id: landmark.id, name: landmark.name } : null); }
       { // the end of a road out of town: say it once per visit, again only after walking back into town a little
         const tx = Math.floor(player.x), tz = Math.floor(player.z);

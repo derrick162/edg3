@@ -200,7 +200,7 @@ export default function GameCanvas(props: GameCanvasProps) {
           drawables.push({ y: tr.baseY, draw: () => { shadow(ctx, tr.cx, tr.baseY, tr.w * 0.35); drawSprite(ctx, img, tr.cx, tr.baseY, tr.w); } });
         }
         for (const d of DECOR) {
-          if (d.decal || d.sprite === 'garden') continue;   // the garden grows in the 3D town only
+          if (d.decal || d.sprite === 'garden' || d.sprite === 'mailbox') continue;   // the garden grows in the 3D town only; the mailbox is a town item here (page.tsx)
           const img = a.sprites[d.sprite]; if (!img) continue;
           const cx = (d.x + 0.5) * TILE, baseY = (d.y + 1) * TILE - 2;
           if (!inView(cx, baseY)) continue;

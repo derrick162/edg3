@@ -18,7 +18,7 @@ export interface Milestone {
   built: boolean;
   /** Where the panel's Go button takes the player. Required when built (a built milestone you can't reach is a broken
    *  promise) and absent when not built (a Go into nothing would be one too). Checked by milestones.test.ts. */
-  go?: 'tree' | 'garden' | 'travel';
+  go?: 'tree' | 'garden' | 'travel' | 'door';
 }
 
 export const MILESTONES: Milestone[] = [
@@ -28,9 +28,9 @@ export const MILESTONES: Milestone[] = [
   { id: 'garden', emoji: '🌱', day: 5, cost: 12, built: true, go: 'garden', title: 'Your garden opens',
     opens: 'Plant one seed and it grows a little every day for ten days, with a note from your companion each time you visit. Missed days do not stop it.',
     why: 'You will want to see what it looks like tomorrow.' },
-  { id: 'letter', emoji: '✉️', day: 10, cost: 18, built: false, title: 'A friend leaves something at your door',
-    opens: 'Invite someone to answer one prompt, like "what is a small thing about me you have always appreciated?". Their note or voice clip arrives as a letter you open at Home.',
-    why: 'Someone you know left something you could not have predicted, and it stays here to revisit.' },
+  { id: 'letter', emoji: '✉️', day: 10, cost: 18, built: true, go: 'door', title: 'A friend leaves something at your door',
+    opens: 'Send a friend a link. Your companion greets them by name, calls them for two minutes and asks one question: what is a small thing about you they have always appreciated? Their answer arrives as a letter in the mailbox by your front door, read to you in your companion\'s voice.',
+    why: 'Someone you know left something you could not have predicted, and it stays in your mailbox to revisit.' },
   { id: 'travel', emoji: '⛵', day: 14, cost: 30, built: true, go: 'travel', title: 'Visit another town',
     opens: 'Your companion walks you out to the Harbour, a seaside town where three other companions live. Knock on their doors; walk back whenever you like.',
     why: 'The town stops being the whole world. There are other people out there.' },

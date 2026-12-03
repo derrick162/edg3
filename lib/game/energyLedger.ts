@@ -4,7 +4,8 @@
  * with energy. Values come from today's catalog; if the stored balance differs (an older value, a manual change),
  * the difference shows as one honest "earlier adjustments" line so the list always adds up.
  */
-import { gameQueries, type GamePlayer } from '../db';
+import { gameQueries, doorQueries, type GamePlayer } from '../db';
+import { LETTER_ENERGY, LETTER_GOAL_PREFIX } from './mailbox';
 import { goalById } from './onboarding';
 import { reflectionById } from './reflections';
 import { milestoneById } from './milestones';
@@ -22,6 +23,9 @@ export function energyLedger(userId: number): EnergyLedger {
     if (r.goal_id === POND_GOAL_ID) {
       const n = pondEnergy(r.ref_id ?? 0); if (n <= 0) continue;
       entries.push({ date: r.date, emoji: '🐸', label: `Pond game: crossed ${n === 1 ? '1 level' : `${n} levels`}`, amount: n });
+    } else if (r.goal_id.startsWith(LETTER_GOAL_PREFIX)) {
+      const l = doorQueries.getLetter(userId, Number(r.goal_id.slice(LETTER_GOAL_PREFIX.length)));
+      entries.push({ date: r.date, emoji: '✉️', label: `A letter from ${l?.friend_name ?? 'a friend'}`, amount: LETTER_ENERGY });
     } else if (r.goal_id.startsWith('reflection:')) {
       const ref = reflectionById(r.goal_id.slice('reflection:'.length)); if (!ref) continue;
       entries.push({ date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });

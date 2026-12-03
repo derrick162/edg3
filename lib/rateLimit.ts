@@ -100,6 +100,10 @@ export const LIMITS = {
   // The trade-monitor polls it legitimately in its refresh loop, so this is set well above real poll
   // volume — auth (constant-time key) is the real guard; this just sheds a pathological flood.
   tradeAlertPoll:       { limit: 120, windowMs: 60 * 1000 },         // 120 / min per source IP
+  // Zone3 → a friend at your door (lib/game/door.ts)
+  doorInvite:           { limit: 10, windowMs: 60 * 60 * 1000 },  // 10 / hour per user (make / remove share links)
+  doorPublic:           { limit: 60, windowMs: 60 * 60 * 1000 },  // 60 / hour per IP (the friend's page + its voice clip; no login)
+  doorCall:             { limit: 3,  windowMs: 60 * 60 * 1000 },  // 3  / hour per IP (one outbound Vapi call each; the link itself allows 3 rings)
 } as const;
 
 export type RateLimitKey = keyof typeof LIMITS;

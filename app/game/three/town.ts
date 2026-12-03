@@ -21,6 +21,8 @@ export interface TownHandles {
   setGardenVisible(on: boolean): void;
   /** Gratitude Tree: how many brass leaves glow in the crown (one per call where the player said what they're thankful for). */
   setGratitudeLeaves(n: number): void;
+  /** The mailbox by the front door (Milestones → a friend at your door): shown once the milestone is open; the flag stands up while a letter waits. */
+  setMailbox(visible: boolean, flagUp: boolean): void;
   /** Per-frame animation (water, spray, lamp flicker). `real` = unclamped seconds since the last frame, for the unlock ramp. */
   update(t: number, dt: number, real?: number, cameraPos?: THREE.Vector3): void;
   /** World position just outside each building's door (for framing / navigation). */
@@ -570,6 +572,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
       lg.add(m);
     }
   };
+  let mailboxGroup: THREE.Group | null = null, mailboxFlag: THREE.Group | null = null, mailboxBadge: THREE.Sprite | null = null, mailboxFlagUp = false, mailboxFlagAngle = 0;
   let gardenGroup: THREE.Group | null = null, gardenBed: THREE.Mesh | null = null, gardenSoil: THREE.Object3D | null = null, gardenShadow: THREE.Mesh | null = null, gardenStage = -1;
   const gardenTex = new Map<number, THREE.Texture>();
   const lampPoolMat = track(new THREE.MeshBasicMaterial({ color: 0xffb060, map: softDotTexture(), transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -635,6 +638,34 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
         group.add(g); break;
       }
       case 'treeGold': group.add(goldTree(p.x, p.z, 1.15)); break;
+      case 'mailbox': {
+        // the player's mailbox in the house kit's language: a limestone post with a cap, a brass box with a rounded
+        // top and a hinged door, a red flag on a brass pin that stands up while a letter waits, and the "!" bubble
+        const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g); mailboxGroup = g; g.visible = false;
+        g.rotation.y = Math.PI;   // the door faces the path (south, +z)
+        g.add(box(0.26, 0.1, 0.26, limestoneMat, 0, 0.05, 0));               // plinth
+        g.add(box(0.14, 1.0, 0.14, limestoneMat, 0, 0.6, 0));                 // post
+        g.add(box(0.2, 0.05, 0.2, limestoneMat, 0, 1.12, 0));                 // cap
+        const body = new THREE.Group(); body.position.set(0, 1.3, 0); g.add(body);
+        body.add(box(0.3, 0.26, 0.5, brass, 0, 0, 0));                          // the box
+        { const top = cyl(0.15, 0.15, 0.5, brass, 0, 0.13, 0, 20); top.rotation.x = Math.PI / 2; body.add(top); }   // rounded top
+        body.add(box(0.26, 0.22, 0.02, track(new THREE.MeshStandardMaterial({ color: 0x8d6b2a, roughness: 0.35, metalness: 0.9 })), 0, -0.02, 0.26));   // the door, a shade darker
+        body.add(box(0.06, 0.02, 0.03, track(MAT.stoneDark()), 0, -0.09, 0.28));  // latch
+        const flag = new THREE.Group(); flag.position.set(0.17, 0.02, 0.1); body.add(flag); mailboxFlag = flag;
+        flag.add(cyl(0.012, 0.012, 0.3, brass, 0, 0.15, 0, 8));                // the pin, hinged at the box
+        flag.add(box(0.02, 0.1, 0.16, track(new THREE.MeshStandardMaterial({ color: 0xc8442e, roughness: 0.6 })), 0, 0.3, 0.06));   // the flag itself
+        flag.rotation.x = Math.PI / 2;                                           // down = lying along the box
+        { const cs = new THREE.Mesh(new THREE.CircleGeometry(0.3, 20), track(new THREE.MeshBasicMaterial({ color: 0x000000, map: softDotTexture(), transparent: true, opacity: 0.3, depthWrite: false }))); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.012; g.add(cs); }
+        const zone = new THREE.Mesh(new THREE.RingGeometry(0.85, 0.93, 48), track(new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })));
+        zone.rotation.x = -Math.PI / 2; zone.position.y = 0.03; g.add(zone);
+        { const c = document.createElement('canvas'); c.width = c.height = 64; const ctx = c.getContext('2d')!;
+          ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.roundRect(18, 6, 28, 36, 8); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(26, 42); ctx.lineTo(38, 42); ctx.lineTo(32, 52); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#111'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', 32, 36);
+          const tex = track(new THREE.CanvasTexture(c)); tex.colorSpace = THREE.SRGBColorSpace;
+          const badge = new THREE.Sprite(track(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }))); badge.scale.set(0.42, 0.42, 1); badge.position.set(0, 2.0, 0); badge.visible = false; g.add(badge); mailboxBadge = badge; }
+        break;
+      }
       case 'garden': {
         // the raised bed: an upright cutout facing the camera (south), bottom-centre anchor at the sprite's (194, 377) of 388×410,
         // one texture slot swapped per growth day; before planting only a patch of turned soil and the zone ring show
@@ -837,6 +868,7 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     group,
     setWorkshopActive(on) { workshopTarget = on ? 1 : 0; },
     setGardenVisible(on) { if (gardenGroup) gardenGroup.visible = on; },
+    setMailbox(visible, flagUp) { if (mailboxGroup) mailboxGroup.visible = visible; mailboxFlagUp = flagUp; if (mailboxBadge) mailboxBadge.visible = visible && flagUp; },
     setGratitudeLeaves(n) { const k = Math.max(0, Math.min(24, Math.floor(n))); if (k === gratitudeLeafCount) return; gratitudeLeafCount = k; buildGratitudeLeaves(); },
     setGardenStage(stage) {
       if (!gardenBed || !gardenSoil || !gardenShadow || stage === gardenStage) return;
@@ -855,6 +887,11 @@ export function buildTown(scene: THREE.Scene, def: TownDef = PLAZA): TownHandles
     doorOf(b) { return (doors.get(b) ?? new THREE.Vector3(b.cx, 0, b.cz + 2)).clone(); },
     update(t, dt, real = dt, cameraPos?: THREE.Vector3) {
       waterTex.offset.set(t * 0.015, t * 0.02);
+      if (mailboxFlag) {   // the flag swings up when a letter arrives and lies back down once it is read
+        const target = mailboxFlagUp ? 0 : Math.PI / 2;
+        mailboxFlagAngle += (target - mailboxFlagAngle) * Math.min(1, real * 4); mailboxFlag.rotation.x = mailboxFlagAngle;
+        if (mailboxBadge && mailboxBadge.visible) mailboxBadge.position.y = 2.0 + Math.sin(t * 2.2) * 0.05;
+      }
       // the garden frame is a 3/4-view render: pivot on its bottom edge and lean it toward the camera, so it rests on the
       // lawn from the walking camera and lies down as the camera goes overhead (an upright plane floated from above)
       if (gardenBed && gardenBed.visible && cameraPos) gardenBed.lookAt(cameraPos.x, Math.max(cameraPos.y, 0.5), cameraPos.z);

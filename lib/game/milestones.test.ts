@@ -17,10 +17,10 @@ beforeEach(() => {
 });
 
 describe('milestones', () => {
-  it('the path is ordered by day with unique ids; travel is the only built one so far', () => {
+  it('the path is ordered by day with unique ids; the first leaf, the garden, the letter and travel are built', () => {
     const days = MILESTONES.map(m => m.day); expect([...days].sort((a, b) => a - b)).toEqual(days);
     expect(new Set(MILESTONES.map(m => m.id)).size).toBe(MILESTONES.length);
-    expect(MILESTONES.filter(m => m.built).map(m => m.id)).toEqual(['first_leaf', 'garden', 'travel']);
+    expect(MILESTONES.filter(m => m.built).map(m => m.id)).toEqual(['first_leaf', 'garden', 'letter', 'travel']);
     expect(USER_SCOPED_DELETE_ORDER).toContain('game_milestones');
   });
   it('day 1: nothing is open; the first leaf needs an answered call; others open early for energy only', () => {

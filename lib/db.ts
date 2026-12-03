@@ -794,6 +794,41 @@ export function initSchema(db: Database.Database) {
       model      TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    -- Zone3 → Milestones → "A friend leaves something at your door" (lib/game/door.ts).
+    -- game_door_invites: one share link per friend. The link carries a random token; only its
+    -- sha256 is indexed (token_hash) and the token itself is kept encrypted so the player can copy
+    -- the link again. friend_name is encrypted (someone else's name). The friend's phone number is
+    -- NEVER stored: it goes straight to the one outbound call. game_letters: what the friend said,
+    -- written as a letter (encrypted), plus the companion's spoken intro and its cached voice clip.
+    CREATE TABLE IF NOT EXISTS game_door_invites (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id        INTEGER NOT NULL REFERENCES users(id),
+      token_hash     TEXT NOT NULL UNIQUE,
+      token          TEXT NOT NULL,
+      friend_name    TEXT NOT NULL,
+      video_url      TEXT,
+      status         TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','calling','done','revoked')),
+      attempts       INTEGER NOT NULL DEFAULT 0,
+      game_call_id   INTEGER REFERENCES game_calls(id),
+      greeting_voice BLOB,
+      expires_at     TEXT NOT NULL,
+      used_at        TEXT,
+      created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_door_invites_user ON game_door_invites(user_id, id);
+    CREATE TABLE IF NOT EXISTS game_letters (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id),
+      invite_id    INTEGER NOT NULL REFERENCES game_door_invites(id),
+      game_call_id INTEGER UNIQUE REFERENCES game_calls(id),
+      friend_name  TEXT NOT NULL,
+      intro        TEXT NOT NULL,
+      body         TEXT NOT NULL,
+      voice        BLOB,
+      opened_at    TEXT,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_letters_user ON game_letters(user_id, id);
   `);
 
   // Indexes for performance
@@ -1918,6 +1953,8 @@ export const schedulerLockQueries = {
 // both read this, so adding a user-scoped table without adding it here fails the test.
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
+  'game_letters',       // FK invite_id → game_door_invites, game_call_id → game_calls; delete first
+  'game_door_invites',  // FK game_call_id → game_calls; delete before game_calls
   'game_milestones',
   'game_goal_log',
   'game_photo_items',  // FK capture_id → game_captures; delete first
@@ -3775,7 +3812,7 @@ export interface GameCall {
   call_date: string;      // YYYY-MM-DD local
   question_id: string;
   question_text: string;
-  trigger: string;        // 'scheduled' | 'manual'
+  trigger: string;        // 'scheduled' | 'manual' | 'door' (a call to a friend, lib/game/door.ts; never shown as the player's own call)
   status: 'calling' | 'answered' | 'missed' | 'failed';
   theme_id: string | null;
   next_question: string | null;   // decrypted on read — tomorrow's question, built from this answer
@@ -3840,7 +3877,7 @@ export const gameQueries = {
   },
 
   // ── calls ──
-  createCall: (userId: number, callDate: string, questionId: string, questionText: string, trigger: 'scheduled' | 'manual', goalId: string | null = null, reflectionId: string | null = null): number => {
+  createCall: (userId: number, callDate: string, questionId: string, questionText: string, trigger: 'scheduled' | 'manual' | 'door', goalId: string | null = null, reflectionId: string | null = null): number => {
     const r = getDb().prepare(
       'INSERT INTO game_calls (user_id, call_date, question_id, question_text, trigger, goal_id, reflection_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run(userId, callDate, questionId, questionText, trigger, goalId, reflectionId);
@@ -3868,7 +3905,7 @@ export const gameQueries = {
     getDb().prepare('INSERT OR IGNORE INTO game_milestones (user_id, milestone_id, via) VALUES (?, ?, ?)').run(userId, milestoneId, via).changes > 0,
   companionStats: (userId: number): { answeredCalls: number; goalsDone: number; since: string | null } => {
     const db = getDb();
-    const a = db.prepare("SELECT COUNT(*) n FROM game_calls WHERE user_id = ? AND status = 'answered'").get(userId) as { n: number };
+    const a = db.prepare("SELECT COUNT(*) n FROM game_calls WHERE user_id = ? AND status = 'answered' AND trigger != 'door'").get(userId) as { n: number };
     const g = db.prepare('SELECT COUNT(*) n FROM game_goal_log WHERE user_id = ?').get(userId) as { n: number };
     const p = db.prepare('SELECT created_at FROM game_players WHERE user_id = ?').get(userId) as { created_at: string } | undefined;
     return { answeredCalls: a.n, goalsDone: g.n, since: p?.created_at ?? null };
@@ -3905,16 +3942,19 @@ export const gameQueries = {
     const row = getDb().prepare('SELECT * FROM game_calls WHERE briefing_id = ?').get(briefingId) as GameCall | undefined;
     return row ? decryptGameCall(row) : undefined;
   },
+  // Calls to a FRIEND (trigger 'door', lib/game/door.ts) are the player's rows for bookkeeping, but they are not the
+  // player's own calls: they stay out of the call history, the question thread, the companion's stats and the
+  // "calling you now" state. The letter is the only thing the player sees of them.
   getCallsForDate: (userId: number, callDate: string): GameCall[] =>
-    (getDb().prepare('SELECT * FROM game_calls WHERE user_id = ? AND call_date = ? ORDER BY id DESC').all(userId, callDate) as GameCall[]).map(decryptGameCall),
+    (getDb().prepare("SELECT * FROM game_calls WHERE user_id = ? AND call_date = ? AND trigger != 'door' ORDER BY id DESC").all(userId, callDate) as GameCall[]).map(decryptGameCall),
   /** Most recent calls first (any status). */
   recentCalls: (userId: number, limit = 10): GameCall[] =>
-    (getDb().prepare('SELECT * FROM game_calls WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit) as GameCall[]).map(decryptGameCall),
+    (getDb().prepare("SELECT * FROM game_calls WHERE user_id = ? AND trigger != 'door' ORDER BY id DESC LIMIT ?").all(userId, limit) as GameCall[]).map(decryptGameCall),
   /** The latest call that is still being placed/in progress, if any (for the "calling…" UI). */
   /** A game call is capped at 4 min (GAME_CALL_MAX_SECONDS); after 6 min an unfinished row is stale, not in flight. */
   inFlightCall: (userId: number, withinMinutes = 6): GameCall | undefined => {
     const row = getDb().prepare(
-      "SELECT * FROM game_calls WHERE user_id = ? AND status = 'calling' AND created_at >= datetime('now', ? || ' minutes') ORDER BY id DESC LIMIT 1",
+      "SELECT * FROM game_calls WHERE user_id = ? AND status = 'calling' AND trigger != 'door' AND created_at >= datetime('now', ? || ' minutes') ORDER BY id DESC LIMIT 1",
     ).get(userId, `-${withinMinutes}`) as GameCall | undefined;
     return row ? decryptGameCall(row) : undefined;
   },
@@ -4042,6 +4082,87 @@ export const gameQueries = {
     ).run(itemId, bytes, mime, prompt, model);
   },
   deleteItemArt: (itemId: string): void => { getDb().prepare('DELETE FROM game_item_art WHERE item_id = ?').run(itemId); },
+};
+
+// ── Zone3: a friend at your door (invites + letters; lib/game/door.ts) ─────────────────────────
+export interface GameDoorInvite {
+  id: number;
+  user_id: number;
+  token_hash: string;
+  token: string;          // decrypted on read: the share link's secret
+  friend_name: string;    // decrypted on read
+  video_url: string | null;
+  status: 'open' | 'calling' | 'done' | 'revoked';
+  attempts: number;
+  game_call_id: number | null;
+  expires_at: string;     // ISO
+  used_at: string | null;
+  created_at: string;
+}
+export interface GameLetter {
+  id: number;
+  user_id: number;
+  invite_id: number;
+  game_call_id: number | null;
+  friend_name: string;    // decrypted on read
+  intro: string;          // decrypted on read: the companion's one spoken line ("Gabby left something at your door.")
+  body: string;           // decrypted on read: the letter, in the friend's own words
+  opened_at: string | null;
+  created_at: string;
+}
+const INVITE_COLS = 'id, user_id, token_hash, token, friend_name, video_url, status, attempts, game_call_id, expires_at, used_at, created_at';
+const LETTER_COLS = 'id, user_id, invite_id, game_call_id, friend_name, intro, body, opened_at, created_at';
+function decryptInvite(r: GameDoorInvite): GameDoorInvite { return { ...r, token: safeDecryptField(r.token, 'game_door_invites.token'), friend_name: safeDecryptField(r.friend_name, 'game_door_invites.friend_name') }; }
+function decryptLetter(r: GameLetter): GameLetter { return { ...r, friend_name: safeDecryptField(r.friend_name, 'game_letters.friend_name'), intro: safeDecryptField(r.intro, 'game_letters.intro'), body: safeDecryptField(r.body, 'game_letters.body') }; }
+
+export const doorQueries = {
+  createInvite: (userId: number, tokenHash: string, token: string, friendName: string, expiresAt: string, videoUrl: string | null = null): number =>
+    Number(getDb().prepare('INSERT INTO game_door_invites (user_id, token_hash, token, friend_name, video_url, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, tokenHash, encryptField(token), encryptField(friendName), videoUrl, expiresAt).lastInsertRowid),
+  getInviteByHash: (tokenHash: string): GameDoorInvite | undefined => {
+    const r = getDb().prepare(`SELECT ${INVITE_COLS} FROM game_door_invites WHERE token_hash = ?`).get(tokenHash) as GameDoorInvite | undefined;
+    return r ? decryptInvite(r) : undefined;
+  },
+  getInvite: (userId: number, id: number): GameDoorInvite | undefined => {
+    const r = getDb().prepare(`SELECT ${INVITE_COLS} FROM game_door_invites WHERE id = ? AND user_id = ?`).get(id, userId) as GameDoorInvite | undefined;
+    return r ? decryptInvite(r) : undefined;
+  },
+  getInviteByCall: (gameCallId: number): GameDoorInvite | undefined => {
+    const r = getDb().prepare(`SELECT ${INVITE_COLS} FROM game_door_invites WHERE game_call_id = ?`).get(gameCallId) as GameDoorInvite | undefined;
+    return r ? decryptInvite(r) : undefined;
+  },
+  listInvites: (userId: number, limit = 30): GameDoorInvite[] =>
+    (getDb().prepare(`SELECT ${INVITE_COLS} FROM game_door_invites WHERE user_id = ? ORDER BY id DESC LIMIT ?`).all(userId, limit) as GameDoorInvite[]).map(decryptInvite),
+  /** Mark an invite as calling and point it at the call row; counts the attempt. Only an 'open' invite can start a call (atomic). */
+  beginInviteCall: (id: number, gameCallId: number): boolean =>
+    getDb().prepare("UPDATE game_door_invites SET status = 'calling', game_call_id = ?, attempts = attempts + 1 WHERE id = ? AND status = 'open'").run(gameCallId, id).changes > 0,
+  /** The call ended without a letter: the link works again (the friend or the player can try once more). */
+  reopenInvite: (id: number): void => { getDb().prepare("UPDATE game_door_invites SET status = 'open' WHERE id = ? AND status = 'calling'").run(id); },
+  finishInvite: (id: number): void => { getDb().prepare("UPDATE game_door_invites SET status = 'done', used_at = datetime('now') WHERE id = ?").run(id); },
+  revokeInvite: (userId: number, id: number): boolean =>
+    getDb().prepare("UPDATE game_door_invites SET status = 'revoked' WHERE id = ? AND user_id = ? AND status IN ('open','calling')").run(id, userId).changes > 0,
+  setInviteVideo: (userId: number, id: number, url: string | null): void => { getDb().prepare('UPDATE game_door_invites SET video_url = ? WHERE id = ? AND user_id = ?').run(url, id, userId); },
+  getGreetingVoice: (id: number): Buffer | null => ((getDb().prepare('SELECT greeting_voice FROM game_door_invites WHERE id = ?').get(id) as { greeting_voice: Buffer | null } | undefined)?.greeting_voice ?? null),
+  setGreetingVoice: (id: number, bytes: Buffer): void => { getDb().prepare('UPDATE game_door_invites SET greeting_voice = ? WHERE id = ?').run(bytes, id); },
+
+  /** One letter per call (UNIQUE game_call_id): a retried webhook writes it once. Returns the row id, or null if it existed. */
+  addLetter: (userId: number, inviteId: number, gameCallId: number | null, friendName: string, intro: string, body: string): number | null => {
+    const r = getDb().prepare('INSERT OR IGNORE INTO game_letters (user_id, invite_id, game_call_id, friend_name, intro, body) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(userId, inviteId, gameCallId, encryptField(friendName), encryptField(intro), encryptField(body));
+    return r.changes > 0 ? Number(r.lastInsertRowid) : null;
+  },
+  getLetter: (userId: number, id: number): GameLetter | undefined => {
+    const r = getDb().prepare(`SELECT ${LETTER_COLS} FROM game_letters WHERE id = ? AND user_id = ?`).get(id, userId) as GameLetter | undefined;
+    return r ? decryptLetter(r) : undefined;
+  },
+  /** Newest first. */
+  listLetters: (userId: number, limit = 50): GameLetter[] =>
+    (getDb().prepare(`SELECT ${LETTER_COLS} FROM game_letters WHERE user_id = ? ORDER BY id DESC LIMIT ?`).all(userId, limit) as GameLetter[]).map(decryptLetter),
+  unopenedLetters: (userId: number): number => (getDb().prepare('SELECT COUNT(*) n FROM game_letters WHERE user_id = ? AND opened_at IS NULL').get(userId) as { n: number }).n,
+  /** First open only (returns false when it was already open). */
+  openLetter: (userId: number, id: number): boolean =>
+    getDb().prepare("UPDATE game_letters SET opened_at = datetime('now') WHERE id = ? AND user_id = ? AND opened_at IS NULL").run(id, userId).changes > 0,
+  getLetterVoice: (userId: number, id: number): Buffer | null => ((getDb().prepare('SELECT voice FROM game_letters WHERE id = ? AND user_id = ?').get(id, userId) as { voice: Buffer | null } | undefined)?.voice ?? null),
+  setLetterVoice: (userId: number, id: number, bytes: Buffer): void => { getDb().prepare('UPDATE game_letters SET voice = ? WHERE id = ? AND user_id = ?').run(bytes, id, userId); },
 };
 
 export interface GameCapture {
