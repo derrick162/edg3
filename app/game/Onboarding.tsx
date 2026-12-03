@@ -57,7 +57,7 @@ export default function Onboarding({ avatarId, avatarName, firstName, onDone }: 
     <div style={{ position: 'fixed', inset: 0, background: '#0a0a0f', color: 'var(--foreground)', overflowY: 'auto' }}>
       <style>{`.zo-opt { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; padding: 16px 18px; border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: var(--foreground); font-size: 17px; font-weight: 600; cursor: pointer; transition: border-color 120ms, background 120ms, transform 80ms; }
         .zo-opt:hover { border-color: rgba(255,255,255,0.3); } .zo-opt:active { transform: scale(0.99); }
-        .zo-opt.on { border-color: ${ACCENT}; background: rgba(99,102,241,0.14); }
+        .zo-opt.on { border-color: ${ACCENT}; background: var(--edg-accent-15, rgba(99,102,241,0.14)); }
         .zo-opt .em { font-size: 26px; width: 34px; text-align: center; flex: none; }
         .zo-opt .plus { margin-left: auto; width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; background: rgba(255,255,255,0.08); font-size: 18px; flex: none; }
         .zo-opt.on .plus { background: ${ACCENT}; color: #fff; }

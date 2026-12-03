@@ -806,3 +806,51 @@ button:disabled,
 
 /* All D29 animations respect prefers-reduced-motion (already covered by the
    global reduce rule above — no extra declarations needed) */
+
+/* ── Zone 3 palette (2026-12-03) ─────────────────────────────────────────────
+   Derrick: the purple has to go; the game's accent is the muted copper of the silver-and-copper icon set
+   (sampled from the icons: #c48a6c mid, #ad7156 deep). Scoped to .zone3 (the /game and /door pages) so the
+   v1 dashboard keeps its indigo. Every alias that :root derives from the indigo is re-derived here, because
+   var() resolves where the alias is declared, not where it is used. */
+.zone3 {
+  --z3-copper:        #b8775a;
+  --z3-copper-bright: #d49a7c;
+  --z3-copper-deep:   #955840;
+  --z3-cream:         #f8f1e4;
+
+  --accent:            var(--z3-copper);
+  --accent-glow:       rgba(184, 119, 90, 0.30);
+  --edg-indigo:        var(--z3-copper);
+  --edg-indigo-bright: var(--z3-copper-bright);
+  --edg-violet:        var(--z3-copper-deep);
+  --edg-violet-tint:   rgba(184, 119, 90, 0.12);
+  --edg-violet-border: rgba(184, 119, 90, 0.25);
+
+  --edg-accent-glow:  rgba(184, 119, 90, 0.30);
+  --edg-accent-04:    rgba(184, 119, 90, 0.04);
+  --edg-accent-06:    rgba(184, 119, 90, 0.06);
+  --edg-accent-08:    rgba(184, 119, 90, 0.08);
+  --edg-accent-10:    rgba(184, 119, 90, 0.10);
+  --edg-accent-15:    rgba(184, 119, 90, 0.15);
+  --edg-accent-20:    rgba(184, 119, 90, 0.20);
+  --edg-accent-25:    rgba(184, 119, 90, 0.25);
+  --edg-accent-30:    rgba(184, 119, 90, 0.30);
+  --edg-accent-50:    rgba(184, 119, 90, 0.50);
+  --edg-accent-60:    rgba(184, 119, 90, 0.60);
+  --edg-accent-70:    rgba(184, 119, 90, 0.70);
+
+  --edg-gradient-accent: linear-gradient(135deg, #bd7753, #955840);
+  --shadow-hover-glow:   0 0 20px rgba(184, 119, 90, 0.12);
+  --shadow-btn-glow:     0 0 20px rgba(184, 119, 90, 0.28);
+  --shadow-btn-glow-lg:  0 0 30px rgba(184, 119, 90, 0.45);
+  --ring-focus:          0 0 0 3px rgba(184, 119, 90, 0.30);
+  --text-accent:         var(--z3-copper-bright);
+  --border-accent:       var(--edg-accent-30);
+}
+.zone3 .btn-primary { color: var(--z3-cream); }
+.zone3 .btn-primary:focus-visible,
+.zone3 .btn-secondary:focus-visible,
+.zone3 .input:focus-visible { outline-color: rgba(212, 154, 124, 0.7); }
+.zone3 .btn-secondary:hover { border-color: rgba(184, 119, 90, 0.45); }
+.zone3 .input:focus { border-color: rgba(184, 119, 90, 0.55); }
+

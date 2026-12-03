@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import HomePanel from './HomePanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
+import { Icon, Label, ICON, ALL_GOALS_ICON } from './GoalIcon';
 import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
@@ -118,23 +119,23 @@ export default function Room(p: RoomProps) {
         </button>
         <button type="button" aria-label="Where your energy came from" title="Energy" onClick={p.onEnergyTap}
           style={{ ...glass, display: 'flex', alignItems: 'center', gap: 4, padding: '0 11px', height: 38, borderRadius: 999, fontSize: 14, fontWeight: 800, cursor: 'pointer', flex: 'none', transform: pulse ? 'scale(1.15)' : 'none', transition: 'transform .18s' }}>
-          <span style={{ color: '#fbbf24' }}>⚡</span>{p.energy}
+          <Icon src={ICON.energyBolt} size={20} />{p.energy}
         </button>
         <div style={{ flex: 1 }} />
         <span style={{ position: 'relative' }}>
-          <button type="button" aria-label={`Calls with ${p.avatarName}`} title="Calls" onClick={() => setPhoneMenu(m => !m)} style={iconBtn}>📞</button>
+          <button type="button" aria-label={`Calls with ${p.avatarName}`} title="Calls" onClick={() => setPhoneMenu(m => !m)} style={iconBtn}><Icon src={ICON.calls} size={22} /></button>
           {phoneMenu && (<>
             <div onClick={() => setPhoneMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 13 }} />
             <div style={{ ...glass, position: 'absolute', top: 46, right: 0, zIndex: 14, minWidth: 220, padding: 6, display: 'grid', gap: 4, borderRadius: 14, background: 'rgba(12,14,24,0.94)' }}>
               <button type="button" className="btn-primary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onCallNow(); }}>
-                {p.inFlight ? `● ${p.avatarName} is calling you now` : `📞 Call me now`}
+                {p.inFlight ? `● ${p.avatarName} is calling you now` : <Label icon={ICON.calls} size={18}>Call me now</Label>}
               </button>
-              <button type="button" className="btn-secondary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onHistory(); }}>🕘 Call history</button>
+              <button type="button" className="btn-secondary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onHistory(); }}><Label icon={ICON.callHistory} size={18}>Call history</Label></button>
             </div>
           </>)}
         </span>
-        <button type="button" aria-label="Chat" title="Chat" onClick={p.onChat} style={iconBtn}>💬</button>
-        <button type="button" aria-label={p.soundOn ? 'Mute' : 'Sound on'} title={p.soundOn ? 'Mute' : 'Sound on'} onClick={p.onSound} style={iconBtn}>{p.soundOn ? '🔊' : '🔇'}</button>
+        <button type="button" aria-label="Chat" title="Chat" onClick={p.onChat} style={iconBtn}><Icon src={ICON.chat} size={22} /></button>
+        <button type="button" aria-label={p.soundOn ? 'Mute' : 'Sound on'} title={p.soundOn ? 'Mute' : 'Sound on'} onClick={p.onSound} style={iconBtn}><Icon src={p.soundOn ? ICON.soundOn : ICON.soundOff} size={22} /></button>
         <button type="button" aria-label="Settings" title="Settings" onClick={p.onSettings} style={iconBtn}>⚙️</button>
       </div>
 
@@ -147,7 +148,7 @@ export default function Room(p: RoomProps) {
         )}
         {first && p.view === 'room' && (
           <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'rgba(250,204,21,0.45)' }}>
-            <span style={{ fontSize: 22 }}>{isGift ? '🎁' : '✨'}</span>
+            <Icon src={isGift ? ICON.gift : ICON.newFromCall} size={30} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{isGift ? `Something arrived for you, ${p.firstName}.` : `Something new from your call.`}</div>
               <div style={{ fontSize: 12, opacity: 0.75 }}>{isGift ? 'It has your name on it.' : `${p.avatarName} left it here for you.`}</div>
@@ -157,7 +158,7 @@ export default function Room(p: RoomProps) {
         )}
         <div>
           <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
-            {p.view === 'room' ? '🌅 Look outside the window' : '🛋️ Back to the chair'}
+            {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
           </button>
         </div>
       </div>
@@ -165,8 +166,8 @@ export default function Room(p: RoomProps) {
       {/* the sheet: goals and reflections. A fixed height (Derrick, 2026-12-03): switching tabs must not shrink and regrow it while a tab loads */}
       <div ref={sheetRef} style={{ ...glass, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 6, borderRadius: '20px 20px 0 0', borderBottom: 'none', background: 'rgba(12,14,24,0.86)', height: min ? 'auto' : 'min(54%, 560px)', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 8px' }}>
-          {([['goals', '🏠 Goals'], ['reflections', '🎙️ Reflections']] as const).map(([id, label]) => (
-            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 14px', fontSize: 14, borderRadius: 999, flex: 1 }} onClick={() => { setTab(id); setMin(false); }}>{label}</button>
+          {([['goals', ALL_GOALS_ICON, 'Goals'], ['reflections', ICON.microphone, 'Reflections']] as const).map(([id, icon, label]) => (
+            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 14px', fontSize: 14, borderRadius: 999, flex: 1 }} onClick={() => { setTab(id); setMin(false); }}><Label icon={icon} size={20}>{label}</Label></button>
           ))}
           <button type="button" aria-label={min ? 'Show' : 'Fold away'} title={min ? 'Show' : 'Fold away to see the room'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, width: 38, height: 38, fontSize: 18 }}>{min ? '▴' : '▾'}</button>
         </div>

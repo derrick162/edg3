@@ -8,6 +8,7 @@
  */
 import { place } from '@/lib/game/mode';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Label, ICON } from './GoalIcon';
 
 export interface ChatMessage { id: number; role: 'player' | 'avatar' | 'system'; kind: 'chat' | 'call_summary' | 'call_event'; text: string; at: string }
 
@@ -91,7 +92,7 @@ export default function ChatPanel(props: ChatPanelProps) {
             {inFlight ? `${avatarName} is calling you now…` : active ? `${avatarName} calls at ${callTime}` : 'Daily calls paused'}
           </div>
         </div>
-        <button type="button" className="btn-primary" style={{ padding: '7px 10px', fontSize: 12, whiteSpace: 'nowrap' }} disabled={busy || inFlight} onClick={onCallNow}>{inFlight ? 'Calling…' : '📞 Call me now'}</button>
+        <button type="button" className="btn-primary" style={{ padding: '7px 10px', fontSize: 12, whiteSpace: 'nowrap' }} disabled={busy || inFlight} onClick={onCallNow}>{inFlight ? 'Calling…' : <Label icon={ICON.calls} size={15} gap={5}>Call me now</Label>}</button>
       </div>
 
       {/* thread */}

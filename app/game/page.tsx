@@ -55,6 +55,7 @@ function pickRenderer(): '3d' | '2d' {
 import ChatPanel from './ChatPanel';
 import Room from './Room';
 import { homeOnly, place, GUIDE_AVATAR_ID, roleWord } from '@/lib/game/mode';
+import { Bolt, Label, ICON } from './GoalIcon';
 /** The room is the experience (Derrick, 2026-12-03); the town comes back with NEXT_PUBLIC_ZONE3_TOWN=1. */
 const ROOM_MODE = homeOnly();
 
@@ -781,7 +782,7 @@ export default function GamePage() {
       )}
 
       {energyOpen && (
-        <Modal onClose={() => setEnergyOpen(false)} title="⚡ Your energy">
+        <Modal onClose={() => setEnergyOpen(false)} title={<Label icon={ICON.energyBolt}>Your energy</Label>}>
           {!ledger ? <p style={{ margin: 0, color: 'var(--muted)' }}>Adding it up…</p>
             : 'error' in ledger ? <p style={{ margin: 0 }}>Couldn&apos;t load your energy right now. Try again in a moment.</p>
             : (() => {
@@ -793,11 +794,11 @@ export default function GamePage() {
                     <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
                       {[['You have', ledger.balance], ['Earned', ledger.earned], ['Spent', ledger.spent]].map(([k, v]) => (
                         <div key={k as string} style={{ flex: 1, padding: '10px 12px', borderRadius: 12, background: 'rgba(250,204,21,0.08)', border: '1px solid rgba(250,204,21,0.22)', textAlign: 'center' }}>
-                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{k}</div><div style={{ fontSize: 22, fontWeight: 800 }}>⚡ {v}</div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{k}</div><div style={{ fontSize: 22, fontWeight: 800 }}><Bolt size={20} /> {v}</div>
                         </div>
                       ))}
                     </div>
-                    {ledger.entries.length === 0 && <p style={{ margin: 0, fontSize: 14 }}>Nothing yet. Take {avatarName}&apos;s call or finish a goal at Home to earn your first ⚡.</p>}
+                    {ledger.entries.length === 0 && <p style={{ margin: 0, fontSize: 14 }}>Nothing yet. Take {avatarName}&apos;s call or finish a goal at Home to earn your first energy.</p>}
                     {[...byDay.entries()].map(([d, list]) => (
                       <div key={d || 'earlier'} style={{ marginBottom: 12 }}>
                         <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '4px 0 6px' }}>{dayLabel(d)}</div>
@@ -805,7 +806,7 @@ export default function GamePage() {
                           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                             <span style={{ fontSize: 18, width: 24, textAlign: 'center' }}>{e.emoji}</span>
                             <span style={{ flex: 1, fontSize: 14 }}>{e.label}</span>
-                            <b style={{ color: e.amount >= 0 ? '#facc15' : '#f87171', fontSize: 14 }}>{e.amount >= 0 ? '+' : ''}{e.amount} ⚡</b>
+                            <b style={{ color: e.amount >= 0 ? '#facc15' : '#f87171', fontSize: 14 }}>{e.amount >= 0 ? '+' : ''}{e.amount}<Bolt /></b>
                           </div>
                         ))}
                       </div>
@@ -915,7 +916,7 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
   return <button type="button" aria-label={label} title={label} onClick={onClick} className="glass-card" style={{ width: 38, height: 38, display: 'grid', placeItems: 'center', cursor: 'pointer', fontSize: 16, color: 'var(--foreground)' }}>{children}</button>;
 }
 
-function Modal({ children, onClose, title, align = 'center' }: { children: React.ReactNode; onClose: () => void; title?: string; align?: 'center' | 'bottom' }) {
+function Modal({ children, onClose, title, align = 'center' }: { children: React.ReactNode; onClose: () => void; title?: React.ReactNode; align?: 'center' | 'bottom' }) {
   // close on a tap that STARTS on the dark background. The ✦ button opens cards on pointer-down, and on phones the
   // same finger's lift then lands on this backdrop as a click: that used to close the card straight away.
   const downOnBackdrop = useRef(false);
