@@ -475,7 +475,7 @@ export default function GamePage() {
       <div style={{ position: 'relative', flex: ROOM_MODE ? '0 1 480px' : 1, minWidth: 0, width: '100%' }}>
       {ROOM_MODE ? (
         <Room avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy} active={state.player.active} callTime={fmtTime(state.player.callTime)}
-          pending={pending} items={state.items ?? []} onOpenItem={(it) => openCard(it)}
+          pending={pending} onOpenItem={(it) => openCard(it)}
           view={homeView} windowLine={windowLine} onToggleWindow={toggleWindow}
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
           onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onGuide={() => setPanel(p => p === 'guide' ? 'none' : 'guide')}
@@ -644,7 +644,7 @@ export default function GamePage() {
           }} />
       )}
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
-      {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} onClose={() => setPanel('none')} />}
+      {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} items={state.items ?? []} onOpenItem={(it) => { setPanel('none'); openCard(it); }} onClose={() => setPanel('none')} />}
       {gardenCard === 'plant' && (
         <Modal onClose={() => setGardenCard(null)} title="🌱 Your garden">
           <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.5 }}>A raised bed, right by your door. Plant it and it grows a little every day for ten days, whether you come by or not.</p>

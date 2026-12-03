@@ -9,6 +9,10 @@
  */
 import { useEffect, useState } from 'react';
 import { Bolt } from './GoalIcon';
+import { ItemIcon } from './ItemIcon';
+import { playUi } from '@/lib/game/sfx';
+import { PLANET_GROUPS, PLANET_ITEMS } from '@/lib/game/catalog';
+import type { WorldStateItem } from '@/lib/game/engine';
 
 export interface Companion {
   id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number;
@@ -21,8 +25,54 @@ export async function fetchCompanion(): Promise<Companion> {
   return (await res.json()) as Companion;
 }
 
-/** The card itself: who the guide is, how long they have been together, the counts. No frame, no buttons. */
-export function GuideCardBody({ profile, firstName }: { profile: Companion; firstName: string }) {
+const SECTION_LABEL: React.CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.65)', marginBottom: 6 };
+
+/**
+ * The guide's card, "Your items" (Derrick, 2026-12-03): everything the player has, newest first, each with its picture,
+ * its name and the one line on why they got it; tapping one opens its card. Below, the rest of the set as quiet slots
+ * by group (Explore / Strength / Connect), counted and never named: the thirty read as a set to collect, nothing is promised.
+ */
+function YourItems({ items, onOpen, avatarName }: { items: WorldStateItem[]; onOpen?: (item: WorldStateItem) => void; avatarName: string }) {
+  const have = items.filter(i => i.id < 1_000_000).sort((a, b) => b.id - a.id); // photo stand-ins (ids from 1e6) are not things the guide has
+  const owned = new Set(have.filter(i => i.kind === 'item').map(i => i.itemId));
+  const open = (i: WorldStateItem) => { if (onOpen) { playUi('open'); onOpen(i); } };
+  return (
+    <>
+      <div style={SECTION_LABEL}>Your items</div>
+      {have.length === 0 && <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: '0 0 12px' }}>Nothing here yet. Everything {avatarName} gathers for going outside comes from what you do and say in real life.</p>}
+      {have.map(i => (
+        <div key={i.id} className="glass-card" role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined} onClick={() => open(i)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } }}
+          style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', marginBottom: 8, cursor: onOpen ? 'pointer' : 'default' }}>
+          <div style={{ width: 52, height: 52, display: 'grid', placeItems: 'center', flex: 'none', borderRadius: 12, background: 'var(--edg-accent-08)', border: '1px solid var(--edg-accent-20)', fontSize: 26 }}><ItemIcon item={i} size={44} /></div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{i.name}</div>
+            <div style={{ fontSize: 12, color: 'var(--z3-copper-bright)', marginTop: 2 }}>{i.because ?? (i.note ? `Because you said: “${i.note}”` : i.desc)}</div>
+          </div>
+          {!i.discovered && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', color: 'var(--z3-cream)', background: 'var(--z3-copper)', borderRadius: 999, padding: '3px 8px', flex: 'none' }}>New</span>}
+        </div>
+      ))}
+      <div style={{ ...SECTION_LABEL, marginTop: 12 }}>Still to find</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
+        {PLANET_GROUPS.map(g => {
+          const inGroup = PLANET_ITEMS.filter(i => i.group === g.id);
+          const got = inGroup.filter(i => owned.has(i.id)).length;
+          return (
+            <div key={g.id} className="glass-card" style={{ padding: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>{g.label}</div>
+              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 2 }}>{got} of {inGroup.length}</div>
+              <div aria-hidden="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+                {inGroup.map((_, k) => <span key={k} style={{ width: 11, height: 11, borderRadius: 3, background: k < got ? 'var(--z3-copper)' : 'var(--edg-accent-08)', border: `1px solid ${k < got ? 'var(--z3-copper-bright)' : 'var(--edg-accent-25)'}` }} />)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** The card itself: who the guide is, how long they have been together, the counts, and (the room) what the player has. No frame, no buttons. */
+export function GuideCardBody({ profile, firstName, items, onOpenItem }: { profile: Companion; firstName: string; /** the room: everything the player has, for "Your items"; absent in the town's sheet */ items?: WorldStateItem[]; onOpenItem?: (item: WorldStateItem) => void }) {
   return (
     <>
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
@@ -42,13 +92,13 @@ export function GuideCardBody({ profile, firstName }: { profile: Companion; firs
           <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{ic}{ic ? ' ' : ''}{v}</div><div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
         ))}
       </div>
-      {/* "Your items" (the thirty planet items, with their pictures) lands here with the items rewire */}
+      {items && <YourItems items={items} onOpen={onOpenItem} avatarName={profile.name} />}
     </>
   );
 }
 
 /** The room: the guide's card as a screen of its own over the room, with the room's look (dark glass, a title bar, ×). */
-export function GuideScreen({ firstName, avatarName, onClose }: { firstName: string; avatarName: string; onClose: () => void }) {
+export function GuideScreen({ firstName, avatarName, items, onOpenItem, onClose }: { firstName: string; avatarName: string; items: WorldStateItem[]; onOpenItem: (item: WorldStateItem) => void; onClose: () => void }) {
   const [profile, setProfile] = useState<Companion | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -65,7 +115,7 @@ export function GuideScreen({ firstName, avatarName, onClose }: { firstName: str
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 16px', minHeight: 0 }}>
         {failed ? <p style={{ margin: 0 }}>Could not load {avatarName}&apos;s card right now. Try again in a moment.</p>
           : !profile ? <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>Loading…</p>
-          : <GuideCardBody profile={profile} firstName={firstName} />}
+          : <GuideCardBody profile={profile} firstName={firstName} items={items} onOpenItem={onOpenItem} />}
       </div>
       <div style={{ padding: '8px 16px 16px' }}>
         <button type="button" className="btn-primary" style={{ width: '100%', padding: '12px 14px', fontSize: 15, fontWeight: 600 }} onClick={onClose}>Back to the room</button>

@@ -19,7 +19,6 @@ import type { WorldStateItem } from '@/lib/game/engine';
 export interface RoomProps {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean; active: boolean; callTime: string;
   /** things from calls not opened yet (the welcome gift included) */ pending: WorldStateItem[]; onOpenItem: (item: WorldStateItem) => void;
-  /** everything the player has, for the guide's card */ items: WorldStateItem[];
   view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
   homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
   onCallNow: () => void; onHistory: () => void; /** the guide chip: her card as a screen of its own (Derrick, 2026-12-03) */ onGuide: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
@@ -192,7 +191,7 @@ export default function Room(p: RoomProps) {
             {tab === 'goals' ? (
               <HomePanel key={p.homeKey} embedded room avatarId={p.avatarId} avatarName={p.avatarName} firstName={p.firstName} inFlight={p.inFlight} busy={p.busy}
                 onClose={() => setMin(true)} onCall={p.onCall} onPhoto={p.onPhoto} onCaptures={() => {}} onStorage={() => {}} storedCount={0}
-                onReflections={() => setTab('reflections')} onEnergy={p.onEnergy} items={p.items} onOpenItem={p.onOpenItem} />
+                onReflections={() => setTab('reflections')} onEnergy={p.onEnergy} />
             ) : (
               <ReflectionsPanel embedded onClose={() => setTab('goals')} avatarName={p.avatarName} inFlight={p.inFlight} busy={p.busy} onCall={p.onReflectionCall} />
             )}
