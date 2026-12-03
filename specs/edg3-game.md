@@ -585,6 +585,39 @@ Derrick, comparing with Finch: the first open of each day gets its own screen be
 
 **Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).
 
+## 5bb. Orbit's call, a ten out of ten pass (2026-12-03)
+
+Derrick, after removing the chat: the call with Orbit must be as close to ten out of ten as possible. The audit of his
+15 real calls, the grade (5 out of 10 before this pass) and the list of what costs points are in
+`specs/zone3-call-quality.md`. What changed:
+
+- **The wait before she speaks now reaches Vapi.** Production places calls through `assistantOverrides`, which never
+  carried `startSpeakingPlan`, so the game's 1.4 s wait was silently dropped and the dashboard default (0.3 s, 0.1 s after
+  punctuation) applied: 11 overlaps in one four-minute call. `tuningOverrides()` in `lib/vapi.ts` now adds it when a call's
+  tuning sets a wait; v1 calls pass null and get the payload they always had.
+- **Her transcriber hears names, not tickers.** Game calls had v1's Deepgram keyword boosts (gamma, credit, strike,
+  theta, SPY...): a friend's name came through as "Gamma", "Orbit" as "Credit". `gameTranscriber()` boosts the player's first name
+  and the companion's name only (letters and digits only; other names are skipped, never sent).
+- **She can hang up.** Every answered call ended with Derrick hanging up on "You too." / "Bye" exchanges. Her last words
+  are now always `Bye for now, {name}.` (`signOff()`), and `GAME_END_CALL_PHRASES` makes Vapi drop the line on them. The
+  script says them only there; `closingsFromTranscripts` never lists them as a repeat.
+- **The script** (`prompt.ts`): opener = greeting, one lead-in, the question (yesterday's note is no longer read aloud; it
+  stays in the YESTERDAY context for one clause mid-call); HOW YOU TALK: at most two sentences a turn, one question, each
+  follow-up quotes a word they used, never open with "Got it" / "Okay" / "Yeah" / "So", "that's real" and friends once a
+  call, a friend not a coach (no "what would it look like if"), no promises to remember / note / follow up / call back /
+  try again, say only the sign-off to a voicemail; the close is at most three short sentences with no question, then the
+  sign-off.
+- **Idle lines are hers**: "Take your time. I'm right here." at 15 s, "No hurry, {name}. Still here." at 30 s, the call
+  ends at 45 s of silence (v1's "should I let you go?" fired at 10 s, mid-thought).
+- **Voicemail**: `voicemailDetection: { provider: 'vapi' }` ends a call that reaches voicemail as missed (the webhook
+  already treats `voicemail` as missed), after one line, "Hey {name}, it's {companion}. I'll call again tomorrow."; two
+  scheduled calls on 2026-12-03 had Orbit talking to the menu for 100 s and the menu became the answer.
+- **No tools**: game calls no longer carry v1's 39 calendar and task tools (35k prompt tokens on a four-minute call).
+- Door calls share `gameCallTuning()` (no names, so no voicemail message) and gain the wait and the no-tools rule.
+- **Not done here**: the recordings sit in a private Vapi bucket that rejects plain downloads, so nothing was listened to
+  and the in-app replay probably fails the same way (check the Vapi dashboard's storage setting); pronunciation and tone
+  are for the next real call. The list of things to listen for is at the end of the audit.
+
 ## 5ba. The chat is gone (2026-12-03)
 
 Derrick: "we got to focus the user on voice instead of chatting", and make the call with Orbit as close to ten out of ten

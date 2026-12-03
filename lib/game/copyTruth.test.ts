@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { MILESTONES } from './milestones';
 import { fallbackSummary } from './interpret';
 import { PLANET_ITEMS } from './catalog';
+import { buildGameOpener, buildGameSystemPrompt } from './prompt';
+import { gameCallTuning, gameIdleLines } from './calls';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
 const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\bpet\b/i, /\boverlook\b/i, /\btrail\b/i];
@@ -62,6 +64,21 @@ describe('game text matches the game', () => {
     const section = src.slice(src.indexOf('function YourItems'), src.indexOf('export function GuideCardBody'));
     expect(section.length).toBeGreaterThan(200);
     expect(section).not.toMatch(/[—–]/);
+  });
+  it('what the companion says on a call is plain and true: no em dashes, no "avatar", no Edge, no promises she cannot keep (2026-12-03)', () => {
+    const t = gameCallTuning('a04', { firstName: 'Derrick', avatarName: 'Orbit' });
+    const spoken = [
+      buildGameOpener({ firstName: 'Derrick', avatarName: 'Orbit', dateStr: 'Wednesday December 3', question: 'What made you smile today?', isFirstGameCall: true, previousEcho: null }),
+      buildGameOpener({ firstName: 'Derrick', avatarName: 'Orbit', dateStr: 'Wednesday December 3', question: 'What made you smile today?', isFirstGameCall: false, previousEcho: 'the soup' }),
+      ...gameIdleLines('Derrick'), ...(t.idleMessages ?? []), t.voicemailMessage ?? '',
+    ];
+    for (const line of spoken) expect({ line, bad: /\u2014|\bavatar\b|\bEdge\b|\bEdg3\b|three minutes/i.test(line) }).toMatchObject({ bad: false });
+    // the script forbids the promises heard on real calls ("I will" follow up tomorrow, "[name]'s in there now", "I'll try you again soon")
+    const p = buildGameSystemPrompt({ firstName: 'Derrick', avatarName: 'Orbit', dateStr: 'Wednesday December 3', question: 'What made you smile today?', isFirstGameCall: false, previousEcho: null });
+    expect(p).toMatch(/never say you will remember, note, write down, follow up, bring something up tomorrow, call back or try again/);
+    // and it never promises what the room will show: the hint stays cryptic
+    expect(p).toMatch(/they must NOT be able to tell what will change/);
+    expect(p).not.toMatch(/I'll build that/);
   });
   it('players never see the word "avatar" in the game\'s visible text (it is their companion)', () => {
     for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx', 'app/game/PondGame.tsx']) {
