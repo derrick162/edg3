@@ -166,8 +166,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
               <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{ic}{ic ? ' ' : ''}{v}</div><div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
             ))}
           </div>
-          <div className="glass-card" style={{ padding: '10px 12px', marginBottom: 8, fontSize: 13 }}><Label icon={ICON.microphone} size={16}>{profile.voice.label}</Label></div>
-          <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 10px' }}>{profile.name} keeps this name; renaming is not open yet.</p>
+          {/* the voice line and the renaming note left here on 2026-12-03 (Derrick); the items rewire adds a "Your items" section in this spot */}
         </>
       )}
       <button type="button" className="btn-primary" style={bigBtn} onClick={() => setProfile(null)}><span>← Back to today</span></button>
