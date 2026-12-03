@@ -46,7 +46,8 @@ export interface GamePromptOpts {
 export const CLOSING_STYLES: readonly string[] = [
   'a hint about a SOUND: something around the town might sound a little different soon',
   'a hint about a SMELL or TASTE: something in the town might smell or taste different soon',
-  'a hint about LIGHT or WEATHER: the light, the sky or the air around the town might change',
+  // the sky changes only after weather talk (skyMood.weatherMood), so this hint names the sky only then
+  'a hint about the AIR: something might be drifting through the air around the town soon (mention the sky, the light or the weather only if they talked about the weather or the sky today)',
   'a hint that something is GROWING or sprouting somewhere in the town',
   'a playful question back: ask them to guess what you are about to go and do, and do not tell them',
   'a hint that you are MAKING ROOM or tidying a corner of the town for something',

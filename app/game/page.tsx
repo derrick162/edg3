@@ -653,7 +653,7 @@ export default function GamePage() {
                       {pic && <div style={{ background: 'radial-gradient(circle at 50% 45%, #fffaf0, #e6d9c2)', borderRadius: 6, display: 'grid', placeItems: 'center', padding: 10 }}><img src={pic} alt={m.name} style={{ maxWidth: '100%', maxHeight: '48vh', objectFit: 'contain', imageRendering: 'auto' }} /></div>}
                       <div style={{ fontWeight: 700, fontSize: 24, marginTop: 12 }}>{m.name}</div>
                       <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: '#8a7560', marginTop: 10 }}>Why it&apos;s here</div>
-                      <p style={{ fontSize: 17, color: '#4f3d2c', margin: '4px 0 0', lineHeight: 1.45 }}>{m.note ? <>From one of our calls, when you talked about {m.note}.</> : <>It arrived after one of our calls.</>}</p>
+                      <p style={{ fontSize: 17, color: '#4f3d2c', margin: '4px 0 0', lineHeight: 1.45 }}>{m.itemId === WELCOME_GIFT.id ? <>I left it on the lawn by your door the day you moved in.</> : m.note ? <>From one of our calls, when you talked about {m.note}.</> : <>It arrived after one of our calls.</>}</p>
                     </div>
                   );
                 })()}

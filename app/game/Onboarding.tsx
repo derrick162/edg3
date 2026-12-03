@@ -123,7 +123,7 @@ export default function Onboarding({ avatarId, avatarName, firstName, onDone }: 
           <div className="glass-card" style={{ marginTop: 44, padding: 16, width: '100%', textAlign: 'center' }}>
             <div style={{ fontWeight: 700, fontSize: 17 }}>How Zone3 works</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginTop: 12, fontSize: 13, color: 'var(--edg-fg-soft)' }}>
-              <div><div style={{ fontSize: 24 }}>📞</div>Edge calls you once a day with one question</div>
+              <div><div style={{ fontSize: 24 }}>📞</div>{avatarName} calls you once a day with one question</div>
               <div><div style={{ fontSize: 24 }}>🏘️</div>Your answer builds something new in your town</div>
               <div><div style={{ fontSize: 24 }}>🧠</div>{avatarName} remembers, so the town becomes yours</div>
             </div>

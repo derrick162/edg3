@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     const normalized = phoneNumber.replace(/[^0-9+]/g, '');
     getDb().prepare('UPDATE users SET phone_number = ? WHERE id = ?').run(normalized, user.id);
   } else if (!user.phone_number) {
-    return NextResponse.json({ error: 'Edge needs a phone number to call you' }, { status: 400 });
+    return NextResponse.json({ error: 'Your companion needs a phone number to call you' }, { status: 400 });
   }
 
   const existed = !!gameQueries.getPlayer(user.id);

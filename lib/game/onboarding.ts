@@ -28,7 +28,7 @@ export const ONBOARDING_SECTIONS: Section[] = [
       { id: 'first', label: 'No, this is my first time!', emoji: '🍼' },
       { id: 'fresh', label: "Yes, but I'm starting fresh", emoji: '☕' },
     ] },
-    { id: 'age', kind: 'single', title: 'How old are you?', subtitle: 'This helps Edge pitch the calls right', options: [
+    { id: 'age', kind: 'single', title: 'How old are you?', options: [
       { id: 'u18', label: 'Under 18' }, { id: '18', label: '18-24' }, { id: '25', label: '25-34' }, { id: '35', label: '35-44' }, { id: '45', label: '45-54' }, { id: '55', label: '55-64' }, { id: '65', label: '65+' },
     ] },
     { id: 'gender', kind: 'single', title: "What's your gender?", skip: 'Prefer not to answer', options: [
