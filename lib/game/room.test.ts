@@ -5,7 +5,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { homeOnly, place, ROOM_VIDEO } from './mode';
 import { buildGameOpener, buildGameSystemPrompt, closingStyleFor, CLOSING_STYLES } from './prompt';
-import { buildChatSystemPrompt } from './chat';
 import { buildReflectionPrompt } from './reflection';
 import { buildWindowLinePrompt, FRESH_WINDOW_ANGLES, FRESH_FALLBACK_WINDOW_LINES } from './windowLine';
 import { giftReflection } from './welcomeGift';
@@ -26,15 +25,14 @@ describe('the room', () => {
     expect(ROOM_VIDEO.home).toMatch(/^\/game\/room\/.+\.mp4$/);
   });
 
-  it('the call script, closing hints, chat, reflections and window line never mention the town in the room', () => {
+  it('the call script, closing hints, reflections and window line never mention the town in the room', () => {
     delete process.env.NEXT_PUBLIC_ZONE3_TOWN;
     noTown(buildGameOpener(base));
     noTown(buildGameSystemPrompt(base));
     for (let i = 0; i < CLOSING_STYLES.length; i++) noTown(closingStyleFor(i));
-    noTown(buildChatSystemPrompt('Derrick', 'Vinyl', 'warm and curious', 'nothing yet'));
     noTown(buildReflectionPrompt('Derrick', 'Vinyl', { name: 'A record player', desc: 'An old one.', note: 'vinyl nights', kind: 'town' }).user);
     noTown(buildReflectionPrompt('Derrick', 'Vinyl', { name: 'A record player', desc: 'An old one.', note: null, kind: 'town' }).system);
-    noTown(buildWindowLinePrompt('Derrick', 'Vinyl', { calls: [], chat: [], goals: [], recentLines: [], angle: FRESH_WINDOW_ANGLES[0], timeOfDay: 'evening' } as never).system);
+    noTown(buildWindowLinePrompt('Derrick', 'Vinyl', { calls: [], goals: [], recentLines: [], angle: FRESH_WINDOW_ANGLES[0], timeOfDay: 'evening' } as never).system);
     for (const l of [...FRESH_WINDOW_ANGLES, ...FRESH_FALLBACK_WINDOW_LINES]) noTown(l);
     noTown(giftReflection('Derrick', ['sleep']));
     noTown(WELCOME_GIFT.interact); noTown(WELCOME_GIFT.desc);
@@ -45,6 +43,5 @@ describe('the room', () => {
     expect(buildGameOpener(base)).toMatch(/from your town/);
     expect(buildGameSystemPrompt(base)).toMatch(/small town/);
     expect(closingStyleFor(0)).toMatch(/the town/);
-    expect(buildChatSystemPrompt('Derrick', 'Vinyl', 'warm', 'x')).toMatch(/town/);
   });
 });

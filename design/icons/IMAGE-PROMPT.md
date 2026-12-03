@@ -89,6 +89,60 @@ Same prompt, but add: "flatter and simpler than the others, almost no shading, c
 5. A sun on a horizon line, no window.
 6. A telescope.
 
+## Round two (3 December, afternoon): what is still emoji
+
+Same prompt block as above, one sheet at a time, with `goals-icon-sheet.webp` attached as the reference.
+File names in brackets are what the cut script will call each icon.
+
+## Sheet 7: the last of the screen furniture
+
+1. A gear with eight rounded teeth, silver, with a copper ring at the centre. [settings]
+2. A small video camera, silver body, copper lens ring, in the same style as the compact camera. [video]
+3. Two curved arrows chasing each other in a circle, silver, with one copper arrowhead (switch camera). [camera-switch]
+4. A pause sign: two short upright silver bars, side by side, copper tops. [pause]
+5. A play sign: one silver triangle pointing right, with a copper edge. [play]
+6. A shield, silver, with a small copper dot in the middle. [goal-survive]
+
+## Sheet 8: easy wins and sleep goals
+
+1. A mug with a copper curl of steam. [goal-warm-drink]
+2. A round hand mirror, silver frame, copper handle. [goal-mirror]
+3. A shower head, silver, with three copper drops. [goal-shower]
+4. A coat on a hanger, silver, with copper buttons. [goal-clothes]
+5. A crescent moon with three small silver z letters rising, the z's copper. [goal-lights-out]
+6. A phone face down, silver, with a copper bar across it. [goal-phone-away]
+
+## Sheet 9: more sleep, and moving
+
+1. A phone with a copper half-sun on its screen (warm screen after dark). [goal-warm-screen]
+2. A round alarm clock, silver, with copper hands and two small bells on top. [goal-same-wake]
+3. A hiking boot, silver, with copper laces (the long walk). [goal-long-walk]
+4. A figure reaching up with both arms, silver, copper shorts (stretch break). [goal-stretch]
+5. A figure in a push-up, silver, copper shorts. [goal-pushups]
+6. A figure mid jumping jack, silver, copper shorts. [goal-jacks]
+
+## Sheet 10: moving, loved ones
+
+1. A short flight of three steps, silver, with a copper handrail. [goal-stairs]
+2. A single music note, silver, with a copper head (dance to one song, the mood song). [goal-song]
+3. A figure sitting cross-legged, silver, copper shorts (yoga). [goal-yoga]
+4. Two hands clasped, silver, one with a copper cuff (helping hand, thank someone). [goal-hands]
+5. An open book, silver pages, copper spine (fond memory, good news). [goal-book]
+6. A paw print, silver, with a copper pad. [goal-pet]
+
+## Sheet 11: tidy and mind
+
+1. A folded shirt, silver, copper collar. [goal-fold]
+2. A washing basket with a towel over the rim, silver, copper towel. [goal-laundry]
+3. A plate with a fork beside it, silver, copper fork handle (dishes, a meal with the phone away). [goal-dishes]
+4. A potted plant, silver pot, copper leaf. [goal-plants]
+5. A small medal on a short ribbon, silver medal, copper ribbon (one thing I did well). [goal-proud]
+6. A paint brush with a copper tip (ten minutes of making something). [goal-create]
+
+Left after these: the 54 reflection rows, which each carry their own emoji today. Those are nine more sheets;
+the cheaper option is to drop the per-row picture and let the category chip (already an icon) carry it.
+The welcome-question answer pills (about 70) are seen once per player, so they can wait.
+
 ## After the images come back
 
 Save each sheet as `design/icons/sheet-N.webp` (or png). The cut script

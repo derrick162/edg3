@@ -35,6 +35,7 @@ const VIDEOS = {
   room:   { file: 'room.mp4',   poster: 'room-poster.jpg',   alt: 'The room in Zone 3: Orbit in her chair with today\u2019s goals below her' },
   window: { file: 'window.mp4', poster: 'window-poster.jpg', alt: 'The view from the window: a calm sea at sunset' },
   call:   { file: 'call.mp4',   poster: 'call-poster.jpg',   alt: 'A phone on the side table lighting up with Orbit\u2019s name' },
+  rebuild: { file: 'rebuild.mp4', poster: 'rebuild-poster.jpg', alt: 'A single glowing sprout coming up through grey ash on the shore at dusk' },
 } as const;
 type VideoKey = keyof typeof VIDEOS;
 
@@ -70,6 +71,7 @@ export default function Zone3Landing() {
             <a className="z3-hide-m" href="#how">How it works</a>
             <a className="z3-hide-m" href="#room">The room</a>
             <a className="z3-hide-m" href="#window">The window</a>
+            <a className="z3-hide-m" href="#rebuild">Starting again</a>
             <Link href="/game/join?mode=signin" className="z3-pill z3-pill-ink">Sign in</Link>
           </div>
         </nav>
@@ -171,11 +173,11 @@ export default function Zone3Landing() {
 
       {/* 4. The window: second showcase, lighter gradient */}
       <section className="z3-band" id="window">
+        <div className="z3-showcase z3-showcase-alt z3-bleed" role="img" aria-label={VIDEOS.window.alt}>
+          <Clip k="window" className="z3-show-vid" />
+          <div className="z3-look" aria-hidden="true"><span className="z3-look-btn">Look outside</span></div>
+        </div>
         <div className="z3-inner">
-          <div className="z3-showcase z3-showcase-alt" role="img" aria-label={VIDEOS.window.alt}>
-            <Clip k="window" className="z3-show-vid" />
-            <div className="z3-look" aria-hidden="true"><span className="z3-look-btn">Look outside</span></div>
-          </div>
           <div className="z3-show-after">
             <span className="z3-eyebrow">Look outside the window</span>
             <h2>Some days you just want to look at the sea.</h2>
@@ -198,7 +200,28 @@ export default function Zone3Landing() {
         </div>
       </section>
 
-      {/* 6. Get started: light gradient card with the call clip inside it */}
+      {/* 6. Starting again: the sprout clip fills the card, the copy sits in the sky above it (below the card on phones) */}
+      <section className="z3-band" id="rebuild">
+        <div className="z3-showcase z3-rebuild z3-bleed">
+          <Clip k="rebuild" className="z3-show-vid" />
+          <div className="z3-rebuild-copy">
+            <span className="z3-eyebrow">Why another planet</span>
+            <h2 className="z3-giant">A place to<br />start again.</h2>
+            <p className="z3-lead z3-rebuild-lead">Zone 3 is a new settlement on a quiet planet. Everyone who lands here is rebuilding something: a habit, a skill, a routine, a whole life. Nothing grows fast here. It grows a little every day, and it keeps growing. That is what the daily call is for.</p>
+          </div>
+        </div>
+        <div className="z3-inner">
+          <p className="z3-lead z3-rebuild-lead-m">Zone 3 is a new settlement on a quiet planet. Everyone who lands here is rebuilding something: a habit, a skill, a routine, a whole life. Nothing grows fast here. It grows a little every day, and it keeps growing. That is what the daily call is for.</p>
+          <div className="z3-steps">
+            <div className="z3-step"><span className="z3-k">Rebuild</span><h3>One small thing at a time</h3><p>Pick the goals that matter and tick them off, one day at a time. The list is yours, and so is the pace.</p></div>
+            <div className="z3-step"><span className="z3-k">Reskill</span><h3>Practise out loud</h3><p>Reflections are short guided calls on one subject. Talk it through with Orbit, then take it back into your day.</p></div>
+            <div className="z3-step"><span className="z3-k">Relearn</span><h3>She remembers</h3><p>Orbit keeps what you told her on recent calls and brings it up when it fits, so a good thought from Tuesday is still around on Friday.</p></div>
+            <div className="z3-step"><span className="z3-k">Reset</span><h3>A bad day is just a day</h3><p>Nothing goes back to zero. Tomorrow Orbit calls again, with a new question, and you pick up from where you are.</p></div>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Get started: light gradient card with the call clip inside it */}
       <div className="z3-band z3-cta-wrap" id="start">
         <div className="z3-inner">
           <div className="z3-cta">
@@ -344,6 +367,18 @@ const CSS = `
 .z3-pillrow{margin-top:.5rem}
 .z3-lead b{color:#fff;font-weight:600}
 
+/* full-bleed showcases: edge to edge with no rounding; what sits on top keeps to the page column */
+.z3-bleed{border-radius:0;min-height:clamp(380px,56vw,760px);padding-inline:max(16px,calc((100% - 1160px) / 2 + 16px))}
+.z3-rebuild.z3-bleed{min-height:clamp(460px,64vw,820px)}
+
+/* starting again: the sprout clip fills the card; the copy sits in the dark sky above the sprout */
+.z3-rebuild{justify-content:flex-start;align-items:flex-start;min-height:clamp(440px,58vw,680px);background:#1A1D2B}
+.z3-rebuild .z3-show-vid{z-index:-2}
+.z3-rebuild::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(20,21,28,.82) 0%,rgba(20,21,28,.42) 40%,rgba(20,21,28,0) 60%)}
+.z3-rebuild-copy{display:flex;flex-direction:column;gap:.9rem;max-width:min(100%,600px)}
+.z3-rebuild-copy .z3-lead{color:rgba(255,255,255,.86);max-width:36ch}
+.z3-rebuild-lead-m{display:none;margin-top:1.6rem;max-width:62ch}
+
 /* steps row */
 .z3-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:1.4rem 1.6rem;margin-top:2.4rem}
 .z3-step{border-top:3px solid var(--accent);padding-top:1rem;display:flex;flex-direction:column;gap:.4rem}
@@ -366,7 +401,8 @@ const CSS = `
 .z3-foot-mark{font-family:var(--font-display);font-weight:800;font-stretch:condensed;text-transform:uppercase;color:var(--accent);font-size:clamp(5rem,22vw,17rem);line-height:.8;text-align:center;letter-spacing:.01em;transform:translateY(18%);user-select:none}
 
 @media (max-width:900px){.z3-ways{grid-template-columns:1fr}.z3-steps{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:760px){.z3-hide-m{display:none}.z3-showcase{min-height:0;aspect-ratio:4/5;padding:1.1rem}.z3-mock{width:100%}}
+@media (max-width:760px){.z3-hide-m{display:none}.z3-showcase{min-height:0;aspect-ratio:4/5;padding:1.1rem}.z3-mock{width:100%}
+  .z3-bleed,.z3-rebuild.z3-bleed{min-height:0;aspect-ratio:4/5;padding:1.3rem 16px}.z3-rebuild-lead{display:none}.z3-rebuild-lead-m{display:block}}
 @media (max-width:560px){.z3-steps{grid-template-columns:1fr}.z3-status{align-items:flex-start}.z3-cta .z3-pill{width:100%}}
 @media (prefers-reduced-motion:reduce){
   .z3-hero-vid,.z3-show-vid,.z3-cta-vid{display:none}

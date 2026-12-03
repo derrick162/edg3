@@ -13,7 +13,6 @@ const { applyGameCallOutcome, buildWorldState } = await import('./engine');
 const { awardPlanetItems, snapshotFor, AWARDS_PER_PASS } = await import('./planetAwards');
 const { completeGoal, planGoalsFor, todayFor } = await import('./goals');
 const { reflectionFor } = await import('./reflection');
-const { describeWorldForChat } = await import('./chat');
 const { OPENING_QUESTION, PLANET_THEME_ID } = await import('./catalog');
 
 afterAll(() => {
@@ -116,7 +115,7 @@ describe('goals, reflections and totals in the room', () => {
 });
 
 describe('old rows keep rendering beside the new items', () => {
-  it('a picnic table from the old catalog still shows with its sprite; Orbit\'s note and the chat know the new item', async () => {
+  it('a picnic table from the old catalog still shows with its sprite; Orbit\'s note knows the new item', async () => {
     gameQueries.addItem(1, null, 'town', 'tw_picnic_table', 'people', 'my dad got better');
     gameQueries.addItem(1, null, 'ambient', 'am_embers', 'people', null);
     const { briefingId } = fakeCall(1);
@@ -131,9 +130,6 @@ describe('old rows keep rendering beside the new items', () => {
     expect(seen.join('\n')).toMatch(/landed on a new planet/);
     expect(seen.join('\n')).toMatch(/tide map/);
     expect(seen.join('\n')).not.toMatch(/\btown\b/);
-    const world = describeWorldForChat(1);
-    expect(world).toMatch(/Tide map: A hand-drawn map/);
-    expect(world).toMatch(/going out there/);
   });
   it('a planet item\'s fallback note needs no model and never names the room\'s layout', async () => {
     gameQueries.addItem(1, null, 'town', 'rope-and-clip', PLANET_THEME_ID, null);

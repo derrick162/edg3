@@ -58,7 +58,7 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 | 29 | Porch lights | A string of lights over the door, so people know someone lives here. | Three reflections in one week. | A string of six frosted bulbs on a brass wire, glowing soft amber. |
 | 30 | Kite | Playing on the beach is how she meets people. | You did something just for fun (the play theme). | A diamond kite in lavender and cream with a long tail, string wound on a walnut spool. |
 
-## What this changes in the app (built 2026-12-03, see specs/edg3-game.md §5ba)
+## What this changes in the app (built 2026-12-03, see specs/edg3-game.md §5bb)
 
 - Built: the room awards only these thirty (`PLANET_ITEMS` in `lib/game/catalog.ts`; rules in `lib/game/items.ts`; the
   award pass in `lib/game/planetAwards.ts`). The old theme objects (picnic table, warm embers and so on) stay defined so

@@ -21,7 +21,7 @@ beforeEach(() => {
   gameQueries.upsertPlayer(1, 'a01', '09:00');
 });
 
-const ctxBase = { calls: [], chat: [], goals: [], recentLines: [], angle: WINDOW_ANGLES[0], timeOfDay: 'evening' };
+const ctxBase = { calls: [], goals: [], recentLines: [], angle: WINDOW_ANGLES[0], timeOfDay: 'evening' };
 
 describe('angles', () => {
   it('never repeats one of the last three angles while others remain', () => {
@@ -51,19 +51,18 @@ describe('prompt', () => {
   it("names the companion, the angle, the player's words, the goals and the never-repeat lines", () => {
     const { system, user } = buildWindowLinePrompt('Derrick', 'Vinyl', { ...ctxBase,
       calls: [{ date: '2026-12-01', question: 'What are you grateful for?', said: ['my sister called out of the blue'] }],
-      chat: [{ role: 'player', text: 'long day' }, { role: 'companion', text: 'I bet.' }],
       goals: [{ text: 'Drink a glass of water', done: true }, { text: 'Call mom', done: false }],
       recentLines: ['Look at that water.'], angle: WINDOW_ANGLES[1] }, 'Vinyl is 31 and calm.');
     expect(system).toMatch(/You are Vinyl/); expect(system).toMatch(/Vinyl is 31/); expect(system).toMatch(/at most 45 words/); expect(system).toMatch(/no dashes/);
     expect(user).toMatch(/my sister called out of the blue/); expect(user).toMatch(/What are you grateful for/);
-    expect(user).toMatch(/Derrick: long day/); expect(user).toMatch(/Drink a glass of water \(done\)/); expect(user).toMatch(/Call mom/);
+    expect(user).toMatch(/Drink a glass of water \(done\)/); expect(user).toMatch(/Call mom/);
     expect(user).toMatch(/do not repeat them/); expect(user).toMatch(/Look at that water\./);
     expect(user).toContain(WINDOW_ANGLES[1]); expect(user).toMatch(/It is evening/);
   });
-  it('with no calls yet it forbids any reference to a past and looks forward (chat left out too)', () => {
-    const { user } = buildWindowLinePrompt('Derrick', 'Vinyl', { ...ctxBase, chat: [{ role: 'player', text: 'hello there' }] });
+  it('with no calls yet it forbids any reference to a past and looks forward', () => {
+    const { user } = buildWindowLinePrompt('Derrick', 'Vinyl', ctxBase);
     expect(user).toMatch(/not had a real phone call/); expect(user).toMatch(/brand-new start/); expect(user).toMatch(/Never refer to anything they told you/);
-    expect(user).toMatch(/forward-looking/); expect(user).not.toMatch(/actually said/); expect(user).not.toMatch(/hello there/);
+    expect(user).toMatch(/forward-looking/); expect(user).not.toMatch(/actually said/);
     expect(user).not.toMatch(/already said/);
   });
   it('the fresh angles and fallbacks never point at a past', () => {
@@ -103,15 +102,14 @@ describe('fallback and memory', () => {
 });
 
 describe('windowLineFor (DB)', () => {
-  it("passes the player's call lines and chat to the model, stores the line, and the next press avoids it", async () => {
+  it("passes the player's call lines to the model, stores the line, and the next press avoids it", async () => {
     const bid = Number(briefingQueries.create(1, 'game', '2026-12-01T09:00:00Z').lastInsertRowid);
     getDb().prepare('UPDATE briefings SET transcript = ?, status = ? WHERE id = ?').run(encryptField('AI: What are you grateful for?\nUser: My sister called me out of the blue and we talked for an hour.'), 'completed', bid);
     getDb().prepare("INSERT INTO game_calls (user_id, briefing_id, call_date, question_id, question_text, trigger, status) VALUES (1, ?, '2026-12-01', 'q1', 'What are you grateful for?', 'scheduled', 'answered')").run(bid);
-    gameQueries.addMessage(1, 'player', 'chat', 'long day today', null);
     const prompts: string[] = [];
     const r1 = await windowLineFor(1, async (_s, u) => { prompts.push(u); return 'Hey, your sister calling out of the blue. That is what being loved looks like, Derrick.'; }, () => 0.3);
     expect(r1.fromModel).toBe(true);
-    expect(prompts[0]).toMatch(/My sister called me out of the blue/); expect(prompts[0]).toMatch(/long day today/);
+    expect(prompts[0]).toMatch(/My sister called me out of the blue/); expect(prompts[0]).not.toMatch(/chat/i);
     expect(gameQueries.getWindowLines(1).lines).toEqual([r1.text]);
     expect(windowContextFor(1, 'x').recentLines).toEqual([r1.text]);
     // the model repeats itself: the stored line is rejected and a fallback is used instead, and the prompt carried the never-repeat list

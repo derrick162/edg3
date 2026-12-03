@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import HomePanel from './HomePanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
+import { Icon, Label, ICON, ALL_GOALS_ICON } from './GoalIcon';
 import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
@@ -20,7 +21,7 @@ export interface RoomProps {
   /** things from calls not opened yet (the welcome gift included) */ pending: WorldStateItem[]; onOpenItem: (item: WorldStateItem) => void;
   view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
   homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
-  onCallNow: () => void; onHistory: () => void; onChat: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
+  onCallNow: () => void; onHistory: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
   /** ⚡ in the top bar (Derrick, 2026-12-03: energy up top, the guide's row out of the Goals tab); tap for where it came from */ energy: number; onEnergyTap: () => void;
   /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
   /** each increment folds the sheet to its title bar (back from a call: the room, and what arrived, come first) */ foldKey?: number;
@@ -51,10 +52,22 @@ export default function Room(p: RoomProps) {
   const [phase, setPhase] = useState<'home' | 'walk' | 'window'>('home');
   const [missing, setMissing] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false });
   const [shown, setShown] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false }); // a clip is drawn once it plays
+  const windowRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     setPhase(p.view === 'window' ? (missing.walk ? 'window' : 'walk') : 'home');
     if (p.view !== 'window') setShown({ walk: false, window: false });
   }, [p.view, missing.walk]);
+  // the window loop is started by hand when the getting-up clip ends (Derrick, 2026-12-03: on his phone the loop never
+  // started and she froze at the window). A clip mounted hidden during the walk is not trusted to autoplay on every
+  // phone, so: play() it, and if it has still not reported playing after a moment, show it anyway and ask again.
+  useEffect(() => {
+    if (phase !== 'window' || missing.window) return;
+    const v = windowRef.current;
+    const kick = () => { if (v && v.paused) void v.play().catch(() => { /* shown on the timer below */ }); };
+    kick();
+    const t = window.setTimeout(() => { setShown(s => (s.window ? s : { ...s, window: true })); kick(); }, 1200);
+    return () => window.clearTimeout(t);
+  }, [phase, missing.window]);
   const sheetRef = useRef<HTMLDivElement>(null);
   // background music: loops while sound is on, fades in, sits low under the guide's voice; silently off when the file is missing
   const musicRef = useRef<HTMLAudioElement>(null);
@@ -87,18 +100,21 @@ export default function Room(p: RoomProps) {
       {(phase === 'home' || phase === 'walk') && (
         <video key="home" src={ROOM_VIDEO.home} poster={ROOM_VIDEO.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
       )}
+      {/* the window loop is mounted (buffering, paused on its first frame) as soon as the walk starts, under the walk clip, and is
+          played by hand when the walk ends; the walk clip then fades out over it */}
+      {phase !== 'home' && !missing.window && (
+        <video key="window" ref={windowRef} src={ROOM_VIDEO.window} muted loop playsInline preload="auto"
+          onPlaying={() => setShown(v => ({ ...v, window: true }))}
+          onTimeUpdate={() => setShown(v => (v.window ? v : { ...v, window: true }))}
+          onError={() => setMissing(m => ({ ...m, window: true }))}
+          style={{ ...clipStyle, visibility: phase === 'window' ? 'visible' : 'hidden' }} />
+      )}
       {phase !== 'home' && !missing.walk && (
         <video key="walk" src={ROOM_VIDEO.walk} autoPlay muted playsInline preload="auto"
           onPlaying={() => setShown(v => ({ ...v, walk: true }))}
           onEnded={() => setPhase('window')}
           onError={() => { setMissing(m => ({ ...m, walk: true })); setPhase('window'); }}
-          style={{ ...clipStyle, opacity: shown.walk ? 1 : 0, transition: 'opacity .45s' }} />
-      )}
-      {phase === 'window' && !missing.window && (
-        <video key="window" src={ROOM_VIDEO.window} autoPlay muted loop playsInline preload="auto"
-          onPlaying={() => setShown(v => ({ ...v, window: true }))}
-          onError={() => setMissing(m => ({ ...m, window: true }))}
-          style={{ ...clipStyle, opacity: shown.window ? 1 : 0, transition: 'opacity .45s' }} />
+          style={{ ...clipStyle, opacity: shown.walk && !(phase === 'window' && shown.window && !missing.window) ? 1 : 0, transition: 'opacity .45s' }} />
       )}
       {/* warm the other clips so the tap is instant */}
       {phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
@@ -120,23 +136,22 @@ export default function Room(p: RoomProps) {
         </button>
         <button type="button" aria-label="Where your energy came from" title="Energy" onClick={p.onEnergyTap}
           style={{ ...glass, display: 'flex', alignItems: 'center', gap: 4, padding: '0 11px', height: 38, borderRadius: 999, fontSize: 14, fontWeight: 800, cursor: 'pointer', flex: 'none', transform: pulse ? 'scale(1.15)' : 'none', transition: 'transform .18s' }}>
-          <span style={{ color: '#fbbf24' }}>⚡</span>{p.energy}
+          <Icon src={ICON.energyBolt} size={20} />{p.energy}
         </button>
         <div style={{ flex: 1 }} />
         <span style={{ position: 'relative' }}>
-          <button type="button" aria-label={`Calls with ${p.avatarName}`} title="Calls" onClick={() => setPhoneMenu(m => !m)} style={iconBtn}>📞</button>
+          <button type="button" aria-label={`Calls with ${p.avatarName}`} title="Calls" onClick={() => setPhoneMenu(m => !m)} style={iconBtn}><Icon src={ICON.calls} size={22} /></button>
           {phoneMenu && (<>
             <div onClick={() => setPhoneMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 13 }} />
             <div style={{ ...glass, position: 'absolute', top: 46, right: 0, zIndex: 14, minWidth: 220, padding: 6, display: 'grid', gap: 4, borderRadius: 14, background: 'rgba(12,14,24,0.94)' }}>
               <button type="button" className="btn-primary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onCallNow(); }}>
-                {p.inFlight ? `● ${p.avatarName} is calling you now` : `📞 Call me now`}
+                {p.inFlight ? `● ${p.avatarName} is calling you now` : <Label icon={ICON.calls} size={18}>Call me now</Label>}
               </button>
-              <button type="button" className="btn-secondary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onHistory(); }}>🕘 Call history</button>
+              <button type="button" className="btn-secondary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onHistory(); }}><Label icon={ICON.callHistory} size={18}>Call history</Label></button>
             </div>
           </>)}
         </span>
-        <button type="button" aria-label="Chat" title="Chat" onClick={p.onChat} style={iconBtn}>💬</button>
-        <button type="button" aria-label={p.soundOn ? 'Mute' : 'Sound on'} title={p.soundOn ? 'Mute' : 'Sound on'} onClick={p.onSound} style={iconBtn}>{p.soundOn ? '🔊' : '🔇'}</button>
+        <button type="button" aria-label={p.soundOn ? 'Mute' : 'Sound on'} title={p.soundOn ? 'Mute' : 'Sound on'} onClick={p.onSound} style={iconBtn}><Icon src={p.soundOn ? ICON.soundOn : ICON.soundOff} size={22} /></button>
         <button type="button" aria-label="Settings" title="Settings" onClick={p.onSettings} style={iconBtn}>⚙️</button>
       </div>
 
@@ -149,7 +164,7 @@ export default function Room(p: RoomProps) {
         )}
         {first && p.view === 'room' && (
           <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'rgba(250,204,21,0.45)' }}>
-            <span style={{ fontSize: 22 }}>{isGift ? '🎁' : '✨'}</span>
+            <Icon src={isGift ? ICON.gift : ICON.newFromCall} size={30} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{isGift ? `Something arrived for you, ${p.firstName}.` : fromCall ? `Something new from your call.` : `Something new for ${p.avatarName}.`}</div>
               <div style={{ fontSize: 12, opacity: 0.75 }}>{isGift ? 'It has your name on it.' : fromCall ? `${p.avatarName} left it here for you.` : 'Open it to see what it is, and why.'}</div>
@@ -159,7 +174,7 @@ export default function Room(p: RoomProps) {
         )}
         <div>
           <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
-            {p.view === 'room' ? '🌅 Look outside the window' : '🛋️ Back to the chair'}
+            {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
           </button>
         </div>
       </div>
@@ -167,8 +182,8 @@ export default function Room(p: RoomProps) {
       {/* the sheet: goals and reflections. A fixed height (Derrick, 2026-12-03): switching tabs must not shrink and regrow it while a tab loads */}
       <div ref={sheetRef} style={{ ...glass, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 6, borderRadius: '20px 20px 0 0', borderBottom: 'none', background: 'rgba(12,14,24,0.86)', height: min ? 'auto' : 'min(54%, 560px)', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 8px' }}>
-          {([['goals', '🏠 Goals'], ['reflections', '🎙️ Reflections']] as const).map(([id, label]) => (
-            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 14px', fontSize: 14, borderRadius: 999, flex: 1 }} onClick={() => { setTab(id); setMin(false); }}>{label}</button>
+          {([['goals', ALL_GOALS_ICON, 'Goals'], ['reflections', ICON.microphone, 'Reflections']] as const).map(([id, icon, label]) => (
+            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 14px', fontSize: 14, borderRadius: 999, flex: 1 }} onClick={() => { setTab(id); setMin(false); }}><Label icon={icon} size={20}>{label}</Label></button>
           ))}
           <button type="button" aria-label={min ? 'Show' : 'Fold away'} title={min ? 'Show' : 'Fold away to see the room'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, width: 38, height: 38, fontSize: 18 }}>{min ? '▴' : '▾'}</button>
         </div>

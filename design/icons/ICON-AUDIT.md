@@ -160,3 +160,50 @@ the real size given.
 
 How to wire them: `app/game/GoalIcon.tsx` maps goal ids to files; add a line per goal icon. Top bar, tabs
 and buttons take a plain `<img>` with empty `alt` and `aria-hidden`, the way `InlineIcon` does.
+
+
+## Update, later the same day: thirty more icons are in, and the colour changed
+
+Derrick sent sheets 1, 2, 4, 5 and 6 from the prompt in `IMAGE-PROMPT.md` (saved as `sheet-1-topbar.webp`,
+`sheet-2-states.webp`, `sheet-4-goals.webp`, `sheet-5-chips.webp`, `sheet-6-chips.webp`; all came back on white, so
+`export-icons.py` removed the white). Contact sheet on dark at 96 / 24 / 14 px: `audit/icons-sheets-1-2-4-5-6-contact.png`.
+The room after wiring, with the copper palette: `audit/room-icons-copper.jpg`.
+
+### Now using the custom icons
+| Where | Icon file |
+|---|---|
+| Top bar: energy pill, calls, chat, sound on / off | `energy-bolt`, `calls`, `chat`, `sound-on`, `sound-off` |
+| Phone menu: Call me now, Call history | `calls`, `call-history` |
+| Delivery card: the welcome gift / something new from a call | `gift`, `new-from-call` |
+| Look outside the window / Back to the chair | `window-sea`, `armchair` |
+| Tabs: Goals, Reflections | `goal-all` (the notebook), `microphone` |
+| Done today on a goal or reflection row (was the indigo disc) | `check-done` |
+| Category chips, All goals: Suggested, Easy wins, Sleep, Exercise, Loved ones, Presence, Tidy up, Mind & heart | `cat-suggested`, `cat-easy`, `cat-sleep`, `goal-walk`, `cat-loved`, `cat-presence`, `cat-tidy`, `cat-mind` |
+| Category chips, Reflections: Night, Calm, Deep dives, Energize, Morning, Big picture | `cat-sleep`, `refl-calm`, `refl-deep`, `refl-energize`, `refl-morning`, `refl-big` |
+| Calls list: answered / missed / did not connect / calling, and the sheet title | `calls`, `call-missed`, `call-failed`, `goal-focus` (hourglass), `calls` |
+| Photo album title, New capture, Photo mode, a capture still working / failed, photo rows | `goal-photo`, `call-failed`, `goal-focus` |
+| Goals: step outside (photo the sky), five minutes of sunlight, write one line, make my bed | `goal-outside`, `goal-sunlight`, `goal-one-line`, `goal-bed` |
+| Goals reusing a picture: take the companion's call, get out of bed (two goals), goals for tomorrow | `calls`, `refl-morning`, `cat-sleep` |
+| The ⚡ after every energy number (goal rows, reflection rows, the energy breakdown, the first-steps card, the day screen, the after-call screen) | `energy-bolt` inline (`Bolt` in `GoalIcon.tsx`) |
+| Companion card: energy stat, voice line; Try a reflection; the chat's Call me now; the friend's door page | `energy-bolt`, `microphone`, `calls` |
+
+All of it goes through `app/game/GoalIcon.tsx` (`ICON`, `Icon`, `Label`, `ChipLabel`, `DoneMark`, `Bolt`). Decorative:
+empty alt, aria-hidden; the text next to each icon carries the meaning.
+
+### Still emoji in the room version (no icon made yet)
+1. ⚙️ **Settings** in the top bar (`Room.tsx`). One icon: a gear, or a small sliders glyph.
+2. 🎥 **Video** mode and 🔄 **Switch camera** in the capture screen (`CapturePanel.tsx`), and the ● recording dot.
+3. The **54 reflection rows** each carry their own emoji (`lib/game/reflections.ts`): 🧊 📝 🩵 🤩 🥲 🕰️ 😊 🔍 😍 💡 ⭐ 👀 🍽️ 💸 🌶️ ⚖️ 💘 🪞 🌱 ⛵ 👨 👩 👧 🪴 🖼️ 🍎 🌿 🧃 🥨 👪 💝 🪁 🕵️ 😎 👯 😂 🧘 🌼 😴 🌌 🥑 📖 ✈️ 🚂 🚀 🗓️ 🛸 🚄 💎 ⏰ 😌 🤗 ❤️. Nine sheets' worth; or drop the per-row picture and let the category chip carry it.
+4. The **welcome questions**: about 70 answer pills with emoji (`lib/game/onboarding.ts`, `Onboarding.tsx`), plus the four section marks (📞 🏘️ 🛋️ 🧠). Seen once per player.
+5. About **sixty catalog goals** without an icon yet (All goals sheet; `lib/game/onboarding.ts`). Fifteen have one. Next most-seen: survive the day 🛡️, water 💧 (done), stretch 🧍, shower 🚿, tidy desk 🖥️, read 📖, call someone 📞 (reuse), phone away 📵 (could reuse call-missed), wind-down 🫖, darken the room 🛌.
+6. **Energy breakdown** lines use the emoji of what earned the energy (`lib/game/energyLedger.ts`: 🐸 ✉️ 🎁 🧮).
+7. **Settings sheet** (`page.tsx`): ⏸ pause, ▶ resume, and the town-era rows.
+8. The **chat** send arrow ➤, the ▲▼ chevrons and ▴▾ fold arrows: plain glyphs, fine to keep.
+9. Town-only screens (parked behind `NEXT_PUBLIC_ZONE3_TOWN`): milestones, mailbox, storage, pond, the town top bar. Untouched on purpose.
+
+### Colour
+Derrick: the purple has to go. The game's accent is now the icons' copper. A `.zone3` block at the bottom of
+`app/globals.css` re-derives every indigo token (`--edg-indigo`, `--accent`, the `--edg-accent-*` tints, the button
+gradient, glows, focus ring, `--text-accent`) as copper, and `app/game/layout.tsx` wraps the game in it (the friend's
+door page too). Primary buttons: `#bd7753 → #955840` with cream `#f8f1e4` text. The v1 dashboard is outside the scope
+and keeps its indigo. The amber `#fbbf24` on energy numbers and the opener's last word stays (brand amber).

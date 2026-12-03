@@ -152,7 +152,6 @@ describe('the call becomes a letter (server)', () => {
     expect(letters[0].body).toMatch(/^Derrick,/); expect(letters[0].body).toMatch(/Gabby$/);
     expect(buildWorldState(1).mailbox).toMatchObject({ visible: true, flagUp: true });
     expect(door.friendView(a.invite.token!)).toMatchObject({ state: 'done' });
-    expect(gameQueries.listMessages(1, 5).some(m => /mailbox by your door/.test(m.text))).toBe(true);
     // no world item, no question history pollution
     expect(buildWorldState(1).items).toHaveLength(0); expect(gameQueries.recentCalls(1, 10)).toHaveLength(0);
   });

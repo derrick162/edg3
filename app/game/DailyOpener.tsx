@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { dailyOpener, energyAsk } from '@/lib/game/dailyOpener';
+import { Icon, ICON } from './GoalIcon';
 
 export default function DailyOpener({ day, avatarId, avatarName, onStart }: { day: number; avatarId: string; avatarName: string; onStart: () => void }) {
   const o = dailyOpener(day);
@@ -40,7 +41,7 @@ export default function DailyOpener({ day, avatarId, avatarName, onStart }: { da
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 18 }} />
-        <div style={{ fontSize: 44, lineHeight: 1, filter: 'drop-shadow(0 4px 14px rgba(251,191,36,0.45))' }} aria-hidden>⚡</div>
+        <div style={{ display: 'grid', placeItems: 'center', filter: 'drop-shadow(0 4px 14px rgba(251,191,36,0.45))' }} aria-hidden><Icon src={ICON.energyBolt} size={52} /></div>
         <p style={{ margin: '12px 0 0', fontSize: 18, lineHeight: 1.4, maxWidth: 340, fontWeight: 600 }}>{energyAsk(avatarId, avatarName)}</p>
         <div style={{ flex: 1, minHeight: 18 }} />
         <button type="button" className="zo-opener-btn" onClick={() => setLeaving(true)} disabled={leaving}>Start today</button>

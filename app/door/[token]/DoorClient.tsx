@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FriendView } from '@/lib/game/door';
+import { Label, ICON } from '@/app/game/GoalIcon';
 
 type Phase = 'loading' | 'gone' | 'ready' | 'dialing' | 'ringing' | 'done';
 
@@ -69,7 +70,7 @@ export default function DoorClient({ token }: { token: string }) {
   const portrait = view ? `/game/avatars/${view.companionId}.webp` : null;
 
   return (
-    <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'start center', padding: '20px 14px 40px', background: 'radial-gradient(ellipse at 50% 0%, #1b1d33 0%, #0a0a0f 70%)', color: 'var(--foreground)' }}>
+    <main className="zone3" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'start center', padding: '20px 14px 40px', background: 'radial-gradient(ellipse at 50% 0%, #1b1d33 0%, #0a0a0f 70%)', color: 'var(--foreground)' }}>
       <div className="glass-card" style={{ width: 'min(440px, 100%)', padding: 18, background: '#111118' }}>
         <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1.5, color: 'var(--muted)', marginBottom: 10 }}>A small surprise for {player}</div>
 
@@ -104,7 +105,7 @@ export default function DoorClient({ token }: { token: string }) {
 
             {phase === 'ringing' && (
               <div className="glass-card" style={{ padding: 14 }}>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>📞 {companion} is calling you now</div>
+                <div style={{ fontWeight: 700, fontSize: 16 }}><Label icon={ICON.calls} size={18}>{companion} is calling you now</Label></div>
                 <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--muted)', lineHeight: 1.5 }}>Pick up. It takes about two minutes. If you missed it, this page will offer to try again in a moment.</p>
               </div>
             )}
@@ -123,7 +124,7 @@ export default function DoorClient({ token }: { token: string }) {
                 <label htmlFor="door-phone" style={{ display: 'block', fontSize: 13, color: 'var(--muted)', marginBottom: 6 }}>Your mobile number</label>
                 <input id="door-phone" className="input" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="416 555 0100" style={{ width: '100%', fontSize: 18 }} />
                 {error && <p style={{ color: 'var(--warning)', fontSize: 13, margin: '8px 0 0' }}>{error}</p>}
-                <button type="submit" className="btn-primary" disabled={phase === 'dialing' || !phone.trim()} style={{ width: '100%', marginTop: 12, padding: '14px 16px', fontSize: 17 }}>{phase === 'dialing' ? 'Calling…' : '📞 Call me now'}</button>
+                <button type="submit" className="btn-primary" disabled={phase === 'dialing' || !phone.trim()} style={{ width: '100%', marginTop: 12, padding: '14px 16px', fontSize: 17 }}>{phase === 'dialing' ? 'Calling…' : <Label icon={ICON.calls} size={18}>Call me now</Label>}</button>
                 <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>By tapping Call me now you agree to one recorded call from {companion}. Standard call rates may apply.</p>
               </form>
             )}

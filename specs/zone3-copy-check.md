@@ -10,7 +10,7 @@ Anything a player can read or hear:
 - Panels and cards in `app/game/*.tsx` (Home, Calls, Reflections, Message/Reveal, Onboarding, Storage, Garden, Tree, the after-call card)
 - Toasts (`showToast(...)` in `app/game/page.tsx`)
 - Catalog names and descriptions (`lib/game/catalog.ts`), quests (`lib/game/quests.ts`), reflections (`lib/game/reflections.ts`)
-- What the companion says on calls and in chat (`lib/game/prompt.ts`, `lib/game/chat.ts`): promises such as "a leaf will light up" or "the sky will change"
+- What the companion says on calls (`lib/game/prompt.ts`): promises such as "a leaf will light up" or "the sky will change"
 
 ## The check
 1. List every claim the text makes about what exists or what will happen ("X becomes Y", "tap Z to…", "a leaf will light up", "still being built").

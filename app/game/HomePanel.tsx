@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playUi } from '@/lib/game/sfx';
-import { GoalIcon, InlineIcon, ALL_GOALS_ICON } from './GoalIcon';
+import { GoalIcon, InlineIcon, ALL_GOALS_ICON, ChipLabel, DoneMark, Label, Bolt, ICON } from './GoalIcon';
 
 interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null; bonus?: boolean }
 interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
@@ -104,7 +104,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       const res = await fetch('/api/game/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goalId: g.id, source: 'check' }) });
       const j = (await res.json().catch(() => ({}))) as { error?: string; gained?: number; energy?: number };
       if (!res.ok) { setError(j.error ?? 'Could not complete that.'); return; }
-      setFlash(`+${j.gained ?? 0} ⚡`); window.setTimeout(() => setFlash(null), 1800);
+      setFlash(`+${j.gained ?? 0} energy`); window.setTimeout(() => setFlash(null), 1800);
       if ((j.gained ?? 0) > 0 && typeof j.energy === 'number') { playUi('energy'); setCountUp({ to: j.energy, shown: Math.max(0, j.energy - (j.gained ?? 0)) }); }
       await load(); onEnergy();
     } finally { setChecking(null); }
@@ -162,11 +162,11 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
             {profile.traits.map(t => <span key={t} className="glass-card" style={{ padding: '6px 12px', fontSize: 13, borderRadius: 999, textTransform: 'capitalize' }}>{t}</span>)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
-            {[[`⚡ ${profile.energy}`, 'energy'], [`${profile.answeredCalls}`, profile.answeredCalls === 1 ? 'call answered' : 'calls answered'], [`${profile.goalsDone}`, profile.goalsDone === 1 ? 'goal done' : 'goals done']].map(([v, l]) => (
-              <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{v}</div><div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
+            {[[<Bolt key="b" size={18} />, `${profile.energy}`, 'energy'] as const, [null, `${profile.answeredCalls}`, profile.answeredCalls === 1 ? 'call answered' : 'calls answered'] as const, [null, `${profile.goalsDone}`, profile.goalsDone === 1 ? 'goal done' : 'goals done'] as const].map(([ic, v, l]) => (
+              <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{ic}{ic ? ' ' : ''}{v}</div><div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
             ))}
           </div>
-          <div className="glass-card" style={{ padding: '10px 12px', marginBottom: 8, fontSize: 13 }}>🎙️ {profile.voice.label}</div>
+          <div className="glass-card" style={{ padding: '10px 12px', marginBottom: 8, fontSize: 13 }}><Label icon={ICON.microphone} size={16}>{profile.voice.label}</Label></div>
           <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 10px' }}>{profile.name} keeps this name; renaming is not open yet.</p>
         </>
       )}
@@ -180,7 +180,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 8 }}>
         {[{ id: 'suggested', label: 'Suggested', emoji: '💡' }, ...categories].map(c => (
-          <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}>{c.emoji} {c.label}</button>
+          <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}><ChipLabel id={c.id} emoji={c.emoji}>{c.label}</ChipLabel></button>
         ))}
       </div>
       {(tab === 'suggested' ? suggested.map(id => catalog.find(g => g.id === id)).filter((g): g is CatalogGoal => !!g) : catalog.filter(g => g.category === tab)).map(g => (
@@ -188,7 +188,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <GoalIcon id={g.id} emoji={g.emoji} size={24} slot={30} emojiSize={22} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy} ⚡ · {kindLabel(g.kind)}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy}<Bolt /> · {kindLabel(g.kind)}</div>
           </div>
           {g.inPlan
             ? <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>On my list ✓</button>
@@ -209,7 +209,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>{firstName}&apos;s {room ? 'guide' : 'companion'} · {doneCount}/{goals?.length ?? 0} goals today</div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1, transform: countUp && countUp.shown < countUp.to ? 'scale(1.12)' : 'none', transition: 'transform .15s' }}>⚡ {countUp ? countUp.shown : (energy ?? '…')}</div>
+          <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1, transform: countUp && countUp.shown < countUp.to ? 'scale(1.12)' : 'none', transition: 'transform .15s' }}><Bolt size={20} /> {countUp ? countUp.shown : (energy ?? '…')}</div>
           <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>energy{flash ? ` · ${flash}` : ''}</div>
         </div>
         <span style={{ color: 'var(--muted)', fontSize: 18, marginLeft: 2 }}>›</span>
@@ -218,8 +218,8 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       {energy === 0 && goals && doneCount === 0 && (
         <div className="glass-card" style={{ padding: '12px 14px', marginBottom: 12, borderColor: 'rgba(250,204,21,0.45)', background: 'rgba(250,204,21,0.08)' }}>
           <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Welcome home, {firstName}.</div>
-          <div style={{ fontSize: 14, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' }}>Your job right now is to earn energy ⚡. You have 0. Tick off the goals below as you do them, or do a reflection with {avatarName}, and watch the number climb.{room ? '' : ' Energy opens up more of the town.'}</div>
-          <button type="button" className="btn-secondary" style={{ marginTop: 10, padding: '8px 12px', fontSize: 13 }} onClick={onReflections}>🎙️ Try a reflection</button>
+          <div style={{ fontSize: 14, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' }}>Your job right now is to earn energy. You have 0. Tick off the goals below as you do them, or do a reflection with {avatarName}, and watch the number climb.{room ? '' : ' Energy opens up more of the town.'}</div>
+          <button type="button" className="btn-secondary" style={{ marginTop: 10, padding: '8px 12px', fontSize: 13 }} onClick={onReflections}><Label icon={ICON.microphone} size={16}>Try a reflection</Label></button>
         </div>
       )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -232,7 +232,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <GoalIcon id={g.id} emoji={g.emoji} size={24} slot={32} emojiSize={24} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 15, textDecoration: g.done ? 'line-through' : 'none' }}>{withAvatar(g.text)}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.bonus ? 'Extra for today · ' : ''}{g.done ? `Done · +${g.energy} ⚡` : `+${g.energy} ⚡ · ${g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}`}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.bonus ? 'Extra for today · ' : ''}{g.done ? <>Done · +{g.energy}<Bolt /></> : <>+{g.energy}<Bolt /> · {g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}</>}</div>
           </div>
           {editing && !g.bonus ? (() => { const i = planIds.indexOf(g.id); const sw = (j: number) => { const ids = [...planIds]; [ids[i], ids[j]] = [ids[j], ids[i]]; void savePlan(ids); }; return (
             <span style={{ display: 'flex', gap: 4 }}>
@@ -240,7 +240,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
               <button type="button" className="btn-secondary" aria-label="Move down" style={{ padding: '6px 9px', fontSize: 13 }} disabled={saving || i >= planIds.length - 1} onClick={() => sw(i + 1)}>▼</button>
               <button type="button" className="btn-secondary" aria-label="Remove from today" title={planIds.length <= 1 ? 'Keep at least one goal' : 'Remove'} style={{ padding: '6px 10px', fontSize: 13, color: 'var(--warning)' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>✕</button>
             </span>); })()
-          : g.done ? <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>
+          : g.done ? <DoneMark />
             : g.kind === 'call' ? <button type="button" className={callingGoal === g.id && inFlight ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} title={inFlight && callingGoal !== g.id ? 'One call at a time' : undefined} onClick={() => { setCallingGoal(g.id); onCall(g.id); }}>{callingGoal === g.id && inFlight ? 'Calling…' : inFlight ? 'Line busy' : 'Call me'}</button>
             : g.kind === 'photo' ? <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => onPhoto({ id: g.id, text: withAvatar(g.text) })}>Photo</button>
             : <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={checking === g.id} onClick={() => void check(g)}>{checking === g.id ? '…' : 'Done'}</button>}
@@ -267,9 +267,9 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       <p style={{ color: 'var(--muted)', fontSize: 12, margin: '12px 0 4px' }}>Goals reset every day. Energy stays with {avatarName}.</p>
       {!room && (<>
       <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '16px 0 2px' }}>Activities</div>
-      <button type="button" className="btn-secondary" style={bigBtn} onClick={onReflections}><span>🎙️ Reflections</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>guided calls with {avatarName} ›</span></button>
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={onReflections}><Label icon={ICON.microphone}>Reflections</Label><span style={{ color: 'var(--muted)', fontSize: 13 }}>guided calls with {avatarName} ›</span></button>
       {onMailbox && <button type="button" className="btn-secondary" style={bigBtn} onClick={onMailbox}><span>✉️ Mailbox</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{unopenedLetters > 0 ? 'a letter is waiting ›' : 'letters from friends ›'}</span></button>}
-      <button type="button" className="btn-secondary" style={bigBtn} onClick={onCaptures}><span>📸 Photo album</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
+      <button type="button" className="btn-secondary" style={bigBtn} onClick={onCaptures}><Label icon={ICON.camera}>Photo album</Label><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onStorage}><span>🗃️ Your storage</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{storedCount > 0 ? `${storedCount} ${storedCount === 1 ? 'thing' : 'things'} ›` : 'empty ›'}</span></button>
       </>)}
 

@@ -6,10 +6,11 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { callRowTitle } from '@/lib/game/callTitle';
+import { Icon, Label, ICON } from './GoalIcon';
 
 interface CallRow { id: number; date: string; createdAt: string; status: 'calling' | 'answered' | 'missed' | 'failed'; trigger: string; question: string; goal: string | null; hasTranscript: boolean; hasAudio: boolean }
 
-function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
+function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode }) {
   return (
     <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', padding: 12, zIndex: 12 }}>
       <div onClick={e => e.stopPropagation()} className="glass-card" style={{ width: 'min(600px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' }}>
@@ -60,17 +61,17 @@ export function CallsPanel({ onClose, avatarName }: { onClose: () => void; avata
   const when = (iso: string) => { const d = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z')); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
   const statusLabel = (s: CallRow['status']) => s === 'answered' ? 'Answered' : s === 'missed' ? 'Missed' : s === 'failed' ? 'Did not connect' : 'Calling…';
   return (
-    <Sheet onClose={onClose} title={`📞 Calls with ${avatarName}`}>
+    <Sheet onClose={onClose} title={<Label icon={ICON.calls}>Calls with {avatarName}</Label>}>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Every call, newest first. Tap one to read it back; calls from now on also keep the audio. Only you can see these.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       {rows && rows.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>No calls yet.</p>}
       {rows?.map(c => (
         <div key={c.id} className="glass-card" style={{ padding: 10, marginBottom: 8 }}>
           <div role="button" tabIndex={0} onClick={() => void toggle(c)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') void toggle(c); }} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-            <span style={{ fontSize: 20 }}>{c.status === 'answered' ? '📞' : c.status === 'missed' ? '📵' : c.status === 'failed' ? '⚠️' : '⏳'}</span>
+            <Icon src={c.status === 'answered' ? ICON.calls : c.status === 'missed' ? ICON.callMissed : c.status === 'failed' ? ICON.callFailed : ICON.waiting} size={26} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 14 }}>{callRowTitle(c, avatarName)}</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>{when(c.createdAt)} · {statusLabel(c.status)}{c.hasAudio ? ' · 🎧 audio' : ''}{c.hasTranscript ? ' · transcript' : ''}</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>{when(c.createdAt)} · {statusLabel(c.status)}{c.hasAudio ? ' · audio' : ''}{c.hasTranscript ? ' · transcript' : ''}</div>
             </div>
             <span style={{ color: 'var(--muted)' }}>{open === c.id ? '▲' : '▼'}</span>
           </div>

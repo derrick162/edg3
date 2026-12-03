@@ -16,6 +16,16 @@ const GOAL_ICON_BY_ID: Record<string, string> = {
   water: '/game/art/icons/goal-water.png',          // the tumbler: drink a glass of water
   breaths: '/game/art/icons/goal-breaths.png',      // wind lines over a leaf: take 3 deep breaths
   happy: '/game/art/icons/goal-happy.png',          // the sun with a smile: do one thing that makes me happy
+  // sheet 4 (2026-12-03): more starter goals
+  outside: '/game/art/icons/goal-outside.png',      // the sun behind a cloud: step outside for five minutes (photo the sky)
+  sunlight: '/game/art/icons/goal-sunlight.png',    // the sun with rays: five minutes of sunlight
+  one_line: '/game/art/icons/goal-one-line.png',    // the pen nib: write one line about today
+  bed: '/game/art/icons/goal-bed.png',              // the bed: make my bed
+  // reused from the other sheets, where the picture fits the goal
+  call: '/game/art/icons/calls.png',                // the handset: take the companion's call
+  out_of_bed: '/game/art/icons/refl-morning.png',   // the sun on the horizon: get out of bed (photo the view)
+  get_up: '/game/art/icons/refl-morning.png',       // the same sunrise: get out of bed and open a window
+  tomorrow: '/game/art/icons/cat-sleep.png',        // the moon: set goals for tomorrow before bed
 };
 /** The notebook with a checkmark: the All goals list. */
 export const ALL_GOALS_ICON = '/game/art/icons/goal-all.png';
@@ -36,4 +46,72 @@ export function GoalIcon({ id, emoji, size = 24, slot = 32, emojiSize = 24 }: { 
 /** A small inline icon next to a label (the All goals button and heading). */
 export function InlineIcon({ src, size = 24 }: { src: string; size?: number }) {
   return <img src={src} alt="" aria-hidden="true" width={size} height={size} draggable={false} style={{ width: size, height: size, objectFit: 'contain', verticalAlign: 'middle', marginRight: 8, display: 'inline-block' }} />;
+}
+
+/**
+ * The rest of the set (2026-12-03, sheets 1, 2, 4, 5 and 6): the room's top bar and tabs, states and cards, the category chips.
+ * Same files, same look; the names are the ones in design/icons/ICON-AUDIT.md.
+ */
+export const ICON = {
+  energyBolt: '/game/art/icons/energy-bolt.png',   // ⚡ in the top bar
+  calls: '/game/art/icons/calls.png',              // the handset: calls, Call me now, an answered call
+  chat: '/game/art/icons/chat.png',                // the speech bubble
+  soundOn: '/game/art/icons/sound-on.png',
+  soundOff: '/game/art/icons/sound-off.png',
+  microphone: '/game/art/icons/microphone.png',    // the Reflections tab (guided calls)
+  checkDone: '/game/art/icons/check-done.png',     // a goal or reflection done today
+  gift: '/game/art/icons/gift.png',                // the welcome gift card
+  newFromCall: '/game/art/icons/new-from-call.png',// the spark: something new from a call
+  windowSea: '/game/art/icons/window-sea.png',     // Look outside the window
+  armchair: '/game/art/icons/armchair.png',        // Back to the chair
+  callHistory: '/game/art/icons/call-history.png', // the clock with a hand pointing back
+  callFailed: '/game/art/icons/call-failed.png',   // the warning triangle: did not connect, a capture that failed
+  callMissed: '/game/art/icons/call-missed.png',   // the handset with a bar: a missed call
+  waiting: '/game/art/icons/goal-focus.png',       // the hourglass doubles as "still working on it"
+  camera: '/game/art/icons/goal-photo.png',        // the camera doubles for photos and the album
+} as const;
+
+/** Category chips: goal categories (Suggested + the seven in lib/game/onboarding.ts) and reflection categories (lib/game/reflections.ts). */
+const CATEGORY_ICON_BY_ID: Record<string, string> = {
+  suggested: '/game/art/icons/cat-suggested.png',  // the light bulb
+  easy: '/game/art/icons/cat-easy.png',            // the hatching egg: easy wins
+  sleep: '/game/art/icons/cat-sleep.png',          // the crescent moon
+  move: '/game/art/icons/goal-walk.png',           // the walking figure doubles for Exercise
+  loved: '/game/art/icons/cat-loved.png',          // the heart
+  presence: '/game/art/icons/cat-presence.png',    // the feather
+  tidy: '/game/art/icons/cat-tidy.png',            // the broom
+  mind: '/game/art/icons/cat-mind.png',            // the head with a spark
+  night: '/game/art/icons/cat-sleep.png',          // reflections: the same moon
+  calm: '/game/art/icons/refl-calm.png',           // three bubbles
+  deep: '/game/art/icons/refl-deep.png',           // the wave
+  energize: '/game/art/icons/refl-energize.png',   // the flame
+  morning: '/game/art/icons/refl-morning.png',     // the sun on the horizon
+  big: '/game/art/icons/refl-big.png',             // the telescope
+};
+
+/** One icon from the set, inline, decorative. */
+export function Icon({ src, size = 24, style }: { src: string; size?: number; style?: React.CSSProperties }) {
+  return <img src={src} alt="" aria-hidden="true" width={size} height={size} draggable={false} style={{ width: size, height: size, objectFit: 'contain', display: 'block', flex: 'none', ...style }} />;
+}
+
+/** An icon beside a label, lined up on the middle (buttons and sheet titles). */
+export function Label({ icon, size = 20, gap = 7, children }: { icon: string; size?: number; gap?: number; children: React.ReactNode }) {
+  return <span style={{ display: 'inline-flex', alignItems: 'center', gap, verticalAlign: 'middle' }}><Icon src={icon} size={size} />{children}</span>;
+}
+
+/** A category chip's label: its icon at 14 px, or its emoji when it has none. */
+export function ChipLabel({ id, emoji, children }: { id: string; emoji: string; children: React.ReactNode }) {
+  const src = CATEGORY_ICON_BY_ID[id];
+  if (!src) return <>{emoji} {children}</>;
+  return <Label icon={src} size={15} gap={6}>{children}</Label>;
+}
+
+/** The energy bolt inline in a line of text ("+3 ⚡" becomes +3 and the bolt). */
+export function Bolt({ size = 14 }: { size?: number }) {
+  return <Icon src={ICON.energyBolt} size={size} style={{ display: 'inline-block', verticalAlign: '-0.15em', marginLeft: 3 }} />;
+}
+
+/** The "done today" mark on a goal or reflection row: the silver disc with a copper check. */
+export function DoneMark() {
+  return <span aria-hidden="true" style={{ width: 36, height: 36, display: 'grid', placeItems: 'center', flex: 'none' }}><Icon src={ICON.checkDone} size={32} /></span>;
 }

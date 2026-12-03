@@ -94,7 +94,6 @@ export async function applyGameCallOutcome(
   if (!completed || answer.length < 10) {
     gameQueries.setCallStatus(call.id, 'missed');
     gameQueries.recordEvent(call.user_id, 'call_missed', { trigger: call.trigger });
-    gameQueries.addMessage(call.user_id, 'system', 'call_event', `${avatarName ?? 'Your avatar'} called, but you two missed each other. The town is just as you left it.`, call.id);
     return { applied: false, reason: 'missed' };
   }
 
@@ -126,8 +125,6 @@ export async function applyGameCallOutcome(
   gameQueries.setCallStatus(call.id, 'answered', interp.themeId, interp.nextQuestion);
   // style-matched sprite for the new object (generated once per catalog object, cached); never blocks the webhook
   if (added.town) void ensureItemArt(added.town).catch(() => null);
-  // The avatar drops a mysterious note about the call into the chat (never names the change).
-  gameQueries.addMessage(call.user_id, 'avatar', 'call_summary', interp.summary, call.id);
   gameQueries.recordEvent(call.user_id, 'call_answered', { trigger: call.trigger, source: interp.source });
   completeGoalsForCall(call); // Home: the call goal (+ the goal this call was placed for) earns energy
   const awards = room ? awardPlanetItems(call.user_id, { id: call.id, themeId: interp.themeId, answer, echo: interp.echo, modelItem: interp.item }) : { callItem: null, earned: [] };

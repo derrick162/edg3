@@ -1,7 +1,7 @@
 /**
  * Zone3 Home — what the companion says at the window. When the player presses "Look outside" and the companion reaches
  * the glass, it says one short line out loud (its own ElevenLabs voice): something insightful or encouraging, drawn from
- * what the player actually said on recent calls and in the chat, never the same twice (Derrick, 2026-12-02: "can they say
+ * what the player actually said on recent calls, never the same twice (Derrick, 2026-12-02: "can they say
  * something insightful or motivational, and have it be audio and based on your recent conversations with the companion?
  * ... every time it's different").
  *
@@ -66,8 +66,6 @@ export function playerLinesFromTranscript(transcript: string | null | undefined,
 export interface WindowLineContext {
   /** what the player said on recent calls, newest call first, each call a few of their own lines */
   calls: Array<{ date: string; question: string; said: string[] }>;
-  /** the last chat lines, oldest first */
-  chat: Array<{ role: 'player' | 'companion'; text: string }>;
   /** today's goals and whether each is done */
   goals: Array<{ text: string; done: boolean }>;
   /** lines already said at the window (never repeat them) */
@@ -89,12 +87,11 @@ export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx
   const calls = !fresh
     ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
     : `You have not had a real phone call with ${firstName} yet. This is a brand-new start: you have no shared past, no earlier talks, nothing they "said before". Never refer to anything they told you or that you noticed earlier. Look forward instead: being glad they are here, your first call, what is ahead.`;
-  const chat = !fresh && ctx.chat.length ? `Your last chat messages (oldest first):\n${ctx.chat.map(m => `- ${m.role === 'player' ? firstName : 'you'}: ${m.text}`).join('\n')}` : '';
   const goals = ctx.goals.length ? `Today's list: ${ctx.goals.map(g => `${g.text}${g.done ? ' (done)' : ''}`).join('; ')}.` : '';
   const never = ctx.recentLines.length ? `You have already said these at this window; do not repeat them or their idea:\n${ctx.recentLines.map(l => `- "${l}"`).join('\n')}` : '';
   const user = [
     `It is ${ctx.timeOfDay}. You and ${firstName} are looking out of the window together.`,
-    calls, chat, goals, never,
+    calls, goals, never,
     fresh
       ? `Say one thing, from this angle: ${ctx.angle}. Warm, in your own voice, about what is ahead rather than anything past. It may be simple ("I am glad you are here") or a little deeper, as long as it is forward-looking. Only the spoken words.`
       : `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and ask one small question about their day. Only the spoken words.`,
@@ -160,12 +157,10 @@ export function windowContextFor(userId: number, angle: string, now: Date = new 
     const b = c.briefing_id ? briefingQueries.getByIdForUser(c.briefing_id, userId) : undefined;
     return { date: c.call_date, question: c.question_text, said: playerLinesFromTranscript(b?.transcript) };
   });
-  const chat = gameQueries.listMessages(userId, 20).filter(m => m.role !== 'system' && m.kind !== 'call_event')
-    .map(m => ({ role: (m.role === 'player' ? 'player' : 'companion') as 'player' | 'companion', text: m.text.slice(0, 240) }));
   let goals: WindowLineContext['goals'] = [];
   try { goals = todaysGoals(userId).goals.map(g => ({ text: g.text, done: g.done })); } catch { /* no plan yet */ }
   const mem = gameQueries.getWindowLines(userId);
-  return { calls, chat, goals, recentLines: mem.lines, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC') };
+  return { calls, goals, recentLines: mem.lines, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC') };
 }
 
 /** One new spoken line for the window, remembered so the next press gets a different one. */

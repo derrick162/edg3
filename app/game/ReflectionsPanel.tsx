@@ -5,11 +5,12 @@
  * phones with that reflection's opening question and leads the conversation from there.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { ChipLabel, DoneMark, Bolt, Label, ICON } from './GoalIcon';
 
 interface Category { id: string; label: string; emoji: string; blurb: string }
 interface Row { id: string; emoji: string; title: string; opener: string; categories: string[]; energy: number; deep: boolean }
 
-function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
+function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode }) {
   return (
     <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', padding: 12, zIndex: 12 }}>
       <div onClick={e => e.stopPropagation()} className="glass-card" style={{ width: 'min(600px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' }}>
@@ -43,7 +44,7 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall, 
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Guided calls with {avatarName}. Pick one and {avatarName} phones you, opens with the question and takes it from there. A few minutes each.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 4 }}>
-        {cats.map(c => <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}>{c.emoji} {c.label}</button>)}
+        {cats.map(c => <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}><ChipLabel id={c.id} emoji={c.emoji}>{c.label}</ChipLabel></button>)}
       </div>
       {current && <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 12 }}>{current.blurb}</p>}
       {rows?.filter(r => r.categories.includes(tab)).map(r => {
@@ -55,14 +56,14 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall, 
               {r.deep && <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Deep dive</div>}
               <div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.opener}</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>+{r.energy} ⚡{isDone ? ' · done today' : ''}</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>+{r.energy}<Bolt />{isDone ? ' · done today' : ''}</div>
             </div>
-            {isDone ? <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>
+            {isDone ? <DoneMark />
               : <button type="button" className={calling === r.id && inFlight ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} title={inFlight && calling !== r.id ? 'One call at a time' : undefined} onClick={() => { setCalling(r.id); onCall(r.id); }}>{calling === r.id && inFlight ? 'Calling…' : inFlight ? 'Line busy' : 'Call me'}</button>}
           </div>
         );
       })}
     </>
   );
-  return embedded ? <div>{body}</div> : <Sheet onClose={onClose} title="🎙️ Reflections">{body}</Sheet>;
+  return embedded ? <div>{body}</div> : <Sheet onClose={onClose} title={<Label icon={ICON.microphone}>Reflections</Label>}>{body}</Sheet>;
 }

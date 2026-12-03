@@ -10,10 +10,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAPTURE_LIMITS, type CaptureKind } from '@/lib/game/captures';
 import { pickScreenRecordingMime, formatDuration } from '@/lib/screenRecording';
 import { PHOTO_QUESTS } from '@/lib/game/quests';
+import { Icon, Label, ICON } from './GoalIcon';
 
 type Facing = 'environment' | 'user';
 
-function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
+function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode }) {
   return (
     <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', padding: 12, zIndex: 12 }}>
       <div onClick={e => e.stopPropagation()} className="glass-card" style={{ width: 'min(560px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' }}>
@@ -154,7 +155,7 @@ export function CaptureModal({ onClose, onSaved, onShowList, goal }: { onClose: 
         <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
           {(VIDEO_ENABLED ? (['photo', 'video'] as const) : (['photo'] as const)).map(m => (
             <button key={m} type="button" className={mode === m ? 'btn-primary' : 'btn-secondary'} style={{ padding: '6px 12px', fontSize: 13 }} disabled={recording} onClick={() => setMode(m)}>
-              {m === 'photo' ? '📷 Photo' : '🎥 Video'}
+              {m === 'photo' ? <Label icon={ICON.camera} size={16}>Photo</Label> : '🎥 Video'}
             </button>
           ))}
           <div style={{ flex: 1 }} />
@@ -242,9 +243,9 @@ export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onCl
   const when = (iso: string) => { const d = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z')); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
   const visibleItems = items.filter(it => !(it.status === 'failed' && /not set up/i.test(it.error ?? '')));   // nothing to retry when generation is off
   return (
-    <Sheet onClose={onClose} title="📸 Photo album">
+    <Sheet onClose={onClose} title={<Label icon={ICON.camera}>Photo album</Label>}>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Every photo you take for a goal lands here. Only you can see them.</p>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}><button type="button" className="btn-primary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={onCapture}>📷 New capture</button></div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}><button type="button" className="btn-primary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={onCapture}><Label icon={ICON.camera} size={16}>New capture</Label></button></div>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       {visibleItems.length > 0 && (
         <div style={{ marginBottom: 14 }}>
@@ -252,7 +253,7 @@ export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onCl
           {visibleItems.map(it => (
             <div key={it.id} className="glass-card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 44, height: 44, borderRadius: 8, background: '#0b0b12', display: 'grid', placeItems: 'center', overflow: 'hidden', flex: 'none' }}>
-                {it.assetUrl ? <img src={it.assetUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: 18 }}>{it.status === 'failed' ? '⚠️' : '⏳'}</span>}
+                {it.assetUrl ? <img src={it.assetUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <Icon src={it.status === 'failed' ? ICON.callFailed : ICON.waiting} size={22} />}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{it.questTitle}</div>
@@ -275,7 +276,7 @@ export function CapturesPanel({ onClose, onCapture, onVisit, onChanged }: { onCl
                 ? <img src={`/api/game/captures/${r.id}`} alt={r.note ?? 'Photo'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <video src={`/api/game/captures/${r.id}`} controls playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </div>
-            <div style={{ fontSize: 12, marginTop: 6 }}>{r.kind === 'photo' ? '📷' : '🎥'} {when(r.createdAt)}{r.durationMs != null ? ` · ${formatDuration(r.durationMs / 1000)}` : ''}</div>
+            <div style={{ fontSize: 12, marginTop: 6 }}>{r.kind === 'photo' ? <Icon src={ICON.camera} size={14} style={{ display: 'inline-block', verticalAlign: 'middle' }} /> : '🎥'} {when(r.createdAt)}{r.durationMs != null ? ` · ${formatDuration(r.durationMs / 1000)}` : ''}</div>
             {r.note && <div style={{ fontSize: 12, color: 'var(--edg-fg-soft)', marginTop: 2 }}>{r.note}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
               <span style={{ fontSize: 11, color: 'var(--muted)' }}>{r.note ?? ''}</span>

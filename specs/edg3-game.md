@@ -56,7 +56,7 @@ asking exactly one question, closing at ~3 min) — unit tests cover the prompt 
 - Polls state every 30 s while visible, so a reveal lands if the tab is left open.
 - Dev only: `POST /api/game/dev/simulate {answer}` fakes a completed call through the real engine (404 in production).
 
-## 5b. Art pack, voice and chat (added later on 2026-12-01)
+## 5b. Art pack, voice and chat (added later on 2026-12-01; the chat was REMOVED on 2026-12-03, see §5ba)
 - **Art:** `lib/game/art.ts` maps Derrick's plaza pack (`public/game/art`) onto the V1 map: terrain textures per tile, 7 buildings (home/café/workshop cycle; index 2 = the workshop at the top-right), fountain, border/interior trees, decor list (lamps with glow, benches, planters, signpost, bollards, railings, puddle decals). Solid decor joins the collision map; a test keeps decor off paths, object tiles and the spawn. The record player sits beside the workshop, which gets window glow + an entrance light pool once a music item exists.
 - **Voice:** game calls pass `callTuning` to `initiateCall` = the Edg3 AI project-call voice (ElevenLabs Edge, `VOICES_11LABS.daniel`) + `startSpeakingPlan.waitSeconds 1.4`. Briefing calls are untouched.
 - **Script:** `buildGameSystemPrompt` now: headline question → 2–3 specific follow-ups built from details the player said (never "say more") → brief small talk allowed → mysterious close ("I learned a bit more about you today, and I have a feeling {avatar} might be getting a few more keys"), never naming the change.
@@ -536,7 +536,7 @@ Derrick made a brand-new account and walked the first ten minutes. What changed:
 
 Tests: `lib/game/welcomeGift.test.ts` (+5), updated `pond.test.ts`, `windowLine.test.ts`, `onboarding.test.ts`, `reflection.test.ts`, `copyTruth.test.ts`.
 
-### §5ba. Orbit's thirty planet items (2026-12-03)
+### §5bb. Orbit's thirty planet items (2026-12-03)
 
 **Why.** Derrick's first real call into the room gave him a picnic table "because I said my dad got better": an answered call picked one object from thirteen themes, so the thing that arrived felt arbitrary. The new frame (`specs/zone3-orbit-items.md`): Orbit has just landed on a new planet, the room is her first shelter, and what the player does and says in real life gives her what she needs out there. Thirty items in three groups (Explore, Strength, Connect), each with what it does for her, one earning rule, and Derrick's picture.
 
@@ -546,11 +546,11 @@ Tests: `lib/game/welcomeGift.test.ts` (+5), updated `pond.test.ts`, `windowLine.
 - The call: `interpret.ts` now lists the call-earned items with their rules in the Haiku prompt and asks for `item` (a slug or `none`); `pickCallItem` takes a valid unowned model pick, respects `none`, and otherwise falls back to the keyword candidates (signals first, then the theme's item). An item is earned once, so a repeat theme is "nothing this time" and the call still credits energy and the next question. In the room the engine no longer awards town objects or the last-resort golden sky.
 - `lib/game/planetAwards.ts` (server): `awardPlanetItems(userId, call?)` builds a snapshot (goal log, today's plan, energy, days with her, finished calls newest first, invites), writes the call's item (with the player's words as the note and the call id) and then up to two due non-call items per pass (INSERT OR IGNORE per user and item, so every award is idempotent; a long-time player's backlog trickles in). Called from the engine after the call goal is credited (a streak this call completes counts), the goals route after a tick, the discover route when the welcome gift's energy lands, and the door route after an invite.
 - The card: planet rows come back from `buildWorldState` as `kind: 'item'` with `because`, `picture`, `group` and `fromCall`; they are never placed in the town, stored or drawn on the lawn. The modal shows the picture (96 px), "Because you..." in amber, then "You said: ..." when a call earned it, then Orbit's note. The deliveries card in the room reads "Something new from your call." for call items and "Something new for Orbit. Open it to see what it is, and why." for the rest.
-- Orbit's note (`reflection.ts`, `buildPlanetReflectionPrompt`): she has landed on a new planet, the item is for going out there, she says what it lets her do now, never where it stands in the room; a fallback note without a model. The chat (`chat.ts`) lists what she has and what each is for, and the call script (`prompt.ts`) lets her say she is gathering what she needs to go outside, never promising or naming a thing.
-- Tests: `items.test.ts` (the thirty ids and pictures on disk, one rule each, rules name real goals/tabs/themes, plain copy, signals, Derrick's call → dawn helmet, once-only, model pick vs keywords, every streak/total rule), `planetAwards.test.ts` (room mode against the database: a call writes one item with the words on it, keyword fallback and nothing this time, retried webhook, goal tick once, reflection by tab, the two-per-pass cap, old picnic-table rows beside new items, Orbit's note and the chat), `copyTruth.test.ts` (every because line, no em dashes / avatar / town, the deliveries card wording). `engine.test.ts` and `chat.test.ts` now run with the town on, since they test the town's engine.
+- Orbit's note (`reflection.ts`, `buildPlanetReflectionPrompt`): she has landed on a new planet, the item is for going out there, she says what it lets her do now, never where it stands in the room; a fallback note without a model. The call script (`prompt.ts`) lets her say she is gathering what she needs to go outside, never promising or naming a thing.
+- Tests: `items.test.ts` (the thirty ids and pictures on disk, one rule each, rules name real goals/tabs/themes, plain copy, signals, Derrick's call → dawn helmet, once-only, model pick vs keywords, every streak/total rule), `planetAwards.test.ts` (room mode against the database: a call writes one item with the words on it, keyword fallback and nothing this time, retried webhook, goal tick once, reflection by tab, the two-per-pass cap, old picnic-table rows beside new items, Orbit's note), `copyTruth.test.ts` (every because line, no em dashes / avatar / town, the deliveries card wording). `engine.test.ts` now runs with the town on, since it tests the town's engine.
 - Verified locally at 375 × 812 with the dev simulate route: "my dad got better... came home on Tuesday" → the model picked the dawn helmet (theme people); the card showed the helmet, "Because you shared some good news.", the quote and Orbit's note about seeing the whole coast; ticking Make my bed → "Something new for Orbit." → the collecting satchel with "Because you tidied one thing today."
 
-**Not yet.** The items showing in the room (on the shelf, by the door) and an outside view once she has enough to go out; a list of what she has so far (the chat knows, the screen does not); nature and movement talk earn nothing on a call by design, which a future rule could change.
+**Not yet.** The items showing in the room (on the shelf, by the door) and an outside view once she has enough to go out; a list of what she has so far (there is no screen for it yet); nature and movement talk earn nothing on a call by design, which a future rule could change.
 
 ### §5az. The daily opener (2026-12-03)
 
@@ -582,3 +582,14 @@ Derrick, comparing with Finch: the first open of each day gets its own screen be
 **Not yet.** Items landing visibly in the picture (they are a card for now); backdrop themes and upgrades with energy; shared insights; the personalised companion; a Vinyl room clip (the room is Orbit's).
 
 **Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).
+
+## 5ba. The chat is gone (2026-12-03)
+
+Derrick: "we got to focus the user on voice instead of chatting", and make the call with Orbit as close to ten out of ten
+as possible. So the in-app chat is removed everywhere: the 💬 button in the room's top bar and in the town's, the full-screen
+chat on phones, the desktop chat rail beside the town, `app/game/ChatPanel.tsx`, `app/api/game/chat`, and `lib/game/chat.ts`
+(the chat persona, `replyAsAvatar`, `describeWorldForChat`, `callExcerpt`). An answered or missed call and a door call no
+longer write a note into the thread (`engine.ts`, `door.ts`), and the window line (`windowLine.ts`) is written from calls
+and today's goals only. `game_messages` stays in the schema for the rows players already have and for account deletion;
+nothing writes or reads it. Between calls Orbit speaks through the after-call screen, the item cards (her spoken note),
+the window line and the reflections.
