@@ -173,11 +173,11 @@ export default function Zone3Landing() {
 
       {/* 4. The window: second showcase, lighter gradient */}
       <section className="z3-band" id="window">
+        <div className="z3-showcase z3-showcase-alt z3-bleed" role="img" aria-label={VIDEOS.window.alt}>
+          <Clip k="window" className="z3-show-vid" />
+          <div className="z3-look" aria-hidden="true"><span className="z3-look-btn">Look outside</span></div>
+        </div>
         <div className="z3-inner">
-          <div className="z3-showcase z3-showcase-alt" role="img" aria-label={VIDEOS.window.alt}>
-            <Clip k="window" className="z3-show-vid" />
-            <div className="z3-look" aria-hidden="true"><span className="z3-look-btn">Look outside</span></div>
-          </div>
           <div className="z3-show-after">
             <span className="z3-eyebrow">Look outside the window</span>
             <h2>Some days you just want to look at the sea.</h2>
@@ -202,15 +202,15 @@ export default function Zone3Landing() {
 
       {/* 6. Starting again: the sprout clip fills the card, the copy sits in the sky above it (below the card on phones) */}
       <section className="z3-band" id="rebuild">
-        <div className="z3-inner">
-          <div className="z3-showcase z3-rebuild">
-            <Clip k="rebuild" className="z3-show-vid" />
-            <div className="z3-rebuild-copy">
-              <span className="z3-eyebrow">Why another planet</span>
-              <h2 className="z3-giant">A place to<br />start again.</h2>
-              <p className="z3-lead z3-rebuild-lead">Zone 3 is a new settlement on a quiet planet. Everyone who lands here is rebuilding something: a habit, a skill, a routine, a whole life. Nothing grows fast here. It grows a little every day, and it keeps growing. That is what the daily call is for.</p>
-            </div>
+        <div className="z3-showcase z3-rebuild z3-bleed">
+          <Clip k="rebuild" className="z3-show-vid" />
+          <div className="z3-rebuild-copy">
+            <span className="z3-eyebrow">Why another planet</span>
+            <h2 className="z3-giant">A place to<br />start again.</h2>
+            <p className="z3-lead z3-rebuild-lead">Zone 3 is a new settlement on a quiet planet. Everyone who lands here is rebuilding something: a habit, a skill, a routine, a whole life. Nothing grows fast here. It grows a little every day, and it keeps growing. That is what the daily call is for.</p>
           </div>
+        </div>
+        <div className="z3-inner">
           <p className="z3-lead z3-rebuild-lead-m">Zone 3 is a new settlement on a quiet planet. Everyone who lands here is rebuilding something: a habit, a skill, a routine, a whole life. Nothing grows fast here. It grows a little every day, and it keeps growing. That is what the daily call is for.</p>
           <div className="z3-steps">
             <div className="z3-step"><span className="z3-k">Rebuild</span><h3>One small thing at a time</h3><p>Pick the goals that matter and tick them off, one day at a time. The list is yours, and so is the pace.</p></div>
@@ -367,12 +367,16 @@ const CSS = `
 .z3-pillrow{margin-top:.5rem}
 .z3-lead b{color:#fff;font-weight:600}
 
+/* full-bleed showcases: edge to edge with no rounding; what sits on top keeps to the page column */
+.z3-bleed{border-radius:0;min-height:clamp(380px,56vw,760px);padding-inline:max(16px,calc((100% - 1160px) / 2 + 16px))}
+.z3-rebuild.z3-bleed{min-height:clamp(460px,64vw,820px)}
+
 /* starting again: the sprout clip fills the card; the copy sits in the dark sky above the sprout */
 .z3-rebuild{justify-content:flex-start;align-items:flex-start;min-height:clamp(440px,58vw,680px);background:#1A1D2B}
 .z3-rebuild .z3-show-vid{z-index:-2}
 .z3-rebuild::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(20,21,28,.82) 0%,rgba(20,21,28,.42) 40%,rgba(20,21,28,0) 60%)}
-.z3-rebuild-copy{display:flex;flex-direction:column;gap:.9rem;max-width:34ch}
-.z3-rebuild-copy .z3-lead{color:rgba(255,255,255,.86)}
+.z3-rebuild-copy{display:flex;flex-direction:column;gap:.9rem;max-width:min(100%,600px)}
+.z3-rebuild-copy .z3-lead{color:rgba(255,255,255,.86);max-width:36ch}
 .z3-rebuild-lead-m{display:none;margin-top:1.6rem;max-width:62ch}
 
 /* steps row */
@@ -398,7 +402,7 @@ const CSS = `
 
 @media (max-width:900px){.z3-ways{grid-template-columns:1fr}.z3-steps{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.z3-hide-m{display:none}.z3-showcase{min-height:0;aspect-ratio:4/5;padding:1.1rem}.z3-mock{width:100%}
-  .z3-rebuild{padding:1.3rem 1.1rem}.z3-rebuild-lead{display:none}.z3-rebuild-lead-m{display:block}}
+  .z3-bleed,.z3-rebuild.z3-bleed{min-height:0;aspect-ratio:4/5;padding:1.3rem 16px}.z3-rebuild-lead{display:none}.z3-rebuild-lead-m{display:block}}
 @media (max-width:560px){.z3-steps{grid-template-columns:1fr}.z3-status{align-items:flex-start}.z3-cta .z3-pill{width:100%}}
 @media (prefers-reduced-motion:reduce){
   .z3-hero-vid,.z3-show-vid,.z3-cta-vid{display:none}
