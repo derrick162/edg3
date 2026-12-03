@@ -58,7 +58,7 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall }
               <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>+{r.energy} ⚡{isDone ? ' · done today' : ''}</div>
             </div>
             {isDone ? <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--edg-indigo, #6366f1)', color: '#fff', fontWeight: 800 }}>✓</span>
-              : <button type="button" className={calling === r.id || !inFlight ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} title={inFlight && calling !== r.id ? 'One call at a time' : undefined} onClick={() => { setCalling(r.id); onCall(r.id); }}>{calling === r.id && inFlight ? 'Calling…' : inFlight ? 'Line busy' : '📞 Call me'}</button>}
+              : <button type="button" className={calling === r.id && inFlight ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} title={inFlight && calling !== r.id ? 'One call at a time' : undefined} onClick={() => { setCalling(r.id); onCall(r.id); }}>{calling === r.id && inFlight ? 'Calling…' : inFlight ? 'Line busy' : 'Call me'}</button>}
           </div>
         );
       })}

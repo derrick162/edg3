@@ -11,7 +11,7 @@ const ORIGINAL_KEY = process.env.DATA_ENCRYPTION_KEY;
 process.env.DATA_ENCRYPTION_KEY = 'a'.repeat(64);
 const { getDb, gameQueries, briefingQueries } = await import('../db');
 const { encryptField } = await import('../crypto');
-const { WINDOW_ANGLES, WINDOW_LINE_MEMORY, FALLBACK_WINDOW_LINES, pickAngle, playerLinesFromTranscript, buildWindowLinePrompt, cleanWindowLine, fallbackWindowLine, rememberLine, timeOfDayFor, windowContextFor, windowLineFor } = await import('./windowLine');
+const { WINDOW_ANGLES, FRESH_WINDOW_ANGLES, WINDOW_LINE_MEMORY, FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES, pickAngle, playerLinesFromTranscript, buildWindowLinePrompt, cleanWindowLine, fallbackWindowLine, rememberLine, timeOfDayFor, windowContextFor, windowLineFor } = await import('./windowLine');
 
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; if (ORIGINAL_KEY) process.env.DATA_ENCRYPTION_KEY = ORIGINAL_KEY; else delete process.env.DATA_ENCRYPTION_KEY; });
 beforeEach(() => {
@@ -60,10 +60,16 @@ describe('prompt', () => {
     expect(user).toMatch(/do not repeat them/); expect(user).toMatch(/Look at that water\./);
     expect(user).toContain(WINDOW_ANGLES[1]); expect(user).toMatch(/It is evening/);
   });
-  it('says plainly when there have been no calls yet', () => {
-    const { user } = buildWindowLinePrompt('Derrick', 'Vinyl', ctxBase);
-    expect(user).toMatch(/not had a real phone call/);
+  it('with no calls yet it forbids any reference to a past and looks forward (chat left out too)', () => {
+    const { user } = buildWindowLinePrompt('Derrick', 'Vinyl', { ...ctxBase, chat: [{ role: 'player', text: 'hello there' }] });
+    expect(user).toMatch(/not had a real phone call/); expect(user).toMatch(/brand-new start/); expect(user).toMatch(/Never refer to anything they told you/);
+    expect(user).toMatch(/forward-looking/); expect(user).not.toMatch(/actually said/); expect(user).not.toMatch(/hello there/);
     expect(user).not.toMatch(/already said/);
+  });
+  it('the fresh angles and fallbacks never point at a past', () => {
+    for (const a of FRESH_WINDOW_ANGLES) expect(a).not.toMatch(/they (told|said|mentioned)|earlier|noticed|your recent talks/);
+    for (const l of FRESH_FALLBACK_WINDOW_LINES) { expect(l).not.toMatch(/[—–]/); expect(l).not.toMatch(/you (said|told|mentioned)|earlier|lately|carrying/i); }
+    expect(fallbackWindowLine('Derrick', [], () => 0, false)).toMatch(/glad you are here, Derrick/);
   });
 });
 

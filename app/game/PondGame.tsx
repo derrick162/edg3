@@ -4,7 +4,8 @@
  * Zone3 — Lily-pad hop, the pond game. A 2D canvas game in an overlay: hop a frog across moving
  * lily pads, one pond crossing per level, 10 levels, 3 lives a run. Rules and pad motion come from
  * lib/game/pond.ts (pure, tested); this file only draws them and talks to /api/game/pond.
- * The first run of the day that crosses a level earns the ⚡ (1 per level); later runs are practice.
+ * One run a day (Derrick, 2026-12-02): the run earns 1 ⚡ per level crossed and is recorded even when it crosses nothing;
+ * after it the pond says come back tomorrow. No replays, no practice runs.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { POND_COLS, POND_LIVES, POND_MAX_LEVEL, pondLevel, padCentres, padAt, type PondLevelDef } from '@/lib/game/pond';
@@ -56,7 +57,7 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
     let gone = false;
     fetch('/api/game/pond', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
       .then((j: Status | null) => { if (!gone && j) setStatus(j); })
-      .catch(() => { /* play anyway; banking is idempotent on the server */ });
+      .catch(() => { if (!gone) setStatus({ playedToday: false, todayLevel: null, best: 0, energy: 0 }); /* play anyway; recording is idempotent on the server */ });
     return () => { gone = true; };
   }, []);
 
@@ -74,7 +75,7 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
     run.over = true;
     const practice = !!statusRef.current?.playedToday;
     let bank: BankResult | null = null;
-    if (run.crossed >= 1 && !practice) {
+    if (!practice) {
       try {
         const r = await fetch('/api/game/pond', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: run.crossed }) });
         if (r.ok) bank = await r.json() as BankResult;
@@ -134,7 +135,7 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
       if (k === 'escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
       if (!(k in map)) return;
       e.preventDefault(); e.stopPropagation();
-      if (phase === 'intro') { start(); return; }
+      if (phase === 'intro') { if (statusRef.current && !statusRef.current.playedToday) start(); return; }
       if (phase === 'playing') hop(map[k]);
     };
     window.addEventListener('keydown', onKey, true);
@@ -174,8 +175,7 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
       if (run.row === 0) { // crossed!
         run.crossed += 1;
         if (soundOn) playUi('energy');
-        const practice = !!statusRef.current?.playedToday;
-        say(practice ? `Level ${run.level} crossed!` : `Level ${run.level} crossed! +1 ⚡`);
+        say(`Level ${run.level} crossed! +1 ⚡`);
         if (run.level >= POND_MAX_LEVEL) { void endRun(run); return; }
         run.level += 1; run.def = pondLevel(run.level); run.t = 0;
         resetFrog(run);
@@ -312,9 +312,9 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
       style={{ width: wide ? 112 : 52, height: 44, display: 'grid', placeItems: 'center', fontSize: 18, color: 'var(--foreground)', cursor: 'pointer', touchAction: 'none', userSelect: 'none' }}>{label}</button>
   );
 
-  const practiceNote = status?.playedToday
-    ? `Today's ⚡ run is done (level ${status.todayLevel ?? 0} banked). This run is for practice.`
-    : 'Your first run today that crosses a level is the one that counts for ⚡.';
+  const playedNote = status?.playedToday
+    ? (status.todayLevel ? `Today's run is done: level ${status.todayLevel}, ${status.todayLevel} ⚡ banked. Come back tomorrow for another.` : 'Today\'s run is done. Come back tomorrow for another.')
+    : 'One run a day. Every level you cross today is 1 ⚡.';
 
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 30, background: 'rgba(5,10,14,0.9)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
@@ -328,12 +328,14 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
           <p style={{ margin: '0 0 8px', fontSize: 14, lineHeight: 1.5 }}>You get {POND_LIVES} lives for the run. Every level you cross earns 1 ⚡, up to {POND_MAX_LEVEL} in a day.</p>
           <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>Arrow keys or WASD to hop (Space hops forward). On a phone, use the buttons under the pond.</p>
           <p style={{ margin: '0 0 14px', fontSize: 13, color: status?.playedToday ? 'var(--muted)' : '#facc15', lineHeight: 1.5 }}>
-            {status ? practiceNote : "Checking today's run…"}
+            {status ? playedNote : "Checking today's run…"}
             {status && status.best > 0 ? ` Best so far: level ${status.best}.` : ''}
           </p>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn-primary" onClick={start}>Hop in</button>
-            <button type="button" className="btn-secondary" onClick={() => onClose(bankedRef.current)}>Not now</button>
+            {status?.playedToday
+              ? <button type="button" className="btn-primary" onClick={() => onClose(bankedRef.current)}>Back to town</button>
+              : <><button type="button" className="btn-primary" disabled={!status} onClick={start}>Hop in</button>
+                <button type="button" className="btn-secondary" onClick={() => onClose(bankedRef.current)}>Not now</button></>}
           </div>
         </div>
       )}
@@ -343,7 +345,7 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', fontSize: 14 }}>
             <span className="glass-card" style={{ padding: '6px 10px' }}>Level <b>{hud.level}</b> of {POND_MAX_LEVEL}</span>
             <span className="glass-card" style={{ padding: '6px 10px' }}>{'🐸'.repeat(Math.max(0, hud.lives))}{'·'.repeat(Math.max(0, POND_LIVES - hud.lives))}</span>
-            <span className="glass-card" style={{ padding: '6px 10px', color: '#facc15' }}>⚡ {status?.playedToday ? `${hud.crossed} (practice)` : hud.crossed}</span>
+            <span className="glass-card" style={{ padding: '6px 10px', color: '#facc15' }}>⚡ {hud.crossed}</span>
             <button type="button" aria-label="Close" onClick={close} className="glass-card" style={{ width: 34, height: 34, display: 'grid', placeItems: 'center', fontSize: 16, color: 'var(--foreground)', cursor: 'pointer' }}>×</button>
           </div>
           <div style={{ position: 'relative' }}>
@@ -372,14 +374,11 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
               <div style={{ fontSize: 26, fontWeight: 800, color: '#facc15', margin: '4px 0' }}>+{summary.bank.gained} ⚡</div>
               <p style={{ margin: '0 0 6px', fontSize: 14, color: 'var(--muted)' }}>You now have ⚡ {summary.bank.energy}. Come back tomorrow for another run.</p>
             </>
-          ) : summary.crossed > 0 ? (
-            <p style={{ margin: '4px 0 6px', fontSize: 14, color: 'var(--muted)' }}>{`Practice run: today's ⚡ was already banked${status?.todayLevel ? ` (level ${status.todayLevel})` : ''}.`}</p>
           ) : (
-            <p style={{ margin: '4px 0 6px', fontSize: 14, color: 'var(--muted)' }}>No levels crossed, so nothing banked. {status?.playedToday ? 'Practice makes better.' : "Today's ⚡ run is still open."}</p>
+            <p style={{ margin: '4px 0 6px', fontSize: 14, color: 'var(--muted)' }}>No levels crossed this time, so nothing banked. The pond is here again tomorrow.</p>
           )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 12 }}>
-            <button type="button" className="btn-primary" onClick={start}>Play again</button>
-            <button type="button" className="btn-secondary" onClick={() => onClose(bankedRef.current)}>Back to town</button>
+            <button type="button" className="btn-primary" onClick={() => onClose(bankedRef.current)}>Back to town</button>
           </div>
         </div>
       )}

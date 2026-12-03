@@ -19,8 +19,8 @@ const ART = {
   logo:     { file: 'logo.png',           alt: 'Zone 3' },
   hero:     { file: 'hero-split.jpg',     alt: 'A woman on a phone call by the waterfront, and Orbit in a lavender garden holding a golden leaf' },
   call:     { file: 'orbit-call.jpg',     alt: 'Orbit in a coastal living room, a phone on the table ringing with her name' },
-  leaf:     { file: 'memory-leaf.jpg',    alt: 'Reaching for a glowing memory leaf' },
-  workshop: { file: 'workshop-split.jpg', alt: 'A man working at his desk by the sea, and Vinyl lighting a lantern in the workshop' },
+  leaf:     { file: 'memory-leaf.jpg',    alt: 'Vinyl lighting a lantern in the workshop' },
+  workshop: { file: 'workshop-desk.jpg',  alt: 'A man working at his desk by the sea' },
   cast:     { file: 'cast.jpg',           alt: 'Twenty Zone 3 companions on coastal stairs at dusk' },
 } as const;
 type ArtKey = keyof typeof ART;
@@ -190,7 +190,7 @@ const CSS = `
 .z3-example-label{color:var(--amber);font-size:13px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;margin-bottom:6px}
 .z3-example-text{font-size:20px;color:var(--cream);margin:0;line-height:1.4}
 .z3-split{display:grid;grid-template-columns:7fr 5fr;gap:clamp(20px,4vw,56px);align-items:center}
-.z3-split-art{border-radius:22px;overflow:hidden;aspect-ratio:2/1;border:1px solid var(--line)}
+.z3-split-art{border-radius:22px;overflow:hidden;aspect-ratio:4/3;border:1px solid var(--line)}
 .z3-cast{margin-top:26px;border-radius:22px;overflow:hidden;aspect-ratio:16/9;border:1px solid var(--line)}
 .z3-duo{display:none;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
 .z3-duo figure{margin:0;background:var(--ink2);border:1px solid var(--line);border-radius:18px;overflow:hidden}

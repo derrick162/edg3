@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { townObjectById, PLAYABLE_AVATARS } from '@/lib/game/catalog';
+import { townObjectById, PLAYABLE_AVATARS, WELCOME_GIFT, WELCOME_GIFT_DELAY_MS } from '@/lib/game/catalog';
 import type { WorldState, WorldStateItem } from '@/lib/game/engine';
 import type { CanvasTownItem } from './GameCanvas';
 import { drawObject } from './GameCanvas';
@@ -34,6 +34,7 @@ import { stageFor } from '@/lib/game/gardenStage';
 import { avatarById } from '@/lib/game/catalog';
 import { skyMoodLine } from '@/lib/game/skyMood';
 import { roadEndLine } from '@/lib/game/roadEnd';
+import { signpostLine } from '@/lib/game/signpost';
 import { audioReady } from '@/lib/game/sfx';
 const HomeScene = dynamic(() => import('./HomeScene'), { ssr: false });
 /** Days with the companion, 1 on the set-up day (the bunny and the birds arrive on day 2). */
@@ -83,6 +84,8 @@ export default function GamePage() {
   const [treeOpen, setTreeOpen] = useState(false); // the Gratitude Tree's leaves
   const [pondOpen, setPondOpen] = useState(false); // the pond's lily-pad game
   const roadEndCount = useRef(0); // which road-end line comes next
+  const signpostCount = useRef(0); // which signpost line comes next
+  const giftArmed = useRef(false); const prevPanel = useRef<string>('none');   // the welcome gift drops once, a little after the first time Home is left
   // tap ⚡: every way the energy was earned (and spent)
   const [energyOpen, setEnergyOpen] = useState(false);
   const [ledger, setLedger] = useState<{ balance: number; earned: number; spent: number; entries: Array<{ date: string; emoji: string; label: string; amount: number }> } | { error: true } | null>(null);
@@ -301,14 +304,39 @@ export default function GamePage() {
     if (next) playUi('blip');
   };
 
+  // ── the welcome gift: lands on the front lawn within half a minute of a new player first stepping out of Home (Derrick, 2026-12-02) ──
+  useEffect(() => {
+    const was = prevPanel.current; prevPanel.current = panel;
+    if (was !== 'home' || panel === 'home' || giftArmed.current) return;
+    if (!state?.player?.onboarded || state.items.some(i => i.itemId === WELCOME_GIFT.id)) return;
+    giftArmed.current = true;
+    const firstName = state.firstName;
+    window.setTimeout(async () => {   // not cleared on a panel change: opening the chat in the meantime must not cancel the drop
+      try {
+        const res = await fetch('/api/game/welcome-gift', { method: 'POST' });
+        const j = res.ok ? await res.json() as { created: boolean } : null;
+        if (!j?.created) return;
+        await load(false);
+        if (soundOn) playUi('drop');
+        showToast(`Something just landed on the lawn by your front door, ${firstName}. It has your name on it.`, 9000);
+      } catch { /* the next visit tries again */ }
+    }, WELCOME_GIFT_DELAY_MS);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel]);
+
   // ── interactions ──
   const discover = useCallback(async (item: WorldStateItem) => {
     if (item.discovered) return;
     setState(s => s ? { ...s, items: s.items.map(i => i.id === item.id ? { ...i, discovered: true } : i), undiscovered: Math.max(0, s.undiscovered - 1) } : s);
     if (soundOn) playUi('discover');
-    try { await fetch('/api/game/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, kind: item.kind }) }); } catch { /* best effort */ }
+    try {
+      const res = await fetch('/api/game/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, kind: item.kind }) });
+      const j = res.ok ? await res.json() as { discovered: boolean; gained?: number; energy?: number } : null;
+      // the welcome gift carries the first ⚡: the same chime as a goal ticked off at Home, and a note
+      if (j && (j.gained ?? 0) > 0) { if (soundOn) playUi('energy'); showToast(`+${j.gained} ⚡ from your welcome gift. You have ${j.energy} now.`, 7000); }
+    } catch { /* best effort */ }
     if (item.kind === 'town') void load(false); // the server decides when a found batch moves into storage
-  }, [soundOn, load]);
+  }, [soundOn, load, showToast]);
 
   const stopVoice = useCallback(() => { audioRef.current?.pause(); audioRef.current = null; try { window.speechSynthesis?.cancel(); } catch { /* no speech */ } }, []);
   const speak = useCallback((text: string, voiceUrl: string | null) => {
@@ -401,7 +429,8 @@ export default function GamePage() {
   if (!state) return <Shell><p style={{ color: 'var(--muted)' }}>Loading your town…</p></Shell>;
   if (!state.player) return <Setup hasPhone={state.hasPhone} firstName={state.firstName} onDone={() => { showToast('Your town is ready. Walk around, then wait for the call.'); void load(true); }} />;
 
-  if (!state.player.onboarded) return <Onboarding avatarId={state.player.avatarId} avatarName={state.player.avatarName} firstName={state.firstName} onDone={() => { void load(false); }} />;
+  // after the welcome questions the player lands in Home (the room + today's goals + the first-steps note), not the open town
+  if (!state.player.onboarded) return <Onboarding avatarId={state.player.avatarId} avatarName={state.player.avatarName} firstName={state.firstName} onDone={() => { setPanel('home'); void load(false); }} />;
 
   const avatarName = state.player.avatarName;
   const lastCall = state.calls[0];
@@ -444,7 +473,7 @@ export default function GamePage() {
           navTarget={navTarget} onNavDone={() => { setNavTarget(null); const p = visitPendingRef.current; if (p) { visitPendingRef.current = null; openCard(p); } }}
           onBenchNear={setBenchNear}
           onLandmarkNear={setLandmarkNear}
-          onLandmark={(id) => { if (id === 'garden') openGarden(); else if (id === 'mailbox') openMailbox(); else if (id === 'pond') { setPondOpen(true); if (soundOn) playUi('open'); } else { setTreeOpen(true); void load(false); if (soundOn) playUi('open'); } }}
+          onLandmark={(id) => { if (id === 'garden') openGarden(); else if (id === 'mailbox') openMailbox(); else if (id === 'pond') { setPondOpen(true); if (soundOn) playUi('open'); } else if (id === 'signpost') { const l = signpostLine(signpostCount.current++); showToast(`${avatarName}: "${l.text}"`, 6000); speak(l.text, `/api/game/signpost/voice?i=${l.index}`); } else { setTreeOpen(true); void load(false); if (soundOn) playUi('open'); } }}
           garden={{ visible: !!garden?.unlocked, stage: gardenStage }}
           mailbox={{ visible: !visiting && !!state.mailbox?.visible, flagUp: !!state.mailbox?.flagUp }}
           anchorWanted={wide && (msgOpen || !!card)} onAnchor={setAnchor} />
@@ -584,7 +613,7 @@ export default function GamePage() {
       {panel === 'capture' && (
         <CaptureModal onClose={() => { setPanel(captureGoal ? 'home' : 'none'); setCaptureGoal(null); }} onShowList={() => setPanel('captures')} goal={captureGoal}
           onSaved={(kind, questStarted, goalDone) => {
-            if (goalDone) { showToast(`Goal done: +${goalDone.gained} ⚡ (${goalDone.energy} total)${questStarted ? '. Creating your town item…' : ''}`, 6000); setHomeKey(k => k + 1); void load(false); setCaptureGoal(null); setPanel('home'); }
+            if (goalDone) { playUi('energy'); showToast(`Goal done: +${goalDone.gained} ⚡ (${goalDone.energy} total)${questStarted ? '. Creating your town item…' : ''}`, 6000); setHomeKey(k => k + 1); void load(false); setCaptureGoal(null); setPanel('home'); }
             else { showToast(questStarted ? 'Creating your town item… you can keep playing.' : kind === 'photo' ? 'Photo saved to your album.' : 'Video saved to your album.', 6000); setPanel('captures'); }
             if (soundOn) playUi('discover');
           }} />

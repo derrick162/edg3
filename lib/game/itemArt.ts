@@ -75,7 +75,7 @@ const inFlight = new Map<string, Promise<ItemArt | null>>();
  */
 export async function ensureItemArt(itemId: string, gen: ImageGen = defaultImageGen): Promise<ItemArt | null> {
   const o = townObjectById(itemId);
-  if (!o || hasHandMadeArt(o.sprite)) return null;
+  if (!o || hasHandMadeArt(o.sprite) || o.sprite === 'gift') return null;   // the gift is built in 3D (with the player's name on it); nothing to generate
   const cached = gameQueries.getItemArt(itemId);
   if (cached) return { bytes: Buffer.from(cached.bytes), mime: cached.mime }; // sqlite hands back a raw Uint8Array in some runtimes
   if (gen === defaultImageGen && !process.env.OPENAI_API_KEY) return null;

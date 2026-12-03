@@ -227,7 +227,11 @@ export const goalById = (id: string): Goal | undefined => GOAL_CATALOG.find(g =>
 export const STARTER_PLAN_MIN = 5;
 export const STARTER_PLAN_MAX = 7;
 
-/** The starter plan: easy daily goals chosen from the answers, always starting with the call. 5–7 goals. */
+/**
+ * The starter plan: always STARTER_PLAN_MAX (7) daily goals, starting with the call. The rules pick from the answers;
+ * whatever room is left is filled with small check-off goals from the categories the answers point at (sleep, movement,
+ * loved ones, presence, tidy, mind), then gentle defaults. Derrick (2026-12-02): a new player should start with a full list.
+ */
 export function buildStarterPlan(a: Answers): Goal[] {
   const has = (q: string, id: string) => { const v = a[q]; return Array.isArray(v) ? v.includes(id) : v === id; };
   const picks: Goal[] = [G.call, G.walk];
@@ -243,16 +247,16 @@ export function buildStarterPlan(a: Answers): Goal[] {
   if (has('areas', 'nourish')) add(G.meal);
   if (has('routine', 'bad') || has('challenges', 'depression')) add(G.happy);
   if (has('stressors', 'screens')) add(G.outside);
-  for (const g of [G.teeth, G.water, G.breaths, G.grateful, G.photo, G.happy, G.outside]) { if (picks.length >= STARTER_PLAN_MIN) break; add(g); }
+  const fill: Goal[] = [];
+  for (const c of answerCategories(a)) for (const g of GOAL_CATALOG.filter(g => g.category === c && g.kind === 'check').slice(0, 3)) fill.push(g);
+  fill.push(G.teeth, G.water, G.breaths, G.grateful, G.photo, G.happy, G.outside, G.sunlight, G.oneLine, G.bed);
+  for (const g of fill) { if (picks.length >= STARTER_PLAN_MAX) break; add(g); }
   return picks.slice(0, STARTER_PLAN_MAX);
 }
 
-/** The Suggested tab: the starter picks for these answers plus the categories the answers point at. Up to `n`, in that order. */
-export function suggestedGoals(a: Answers, n = 10): Goal[] {
+/** The goal categories a set of answers points at, most relevant first (shared by the plan fill and the Suggested tab). */
+export function answerCategories(a: Answers): GoalCategory[] {
   const has = (q: string, id: string) => { const v = a[q]; return Array.isArray(v) ? v.includes(id) : v === id; };
-  const out: Goal[] = [];
-  const add = (g: Goal) => { if (!out.some(p => p.id === g.id)) out.push(g); };
-  for (const g of buildStarterPlan(a)) add(g);
   const cats: GoalCategory[] = [];
   if (has('sleep', 'lt5') || has('sleep', '5to7') || has('areas', 'sleep')) cats.push('sleep');
   if (has('active', 'low') || has('active', 'limited') || has('areas', 'move')) cats.push('move');
@@ -261,7 +265,16 @@ export function suggestedGoals(a: Answers, n = 10): Goal[] {
   if (has('routine', 'bad') || has('areas', 'home')) cats.push('tidy');
   if (has('areas', 'gratitude') || has('areas', 'focus') || has('areas', 'create')) cats.push('mind');
   if (cats.length === 0) cats.push('easy');
-  for (const c of cats) for (const g of GOAL_CATALOG.filter(g => g.category === c && g.kind === 'check').slice(0, 3)) add(g);
+  return cats;
+}
+
+/** The Suggested tab: the starter picks for these answers plus the categories the answers point at. Up to `n`, in that order. */
+export function suggestedGoals(a: Answers, n = 10): Goal[] {
+  const has = (q: string, id: string) => { const v = a[q]; return Array.isArray(v) ? v.includes(id) : v === id; };
+  const out: Goal[] = [];
+  const add = (g: Goal) => { if (!out.some(p => p.id === g.id)) out.push(g); };
+  for (const g of buildStarterPlan(a)) add(g);
+  for (const c of answerCategories(a)) for (const g of GOAL_CATALOG.filter(g => g.category === c && g.kind === 'check').slice(0, 3)) add(g);
   return out.slice(0, n);
 }
 

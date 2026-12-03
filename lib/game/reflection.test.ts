@@ -58,7 +58,7 @@ describe('reflection', () => {
 describe('companion voices', () => {
   it("Vinyl and Orbit have their own ElevenLabs voices; other companions borrow Vinyl's", async () => {
     const { companionVoice, gameCallTuning } = await import('./calls');
-    expect(companionVoice('a01').voiceId).toBe('PIGsltMj3gFMR34aFDI3');
+    expect(companionVoice('a01').voiceId).toBe('sB7vwSCyX0tQmU24cW2C');
     expect(companionVoice('a04').voiceId).toBe('CUvmi6RSy4BQr6vnMyEw');
     expect(companionVoice('a07').voiceId).toBe(companionVoice('a01').voiceId);
     expect(companionVoice(null).voiceId).toBe(companionVoice('a01').voiceId);

@@ -34,7 +34,8 @@ export type PondRunResult =
 export function recordPondRun(userId: number, level: unknown): PondRunResult {
   if (typeof level !== 'number' || !Number.isFinite(level)) return { ok: false, error: 'level required' };
   const lvl = Math.floor(level);
-  if (lvl < 1 || lvl > POND_MAX_LEVEL) return { ok: false, error: `level must be 1 to ${POND_MAX_LEVEL}` };
+  // 0 = the run crossed nothing: it still uses up today's run (Derrick, 2026-12-02: one run a day, no replays)
+  if (lvl < 0 || lvl > POND_MAX_LEVEL) return { ok: false, error: `level must be 0 to ${POND_MAX_LEVEL}` };
   // source 'check': the column's CHECK allows call | photo | check, and a pond run is self-reported
   const created = gameQueries.logGoal(userId, todayFor(userId), POND_GOAL_ID, 'check', lvl);
   const gained = created ? pondEnergy(lvl) : 0;
