@@ -700,13 +700,13 @@ export default function GamePage() {
       {/* settings */}
       {panel === 'settings' && (
         <Modal onClose={() => setPanel('none')} title="Settings">
-          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, up to three minutes. Your town changes after each answer. Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
+          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, in your own words. Your town changes after each answer. Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             {state.player.active
               ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}>⏸ Pause daily calls</button>
               : <button type="button" className="btn-primary" onClick={() => setActive(true)}>▶ Resume daily calls</button>}
             <button type="button" className="btn-secondary" onClick={() => { setState(s => s ? { ...s, player: null } : s); }}>Change companion or time</button>
-            <a href="/dashboard" className="btn-secondary" style={{ textDecoration: 'none' }}>Back to Edg3</a>
+            <button type="button" className="btn-secondary" onClick={async () => { try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared server-side; fall through */ } router.push('/game/join?mode=signin'); }}>Sign out</button>
           </div>
         </Modal>
       )}
