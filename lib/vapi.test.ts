@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { checkVapiSecret, VOICES, VOICES_11LABS, SPEED_MAP, initiateCall, vapiCallDurationSeconds, MIN_COMPLETED_CALL_SECONDS, isAfterQuietHours, QUIET_HOURS_END } from './vapi';
+import { checkVapiSecret, VOICES, VOICES_11LABS, SPEED_MAP, initiateCall, vapiCallDurationSeconds, MIN_COMPLETED_CALL_SECONDS, isAfterQuietHours, localHour, QUIET_HOURS_END } from './vapi';
 
 // checkVapiSecret reads process.env — stub it cleanly per test.
 const env = process.env;
@@ -309,6 +309,15 @@ describe(`quiet hours — no calls before ${QUIET_HOURS_END} AM local`, () => {
   it('midnight and small hours are inside quiet hours', () => {
     expect(isAfterQuietHours('America/Toronto', new Date('2026-08-11T04:10:00Z'))).toBe(false); // 00:10 EDT
     expect(isAfterQuietHours('America/Toronto', new Date('2026-08-11T08:00:00Z'))).toBe(false); // 04:00 EDT
+  });
+
+  // CI (Node 20) failed here for weeks: hour12:false formatted midnight as "24" on that ICU, so a
+  // 00:10 call read as hour 24 and was allowed. localHour must give 0..23, midnight included.
+  it('localHour reads midnight as 0, never 24', () => {
+    expect(localHour('America/Toronto', new Date('2026-08-11T04:10:00Z'))).toBe(0);  // 00:10 EDT
+    expect(localHour('America/Toronto', new Date('2026-08-11T04:00:00Z'))).toBe(0);  // 00:00 EDT sharp
+    expect(localHour('America/Toronto', new Date('2026-08-11T03:59:00Z'))).toBe(23); // 23:59 EDT Aug 10
+    expect(localHour('America/Vancouver', new Date('2026-08-11T19:00:00Z'))).toBe(12); // noon PDT
   });
 
   it('late evening is NOT quiet hours (only the pre-7AM floor was requested)', () => {
