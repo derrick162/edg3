@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const rl = checkRateLimit('tasksWrite', user.id.toString());
+  const rl = checkRateLimit('gameWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
 
   let body: { id?: number; kind?: string };

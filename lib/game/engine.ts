@@ -178,6 +178,8 @@ export interface WorldState {
   mailbox?: { visible: boolean; flagUp: boolean; tile: { x: number; y: number } };
   nextQuestion: string | null;
   inFlight: boolean;
+  /** the call has hung up and its result is being worked out (a minute or so) */
+  wrappingUp?: boolean;
 }
 
 /** Town items leave the lawn in batches of this size, once every item in the batch has been seen. */
@@ -250,6 +252,7 @@ export function buildWorldState(userId: number): WorldState {
     calls: calls.map(c => ({ id: c.id, date: c.call_date, question: c.question_text, status: c.status, themeId: c.theme_id, trigger: c.trigger })),
     nextQuestion: lastAnswered?.next_question ?? null,
     inFlight: !!gameQueries.inFlightCall(userId),
+    wrappingUp: gameQueries.wrappingUpCall(userId),
     sky: skyFor(userId),
     gratitude: gratitudeLeavesFor(userId),
     mailbox: mailboxState(userId),

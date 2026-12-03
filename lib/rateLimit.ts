@@ -57,6 +57,7 @@ export const LIMITS = {
   meetingContext:    { limit: 30, windowMs: 60 * 60 * 1000 },  // 30 / hour per user (Google + facts read)
   notifications:     { limit: 30, windowMs: 60 * 60 * 1000 },  // 30 / hour per user (check/markRead)
   tasksWrite:        { limit: 60, windowMs: 60 * 60 * 1000 },  // 60 / hour per user (create / complete)
+  gameWrite:         { limit: 600, windowMs: 60 * 60 * 1000 }, // 600 / hour per user (Zone3 taps: open an item, tick a goal, pond, garden; a busy play session runs past 60)
   undoPost:          { limit: 20, windowMs: 60 * 60 * 1000 },  // 20 / hour per user (calendar mutations)
   priorityDerive:    { limit: 5,  windowMs: 60 * 60 * 1000 },  // 5  / hour per user (LLM synthesis)
   priorityAccept:    { limit: 20, windowMs: 60 * 60 * 1000 },  // 20 / hour per user (accept proposed priorities)

@@ -19,7 +19,7 @@ export async function POST() {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!gameQueries.getPlayer(user.id)) return NextResponse.json({ error: 'Set up the game first' }, { status: 400 });
-  const rl = checkRateLimit('tasksWrite', user.id.toString());
+  const rl = checkRateLimit('gameWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
   const r = await plantGarden(user.id);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });

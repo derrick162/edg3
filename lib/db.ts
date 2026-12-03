@@ -3954,10 +3954,18 @@ export const gameQueries = {
   /** A game call is capped at 4 min (GAME_CALL_MAX_SECONDS); after 6 min an unfinished row is stale, not in flight. */
   inFlightCall: (userId: number, withinMinutes = 6): GameCall | undefined => {
     const row = getDb().prepare(
-      "SELECT * FROM game_calls WHERE user_id = ? AND status = 'calling' AND trigger != 'door' AND created_at >= datetime('now', ? || ' minutes') ORDER BY id DESC LIMIT 1",
+      `SELECT * FROM game_calls WHERE user_id = ? AND status = 'calling' AND trigger != 'door' AND created_at >= datetime('now', ? || ' minutes')
+         AND NOT EXISTS (SELECT 1 FROM game_events e WHERE e.user_id = game_calls.user_id AND e.event = 'call_hung_up' AND json_extract(e.meta, '$.gameCallId') = game_calls.id)
+       ORDER BY id DESC LIMIT 1`,
     ).get(userId, `-${withinMinutes}`) as GameCall | undefined;
     return row ? decryptGameCall(row) : undefined;
   },
+  /** Zone3: a call that has hung up but whose result is still being worked out (the webhook's end-of-call report). */
+  wrappingUpCall: (userId: number, withinMinutes = 20): boolean => !!getDb().prepare(
+    `SELECT 1 FROM game_calls WHERE user_id = ? AND status = 'calling' AND trigger != 'door' AND created_at >= datetime('now', ? || ' minutes')
+       AND EXISTS (SELECT 1 FROM game_events e WHERE e.user_id = game_calls.user_id AND e.event = 'call_hung_up' AND json_extract(e.meta, '$.gameCallId') = game_calls.id)
+     LIMIT 1`,
+  ).get(userId, `-${withinMinutes}`),
 
   // ── world items ──
   /** Insert an item once per (user, kind, item). Returns the row id, or null if it already existed. */

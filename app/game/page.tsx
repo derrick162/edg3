@@ -229,7 +229,7 @@ export default function GamePage() {
   // Poll while the tab is visible so a change that lands after a call shows up: every 5 s while Edge is
   // calling (so "Calling…" clears the moment the call ends), every 30 s otherwise. Coming back to the
   // tab (the player was on the phone) refreshes immediately.
-  const inFlight = !!state?.inFlight;
+  const inFlight = !!state?.inFlight || !!state?.wrappingUp;   // keep checking every 5 s until the call's result lands
   useEffect(() => {
     const id = window.setInterval(() => { if (document.visibilityState === 'visible') void load(false); }, inFlight ? 5_000 : 30_000);
     const onVis = () => { if (document.visibilityState === 'visible') void load(false); };
@@ -500,7 +500,7 @@ export default function GamePage() {
           <Chip><span title="Energy">⚡ <b>{state.player.energy}</b></span></Chip>
         </button>
         <Chip>
-          {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● {avatarName} is calling you now…</span>
+          {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● {avatarName} is calling you now…</span> : state.wrappingUp ? <span style={{ color: 'var(--edg-green-light)' }}>✦ {avatarName} is thinking about your call…</span>
             : state.player.active ? <span>📞 {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b></span>
             : <span style={{ color: 'var(--warning)' }}>⏸ Daily calls paused</span>}
         </Chip>
