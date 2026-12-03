@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { AVATARS, townObjectById } from '@/lib/game/catalog';
+import { townObjectById, PLAYABLE_AVATARS } from '@/lib/game/catalog';
 import type { WorldState, WorldStateItem } from '@/lib/game/engine';
 import type { CanvasTownItem } from './GameCanvas';
 import { drawObject } from './GameCanvas';
@@ -207,7 +207,7 @@ export default function GamePage() {
   const load = useCallback(async (visit: boolean) => {
     try {
       const res = await fetch(`/api/game/state${visit ? '?visit=1' : ''}`, { cache: 'no-store' });
-      if (res.status === 401) { router.push('/login?next=/game'); return; }
+      if (res.status === 401) { router.push('/game/join?mode=signin&next=/game'); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as State;
       setState(data);
@@ -861,12 +861,12 @@ function Modal({ children, onClose, title, align = 'center' }: { children: React
 // ── setup ─────────────────────────────────────────────────────────────────────────────────────
 
 function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: string; onDone: () => void }) {
-  const [avatarId, setAvatarId] = useState<string>(AVATARS[0].id);
+  const [avatarId, setAvatarId] = useState<string>(PLAYABLE_AVATARS[0].id);
   const [callTime, setCallTime] = useState('09:00');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const chosen = AVATARS.find(a => a.id === avatarId) ?? AVATARS[0];
+  const chosen = PLAYABLE_AVATARS.find(a => a.id === avatarId) ?? PLAYABLE_AVATARS[0];
 
   const submit = async () => {
     setBusy(true); setErr(null);
@@ -881,16 +881,17 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
   return (
     <div style={{ minHeight: '100vh', background: '#0a0a0f', color: 'var(--foreground)', padding: '24px 16px 48px' }}>
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
-        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--accent)' }}>Edg3 Game</div>
+        <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--accent)' }}>Zone 3</div>
         <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>Pick your companion, {firstName}.</h1>
-        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>Your companion will call you once a day with one question. Answer for up to three minutes. The next time you open this page, something will have changed.</p>
+        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>Your companion will call you once a day with one question. Answer in your own words. The next time you open this page, something will have changed.</p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
-          {AVATARS.map(a => (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 220px))', gap: 14 }}>
+          {PLAYABLE_AVATARS.map(a => (
             <button key={a.id} type="button" onClick={() => setAvatarId(a.id)} aria-pressed={a.id === avatarId}
               style={{ padding: 0, border: a.id === avatarId ? '2px solid var(--accent)' : '2px solid transparent', borderRadius: 14, background: 'var(--card)', cursor: 'pointer', overflow: 'hidden', boxShadow: a.id === avatarId ? '0 0 0 4px rgba(99,102,241,0.25)' : 'none' }}>
               <img src={`/game/avatars/${a.id}.webp`} alt={a.name} width={256} height={256} style={{ width: '100%', height: 'auto', display: 'block' }} loading="lazy" />
-              <div style={{ padding: '6px 4px', fontSize: 12, fontWeight: 600, color: 'var(--foreground)' }}>{a.name}</div>
+              <div style={{ padding: '8px 6px 2px', fontSize: 15, fontWeight: 700, color: 'var(--foreground)' }}>{a.name}</div>
+              <div style={{ padding: '0 6px 8px', fontSize: 12, color: 'var(--muted)' }}>{a.tagline}</div>
             </button>
           ))}
         </div>
@@ -903,7 +904,7 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
           <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>
             <span>When should your companion call you each day?</span>
             <input type="time" value={callTime} onChange={e => setCallTime(e.target.value)} className="input" style={{ maxWidth: 200 }} />
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Not before 7 AM. Your time zone is whatever Edg3 already has for you.</span>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Not before 7 AM. Your time zone comes from your phone number.</span>
           </label>
           {!hasPhone && (
             <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { gameQueries, getDb } from '@/lib/db';
-import { avatarById } from '@/lib/game/catalog';
+import { avatarById, isPlayableAvatar } from '@/lib/game/catalog';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
 // POST /api/game/setup — choose an avatar + daily game-call time (and a phone number if the
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
 
   const { avatarId, callTime, phoneNumber } = body;
-  if (!avatarId || !avatarById(avatarId)) return NextResponse.json({ error: 'Pick an avatar' }, { status: 400 });
+  if (!avatarId || !avatarById(avatarId) || !isPlayableAvatar(avatarId)) return NextResponse.json({ error: 'Pick Vinyl or Orbit' }, { status: 400 });
   if (!callTime || !/^([01]\d|2[0-3]):[0-5]\d$/.test(callTime)) return NextResponse.json({ error: 'callTime must be HH:MM' }, { status: 400 });
 
   if (phoneNumber !== undefined && phoneNumber !== '') {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { AVATARS, THEMES, allTownObjects, allAvatarAccessories, allAmbients, FALLBACK_THEME_ID, themeById, OPENING_QUESTION } from './catalog';
+import { AVATARS, PLAYABLE_AVATARS, isPlayableAvatar, THEMES, allTownObjects, allAvatarAccessories, allAmbients, FALLBACK_THEME_ID, themeById, OPENING_QUESTION } from './catalog';
 import { BASE_MAP, MAP_W, MAP_H, SPAWN, isWalkableTile, houseOrigins, tileAt } from './town';
 
 describe('town map', () => {
@@ -15,6 +15,14 @@ describe('town map', () => {
     expect(isWalkableTile(SPAWN.x, SPAWN.y)).toBe(true);
   });
   it('has 7 houses (the 8th lot is the pond)', () => { expect(houseOrigins()).toHaveLength(7); });
+});
+
+describe('playable companions (friends beta)', () => {
+  it('a new player may choose exactly Vinyl and Orbit', () => {
+    expect(PLAYABLE_AVATARS.map(a => a.name)).toEqual(['Vinyl', 'Orbit']);
+    expect(isPlayableAvatar('a01') && isPlayableAvatar('a04')).toBe(true);
+    expect(AVATARS.filter(a => !isPlayableAvatar(a.id))).toHaveLength(18);
+  });
 });
 
 describe('catalog integrity', () => {

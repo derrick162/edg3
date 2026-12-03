@@ -43,6 +43,14 @@ export function companionPersona(id: string | null | undefined): string {
   return `${av.name} is ${av.age} and ${av.traits[0]}, ${av.traits[1]} and ${av.traits[2]}. Let that colour your word choice, pace and what you notice; never announce or list these traits.`;
 }
 
+/**
+ * The companions a new player may choose (Derrick, 2026-12-02: only Vinyl and Orbit for the friends beta; they are the
+ * two with a finished 3D build and a voice). The other 18 stay in the catalog for the Harbour residents and the cast art.
+ */
+export const PLAYABLE_AVATAR_IDS = ['a01', 'a04'] as const;
+export const PLAYABLE_AVATARS: AvatarDef[] = PLAYABLE_AVATAR_IDS.map(id => AVATARS.find(a => a.id === id)!);
+export function isPlayableAvatar(id: string): boolean { return (PLAYABLE_AVATAR_IDS as readonly string[]).includes(id); }
+
 export function avatarById(id: string): AvatarDef | undefined {
   return AVATARS.find(a => a.id === id);
 }

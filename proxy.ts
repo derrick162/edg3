@@ -20,10 +20,6 @@ import { NextRequest, NextResponse } from 'next/server';
 export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === 'development';
 
-  // zone3.ai is the game's own domain (2026-12-02): its front door is the town, not the v1 assistant's landing page.
-  // Everything else on that host (login, /door/<token>, the APIs) is served as is.
-  const host = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '').toLowerCase();
-  if (/(^|\.)zone3\.ai$/.test(host) && request.nextUrl.pathname === '/') return NextResponse.redirect(new URL('/game', request.url), 308);
 
   const cspHeader = `
     default-src 'self';
@@ -39,6 +35,16 @@ export function proxy(request: NextRequest) {
     upgrade-insecure-requests;
   `;
   const cspValue = cspHeader.replace(/\s{2,}/g, ' ').trim();
+
+  // zone3.ai is the game's own domain (2026-12-02): its front door is the Zone 3 landing page (app/zone3), shown at "/"
+  // by a rewrite so the address bar stays clean. Everything else on that host (/game, /game/join, /door/<token>, the
+  // APIs) is served as is.
+  const host = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '').toLowerCase();
+  if (/(^|\.)zone3\.ai$/.test(host) && request.nextUrl.pathname === '/') {
+    const r = NextResponse.rewrite(new URL('/zone3', request.url));
+    r.headers.set('Content-Security-Policy', cspValue);
+    return r;
+  }
 
   const response = NextResponse.next();
   response.headers.set('Content-Security-Policy', cspValue);
