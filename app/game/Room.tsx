@@ -26,6 +26,7 @@ export interface RoomProps {
 }
 
 const glass: React.CSSProperties = { background: 'rgba(12,14,24,0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.12)', color: '#f3ecdf' };
+const clipStyle: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 18%' };
 const iconBtn: React.CSSProperties = { ...glass, width: 40, height: 40, borderRadius: 20, display: 'grid', placeItems: 'center', fontSize: 17, cursor: 'pointer', padding: 0 };
 
 export default function Room(p: RoomProps) {
@@ -44,7 +45,11 @@ export default function Room(p: RoomProps) {
   // which clip is on: the chair loop, the getting-up clip (once), or the at-the-window loop
   const [phase, setPhase] = useState<'home' | 'walk' | 'window'>('home');
   const [missing, setMissing] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false });
-  useEffect(() => { setPhase(p.view === 'window' ? (missing.walk ? 'window' : 'walk') : 'home'); }, [p.view, missing.walk]);
+  const [shown, setShown] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false }); // a clip is drawn once it plays
+  useEffect(() => {
+    setPhase(p.view === 'window' ? (missing.walk ? 'window' : 'walk') : 'home');
+    if (p.view !== 'window') setShown({ walk: false, window: false });
+  }, [p.view, missing.walk]);
   const sheetRef = useRef<HTMLDivElement>(null);
   // background music: loops while sound is on, fades in, sits low under the guide's voice; silently off when the file is missing
   const musicRef = useRef<HTMLAudioElement>(null);
@@ -63,17 +68,30 @@ export default function Room(p: RoomProps) {
     report(); const ro = new ResizeObserver(report); ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const src = phase === 'walk' ? ROOM_VIDEO.walk : phase === 'window' && !missing.window ? ROOM_VIDEO.window : ROOM_VIDEO.home;
   const first = p.pending[0] ?? null;
   const isGift = first?.itemId === WELCOME_GIFT.id;
   const above = sheetH + 12;
 
   return (
     <div style={{ position: 'absolute', inset: 0, background: '#0b1020', overflow: 'hidden' }}>
-      <video key={src} src={src} poster={ROOM_VIDEO.poster} autoPlay muted loop={phase !== 'walk'} playsInline preload="auto"
-        onEnded={() => { if (phase === 'walk') setPhase('window'); }}
-        onError={() => { if (phase === 'walk') { setMissing(m => ({ ...m, walk: true })); setPhase('window'); } else if (src === ROOM_VIDEO.window) setMissing(m => ({ ...m, window: true })); }}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 18%' }} />
+      {/* the chair loop stays under the getting-up clip, and that clip stays (frozen on its last frame) under the window loop,
+          so each next clip dissolves in once it is playing: no cut between poses (Derrick, 2026-12-03: the loop "readjusted her height") */}
+      {(phase === 'home' || phase === 'walk') && (
+        <video key="home" src={ROOM_VIDEO.home} poster={ROOM_VIDEO.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
+      )}
+      {phase !== 'home' && !missing.walk && (
+        <video key="walk" src={ROOM_VIDEO.walk} autoPlay muted playsInline preload="auto"
+          onPlaying={() => setShown(v => ({ ...v, walk: true }))}
+          onEnded={() => setPhase('window')}
+          onError={() => { setMissing(m => ({ ...m, walk: true })); setPhase('window'); }}
+          style={{ ...clipStyle, opacity: shown.walk ? 1 : 0, transition: 'opacity .45s' }} />
+      )}
+      {phase === 'window' && !missing.window && (
+        <video key="window" src={ROOM_VIDEO.window} autoPlay muted loop playsInline preload="auto"
+          onPlaying={() => setShown(v => ({ ...v, window: true }))}
+          onError={() => setMissing(m => ({ ...m, window: true }))}
+          style={{ ...clipStyle, opacity: shown.window ? 1 : 0, transition: 'opacity .45s' }} />
+      )}
       {/* warm the other clips so the tap is instant */}
       {phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
       {phase === 'home' && !missing.window && <video src={ROOM_VIDEO.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
