@@ -66,7 +66,9 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 - The card stays as it is ("New in your room", because you said, Orbit's note, a reply button). Orbit's note is written
   about the item's purpose for her (what she can now do out there), not about where it stands in the room.
 - Later: the items show in the room (on the shelf, by the door), and an outside view once she has enough to go out.
-- Pictures land at `public/game/items/<slug>.png`, slugs in the order above (`dawn-helmet`, `dune-boots`, ...).
+- Pictures are in: Derrick's thirty renders (2026-12-03, transparent 1024 by 1024, one per item, numbered in the order
+  above) live at `public/game/items/<slug>.webp`, slugs in the order above (`dawn-helmet`, `dune-boots`, ...), saved as
+  WebP with alpha at quality 90 (about 170 KB each; the PNGs were about 1 MB each). Not wired into the catalog yet.
 
 ## Prompts for the image tool (2026-12-03)
 
