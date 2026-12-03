@@ -8,61 +8,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playUi } from '@/lib/game/sfx';
 import { GoalIcon, InlineIcon, ALL_GOALS_ICON, ChipLabel, DoneMark, Label, Bolt, ICON } from './GoalIcon';
-import { ItemIcon } from './ItemIcon';
-import { PLANET_GROUPS, PLANET_ITEMS } from '@/lib/game/catalog';
-import type { WorldStateItem } from '@/lib/game/engine';
+import { GuideCardBody, fetchCompanion, type Companion } from './GuideCard';
 
 interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null; bonus?: boolean }
 interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
 interface GoalCategory { id: string; label: string; emoji: string }
-interface Companion { id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number; answeredCalls: number; goalsDone: number; energy: number; voice: { own: boolean; label: string }; renameable: boolean }
 interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number; suggested: string[]; categories: GoalCategory[] }
-
-const SECTION_LABEL: React.CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.65)', marginBottom: 6 };
-
-/**
- * The guide's card, "Your items" (Derrick, 2026-12-03): everything the player has, newest first, each with its picture,
- * its name and the one line on why they got it; tapping one opens its card. Below, the rest of the set as quiet slots
- * by group (Explore / Strength / Connect), counted and never named: the thirty read as a set to collect, nothing is promised.
- */
-function YourItems({ items, onOpen, avatarName }: { items: WorldStateItem[]; onOpen?: (item: WorldStateItem) => void; avatarName: string }) {
-  const have = items.filter(i => i.id < 1_000_000).sort((a, b) => b.id - a.id); // photo stand-ins (ids from 1e6) are not things the guide has
-  const owned = new Set(have.filter(i => i.kind === 'item').map(i => i.itemId));
-  const open = (i: WorldStateItem) => { if (onOpen) { playUi('open'); onOpen(i); } };
-  return (
-    <>
-      <div style={SECTION_LABEL}>Your items</div>
-      {have.length === 0 && <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: '0 0 12px' }}>Nothing here yet. Everything {avatarName} gathers for going outside comes from what you do and say in real life.</p>}
-      {have.map(i => (
-        <div key={i.id} className="glass-card" role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined} onClick={() => open(i)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } }}
-          style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', marginBottom: 8, cursor: onOpen ? 'pointer' : 'default' }}>
-          <div style={{ width: 52, height: 52, display: 'grid', placeItems: 'center', flex: 'none', borderRadius: 12, background: 'var(--edg-accent-08)', border: '1px solid var(--edg-accent-20)', fontSize: 26 }}><ItemIcon item={i} size={44} /></div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{i.name}</div>
-            <div style={{ fontSize: 12, color: 'var(--z3-copper-bright)', marginTop: 2 }}>{i.because ?? (i.note ? `Because you said: “${i.note}”` : i.desc)}</div>
-          </div>
-          {!i.discovered && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', color: 'var(--z3-cream)', background: 'var(--z3-copper)', borderRadius: 999, padding: '3px 8px', flex: 'none' }}>New</span>}
-        </div>
-      ))}
-      <div style={{ ...SECTION_LABEL, marginTop: 12 }}>Still to find</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
-        {PLANET_GROUPS.map(g => {
-          const inGroup = PLANET_ITEMS.filter(i => i.group === g.id);
-          const got = inGroup.filter(i => owned.has(i.id)).length;
-          return (
-            <div key={g.id} className="glass-card" style={{ padding: 10 }}>
-              <div style={{ fontWeight: 700, fontSize: 13 }}>{g.label}</div>
-              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 2 }}>{got} of {inGroup.length}</div>
-              <div aria-hidden="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
-                {inGroup.map((_, k) => <span key={k} style={{ width: 11, height: 11, borderRadius: 3, background: k < got ? 'var(--z3-copper)' : 'var(--edg-accent-08)', border: `1px solid ${k < got ? 'var(--z3-copper-bright)' : 'var(--edg-accent-25)'}` }} />)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
 
 function Sheet({ children, onClose, title, docked, onInset, embedded }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean; onInset?: (bottomPx: number, rightPx: number) => void; /** inside the room's own sheet: no frame, no close, a small heading only when given */ embedded?: boolean }) {
   // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop.
@@ -105,13 +56,11 @@ function Sheet({ children, onClose, title, docked, onInset, embedded }: { childr
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, docked, onRoom, onInset, embedded, room, profileRequest, items, onOpenItem }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, docked, onRoom, onInset, embedded, room }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
   onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onReflections: () => void; /** the mailbox (letters from friends + invite links); absent until its milestone opens */ onMailbox?: () => void; unopenedLetters?: number; onEnergy: () => void;
   docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the screen the panel covers (bottom on phones, right on desktop), so the room can frame around it */ onInset?: (bottomPx: number, rightPx: number) => void;
   /** rendered inside the room's sheet (no frame of its own) */ embedded?: boolean; /** the room (2026-12-03): goals only, the guide's row and ⚡ live in the room's top bar, no town activities, no town wording */ room?: boolean;
-  /** the room's top bar asks for the guide's card: each increment opens it */ profileRequest?: number;
-  /** the room (2026-12-03): everything the player has, for the "Your items" section of the guide's card; tapping one opens its card */ items?: WorldStateItem[]; onOpenItem?: (item: WorldStateItem) => void;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
   const [energy, setEnergy] = useState<number | null>(null);
@@ -170,12 +119,12 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); setSuggested(j.suggested ?? []); setCategories(j.categories ?? []); onRoom?.(j.roomClean);
     } finally { setSaving(false); }
   };
+  // the town's Home sheet: the companion card opens inside the sheet (in the room it is a screen of its own: GuideScreen)
   const openProfile = async () => {
     setProfile('loading');
-    try { const res = await fetch('/api/game/companion', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); setProfile((await res.json()) as Companion); }
+    try { setProfile(await fetchCompanion()); }
     catch { setProfile(null); setError('Could not load the companion card.'); }
   };
-  useEffect(() => { if (profileRequest) void openProfile(); }, [profileRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   const planIds = goals?.filter(g => !g.bonus).map(g => g.id) ?? [];
   /** "Up for one more?": a today-only extra on top of the list (doesn't touch the saved list or its limit). */
   const addBonus = async (id: string) => {
@@ -197,28 +146,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
 
   if (profile) return (
     <Sheet onClose={onClose} title={<span>{room ? 'Your guide' : 'Companion'}</span>} docked={docked} onInset={onInset} embedded={embedded}>
-      {profile === 'loading' ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>Loading…</p> : (
-        <>
-          <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
-            <img src={`/game/avatars/${profile.id}.webp`} alt="" width={96} height={96} style={{ width: 96, height: 96, borderRadius: 16, objectFit: 'cover', objectPosition: 'top', background: '#0b0b12' }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 22, lineHeight: 1.1 }}>{profile.name}</div>
-              <div style={{ color: 'rgba(255,255,255,0.78)', fontSize: 14, marginTop: 4 }}>{profile.tagline}</div>
-              <div style={{ color: 'rgba(255,255,255,0.78)', fontSize: 14, marginTop: 6 }}>Age {profile.age} · {profile.daysTogether} {profile.daysTogether === 1 ? 'day' : 'days'} with {firstName}</div>
-            </div>
-          </div>
-          <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.65)', marginBottom: 6 }}>Traits</div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-            {profile.traits.map(t => <span key={t} className="glass-card" style={{ padding: '6px 12px', fontSize: 13, borderRadius: 999, textTransform: 'capitalize' }}>{t}</span>)}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
-            {[[<Bolt key="b" size={18} />, `${profile.energy}`, 'energy'] as const, [null, `${profile.answeredCalls}`, profile.answeredCalls === 1 ? 'call answered' : 'calls answered'] as const, [null, `${profile.goalsDone}`, profile.goalsDone === 1 ? 'goal done' : 'goals done'] as const].map(([ic, v, l]) => (
-              <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{ic}{ic ? ' ' : ''}{v}</div><div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
-            ))}
-          </div>
-          {room && items && <YourItems items={items} onOpen={onOpenItem} avatarName={avatarName} />}
-        </>
-      )}
+      {profile === 'loading' ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>Loading…</p> : <GuideCardBody profile={profile} firstName={firstName} />}
       <button type="button" className="btn-primary" style={bigBtn} onClick={() => setProfile(null)}><span>← Back to today</span></button>
     </Sheet>
   );
