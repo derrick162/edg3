@@ -150,7 +150,7 @@ export default function Room(p: RoomProps) {
           </>)}
         </span>
         <button type="button" aria-label={p.soundOn ? 'Mute' : 'Sound on'} title={p.soundOn ? 'Mute' : 'Sound on'} onClick={p.onSound} style={iconBtn}><Icon src={p.soundOn ? ICON.soundOn : ICON.soundOff} size={22} /></button>
-        <button type="button" aria-label="Settings" title="Settings" onClick={p.onSettings} style={iconBtn}>⚙️</button>
+        <button type="button" aria-label="Settings" title="Settings" onClick={p.onSettings} style={iconBtn}><Icon src={ICON.settings} size={22} /></button>
       </div>
 
       {/* above the sheet: the window, what the companion says there, and anything that arrived */}

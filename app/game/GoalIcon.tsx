@@ -26,6 +26,42 @@ const GOAL_ICON_BY_ID: Record<string, string> = {
   out_of_bed: '/game/art/icons/refl-morning.png',   // the sun on the horizon: get out of bed (photo the view)
   get_up: '/game/art/icons/refl-morning.png',       // the same sunrise: get out of bed and open a window
   tomorrow: '/game/art/icons/cat-sleep.png',        // the moon: set goals for tomorrow before bed
+  // sheets 7 to 11 (2026-12-03, afternoon): the goals people see most
+  survive: '/game/art/icons/goal-survive.png',      // the shield: survive the day
+  warm_drink: '/game/art/icons/goal-warm-drink.png',
+  mirror: '/game/art/icons/goal-mirror.png',
+  shower: '/game/art/icons/goal-shower.png',
+  face: '/game/art/icons/goal-shower.png',          // the shower head doubles for wash my face
+  clothes: '/game/art/icons/goal-clothes.png',
+  lights_out: '/game/art/icons/goal-lights-out.png',
+  phone_away_bed: '/game/art/icons/goal-phone-away.png',
+  no_scroll: '/game/art/icons/goal-phone-away.png', // the phone face down doubles for no mindless scrolling
+  warm_screen: '/game/art/icons/goal-warm-screen.png',
+  same_wake: '/game/art/icons/goal-same-wake.png',
+  long_walk: '/game/art/icons/goal-long-walk.png',
+  stretch: '/game/art/icons/goal-stretch.png',
+  gentle_move: '/game/art/icons/goal-stretch.png',  // the reaching figure doubles for gentle movement
+  pushups: '/game/art/icons/goal-pushups.png',
+  jacks: '/game/art/icons/goal-jacks.png',
+  stairs: '/game/art/icons/goal-stairs.png',
+  dance: '/game/art/icons/goal-song.png',
+  mood_song: '/game/art/icons/goal-song.png',
+  yoga: '/game/art/icons/goal-yoga.png',
+  helping_hand: '/game/art/icons/goal-hands.png',
+  thank_someone: '/game/art/icons/goal-hands.png',
+  fond_memory: '/game/art/icons/goal-book.png',
+  good_news: '/game/art/icons/goal-book.png',
+  pet: '/game/art/icons/goal-pet.png',
+  fold: '/game/art/icons/goal-fold.png',
+  laundry: '/game/art/icons/goal-laundry.png',
+  sheets: '/game/art/icons/goal-laundry.png',       // the basket doubles for the bed sheets
+  dishes: '/game/art/icons/goal-dishes.png',
+  phone_free_meal: '/game/art/icons/goal-dishes.png',
+  meal: '/game/art/icons/goal-dishes.png',
+  plants: '/game/art/icons/goal-plants.png',
+  proud: '/game/art/icons/goal-proud.png',
+  create: '/game/art/icons/goal-create.png',
+  declutter: '/game/art/icons/cat-tidy.png',        // the broom: clean my room
 };
 /** The notebook with a checkmark: the All goals list. */
 export const ALL_GOALS_ICON = '/game/art/icons/goal-all.png';
@@ -69,6 +105,11 @@ export const ICON = {
   callMissed: '/game/art/icons/call-missed.png',   // the handset with a bar: a missed call
   waiting: '/game/art/icons/goal-focus.png',       // the hourglass doubles as "still working on it"
   camera: '/game/art/icons/goal-photo.png',        // the camera doubles for photos and the album
+  settings: '/game/art/icons/settings.png',        // the gear
+  video: '/game/art/icons/video.png',              // video capture
+  cameraSwitch: '/game/art/icons/camera-switch.png',
+  pause: '/game/art/icons/pause.png',              // pause daily calls
+  play: '/game/art/icons/play.png',                // resume daily calls
 } as const;
 
 /** Category chips: goal categories (Suggested + the seven in lib/game/onboarding.ts) and reflection categories (lib/game/reflections.ts). */

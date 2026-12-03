@@ -750,8 +750,8 @@ export default function GamePage() {
           <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, in your own words. {place('Your town changes after each answer.', 'Your room changes after each answer.')} Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             {state.player.active
-              ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}>⏸ Pause daily calls</button>
-              : <button type="button" className="btn-primary" onClick={() => setActive(true)}>▶ Resume daily calls</button>}
+              ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}><Label icon={ICON.pause} size={16}>Pause daily calls</Label></button>
+              : <button type="button" className="btn-primary" onClick={() => setActive(true)}><Label icon={ICON.play} size={16}>Resume daily calls</Label></button>}
             <button type="button" className="btn-secondary" onClick={() => { setState(s => s ? { ...s, player: null } : s); }}>{place('Change companion or time', 'Change call time')}</button>
             <button type="button" className="btn-secondary" onClick={async () => { try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared server-side; fall through */ } router.push('/game/join?mode=signin'); }}>Sign out</button>
           </div>
