@@ -65,6 +65,13 @@ describe('prompt', () => {
     expect(user).toMatch(/forward-looking/); expect(user).not.toMatch(/actually said/);
     expect(user).not.toMatch(/already said/);
   });
+  it('in the room it knows what Orbit has gathered for going outside, as her life and never as a reward', () => {
+    const { user } = buildWindowLinePrompt('Derrick', 'Orbit', { ...ctxBase, has: [{ name: 'Dawn helmet', does: 'The first thing she needs to step outside.' }, { name: 'Tide map', does: 'Shows where the sea is safe to cross.' }] });
+    expect(user).toMatch(/first shelter on a planet/); expect(user).toMatch(/So far you have: dawn helmet \(The first thing she needs to step outside\); tide map \(Shows where the sea is safe to cross\)\./);
+    expect(user).toMatch(/never as a reward, a list or a hint at what comes next/);
+    expect(buildWindowLinePrompt('Derrick', 'Orbit', { ...ctxBase, has: [] }).user).not.toMatch(/So far you have/);
+    expect(buildWindowLinePrompt('Derrick', 'Orbit', ctxBase).user).not.toMatch(/first shelter/);
+  });
   it('the fresh angles and fallbacks never point at a past', () => {
     for (const a of FRESH_WINDOW_ANGLES) expect(a).not.toMatch(/they (told|said|mentioned)|earlier|noticed|your recent talks/);
     for (const l of FRESH_FALLBACK_WINDOW_LINES) { expect(l).not.toMatch(/[—–]/); expect(l).not.toMatch(/you (said|told|mentioned)|earlier|lately|carrying/i); }
@@ -118,6 +125,13 @@ describe('windowLineFor (DB)', () => {
     expect(r2.text).not.toBe(r1.text); expect(r2.fromModel).toBe(false);
     expect(gameQueries.getWindowLines(1).lines).toEqual([r1.text, r2.text]);
     expect(gameQueries.getWindowLines(1).angles).toHaveLength(2);
+    // the planet items she has reach the prompt (room mode); old catalog rows do not
+    gameQueries.addItem(1, null, 'town', 'tw_picnic_table', 'people', null);
+    gameQueries.addItem(1, null, 'town', 'dawn-helmet', 'planet', 'my dad got better');
+    const ctx = windowContextFor(1, 'x');
+    expect(ctx.has?.map(h => h.name)).toEqual(['Dawn helmet']);
+    const r3 = await windowLineFor(1, async (_s, u) => { prompts.push(u); return 'With the helmet on I could stand out on the shore tomorrow, Derrick.'; }, () => 0.3);
+    expect(r3.fromModel).toBe(true); expect(prompts[2]).toMatch(/So far you have: dawn helmet/); expect(prompts[2]).not.toMatch(/picnic/i);
   });
   it('falls back without a model and still remembers', async () => {
     const saved = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;
