@@ -21,6 +21,7 @@ export interface RoomProps {
   view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
   homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
   onCallNow: () => void; onHistory: () => void; onChat: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
+  /** ⚡ in the top bar (Derrick, 2026-12-03: energy up top, the guide's row out of the Goals tab); tap for where it came from */ energy: number; onEnergyTap: () => void;
   /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
 }
 
@@ -32,6 +33,14 @@ export default function Room(p: RoomProps) {
   const [min, setMin] = useState(false);          // the sheet folded to its title bar, to see the room
   const [sheetH, setSheetH] = useState(0);        // px the sheet covers, so the window button and cards sit above it
   const [phoneMenu, setPhoneMenu] = useState(false);
+  const [profileReq, setProfileReq] = useState(0);  // tapping the guide chip opens her card in the Goals tab
+  // ⚡ pulses when it goes up (a goal ticked, a call answered)
+  const prevEnergy = useRef(p.energy);
+  const [pulse, setPulse] = useState(false);
+  useEffect(() => {
+    if (p.energy > prevEnergy.current) { setPulse(true); const t = window.setTimeout(() => setPulse(false), 500); prevEnergy.current = p.energy; return () => window.clearTimeout(t); }
+    prevEnergy.current = p.energy;
+  }, [p.energy]);
   // which clip is on: the chair loop, the getting-up clip (once), or the at-the-window loop
   const [phase, setPhase] = useState<'home' | 'walk' | 'window'>('home');
   const [missing, setMissing] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false });
@@ -75,13 +84,18 @@ export default function Room(p: RoomProps) {
 
       {/* top bar */}
       <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
-        <div style={{ ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px 5px 5px', borderRadius: 999, fontSize: 13, minWidth: 0 }}>
+        <button type="button" title={`About ${p.avatarName}`} onClick={() => { setMin(false); setTab('goals'); setProfileReq(n => n + 1); }}
+          style={{ ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px 5px 5px', borderRadius: 999, fontSize: 13, minWidth: 0, cursor: 'pointer', font: 'inherit' }}>
           <img src={`/game/avatars/h${p.avatarId.slice(1)}.webp`} alt="" width={28} height={28} style={{ width: 28, height: 28, borderRadius: 14, objectFit: 'cover', flex: 'none' }} />
           <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{p.avatarName}</span>
           <span style={{ opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {p.inFlight ? '● calling you now' : p.active ? `· ${p.callTime}` : '· calls paused'}
           </span>
-        </div>
+        </button>
+        <button type="button" aria-label="Where your energy came from" title="Energy" onClick={p.onEnergyTap}
+          style={{ ...glass, display: 'flex', alignItems: 'center', gap: 4, padding: '0 11px', height: 38, borderRadius: 999, fontSize: 14, fontWeight: 800, cursor: 'pointer', flex: 'none', transform: pulse ? 'scale(1.15)' : 'none', transition: 'transform .18s' }}>
+          <span style={{ color: '#fbbf24' }}>⚡</span>{p.energy}
+        </button>
         <div style={{ flex: 1 }} />
         <span style={{ position: 'relative' }}>
           <button type="button" aria-label={`Calls with ${p.avatarName}`} title="Calls" onClick={() => setPhoneMenu(m => !m)} style={iconBtn}>📞</button>
@@ -124,8 +138,8 @@ export default function Room(p: RoomProps) {
         </div>
       </div>
 
-      {/* the sheet: goals and reflections */}
-      <div ref={sheetRef} style={{ ...glass, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 6, borderRadius: '20px 20px 0 0', borderBottom: 'none', background: 'rgba(12,14,24,0.86)', maxHeight: min ? 'none' : 'min(54%, 560px)', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      {/* the sheet: goals and reflections. A fixed height (Derrick, 2026-12-03): switching tabs must not shrink and regrow it while a tab loads */}
+      <div ref={sheetRef} style={{ ...glass, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 6, borderRadius: '20px 20px 0 0', borderBottom: 'none', background: 'rgba(12,14,24,0.86)', height: min ? 'auto' : 'min(54%, 560px)', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 8px' }}>
           {([['goals', '🏠 Goals'], ['reflections', '🎙️ Reflections']] as const).map(([id, label]) => (
             <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 14px', fontSize: 14, borderRadius: 999, flex: 1 }} onClick={() => { setTab(id); setMin(false); }}>{label}</button>
@@ -135,7 +149,7 @@ export default function Room(p: RoomProps) {
         {!min && (
           <div style={{ overflowY: 'auto', padding: '0 12px 14px', minHeight: 0 }}>
             {tab === 'goals' ? (
-              <HomePanel key={p.homeKey} embedded room avatarId={p.avatarId} avatarName={p.avatarName} firstName={p.firstName} inFlight={p.inFlight} busy={p.busy}
+              <HomePanel key={p.homeKey} embedded room profileRequest={profileReq} avatarId={p.avatarId} avatarName={p.avatarName} firstName={p.firstName} inFlight={p.inFlight} busy={p.busy}
                 onClose={() => setMin(true)} onCall={p.onCall} onPhoto={p.onPhoto} onCaptures={() => {}} onStorage={() => {}} storedCount={0}
                 onReflections={() => setTab('reflections')} onEnergy={p.onEnergy} />
             ) : (

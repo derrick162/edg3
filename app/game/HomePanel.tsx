@@ -56,11 +56,12 @@ function Sheet({ children, onClose, title, docked, onInset, embedded }: { childr
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, docked, onRoom, onInset, embedded, room }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, docked, onRoom, onInset, embedded, room, profileRequest }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
   onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onReflections: () => void; /** the mailbox (letters from friends + invite links); absent until its milestone opens */ onMailbox?: () => void; unopenedLetters?: number; onEnergy: () => void;
   docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the screen the panel covers (bottom on phones, right on desktop), so the room can frame around it */ onInset?: (bottomPx: number, rightPx: number) => void;
-  /** rendered inside the room's sheet (no frame of its own) */ embedded?: boolean; /** the room (2026-12-03): goals and energy only, no town activities, no town wording */ room?: boolean;
+  /** rendered inside the room's sheet (no frame of its own) */ embedded?: boolean; /** the room (2026-12-03): goals only, the guide's row and ⚡ live in the room's top bar, no town activities, no town wording */ room?: boolean;
+  /** the room's top bar asks for the guide's card: each increment opens it */ profileRequest?: number;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
   const [energy, setEnergy] = useState<number | null>(null);
@@ -124,6 +125,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
     try { const res = await fetch('/api/game/companion', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); setProfile((await res.json()) as Companion); }
     catch { setProfile(null); setError('Could not load the companion card.'); }
   };
+  useEffect(() => { if (profileRequest) void openProfile(); }, [profileRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   const planIds = goals?.filter(g => !g.bonus).map(g => g.id) ?? [];
   /** "Up for one more?": a today-only extra on top of the list (doesn't touch the saved list or its limit). */
   const addBonus = async (id: string) => {
@@ -200,7 +202,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
 
   return (
     <Sheet onClose={onClose} title={embedded ? null : <span>🏠 Home</span>} docked={docked} onInset={onInset} embedded={embedded}>
-      <div className="glass-card" role="button" tabIndex={0} title={`About ${avatarName}`} onClick={() => void openProfile()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') void openProfile(); }} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12, cursor: 'pointer' }}>
+      {!room && <div className="glass-card" role="button" tabIndex={0} title={`About ${avatarName}`} onClick={() => void openProfile()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') void openProfile(); }} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12, cursor: 'pointer' }}>
         <img src={`/game/avatars/h${avatarId.slice(1)}.webp`} alt="" width={56} height={56} style={{ width: 56, height: 56, borderRadius: 28, objectFit: 'cover' }} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 16 }}>{avatarName}</div>
@@ -211,7 +213,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>energy{flash ? ` · ${flash}` : ''}</div>
         </div>
         <span style={{ color: 'var(--muted)', fontSize: 18, marginLeft: 2 }}>›</span>
-      </div>
+      </div>}
 
       {energy === 0 && goals && doneCount === 0 && (
         <div className="glass-card" style={{ padding: '12px 14px', marginBottom: 12, borderColor: 'rgba(250,204,21,0.45)', background: 'rgba(250,204,21,0.08)' }}>

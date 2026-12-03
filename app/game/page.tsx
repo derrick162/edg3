@@ -475,6 +475,7 @@ export default function GamePage() {
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
           onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onChat={() => setPanel('chat')}
           soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
+          energy={state.player.energy} onEnergyTap={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }}
           quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none'} />
       ) : renderer === '2d' ? (
         <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems2d}

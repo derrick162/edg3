@@ -17,7 +17,7 @@ export const AVATARS: AvatarDef[] = [
   { id: 'a01', name: 'Vinyl',   tagline: 'Brass headphones, warm grin', age: 31, traits: ['warm', 'nostalgic', 'steady'] },
   { id: 'a02', name: 'Prism',   tagline: 'Stained-glass cloak, head in the clouds', age: 27, traits: ['dreamy', 'curious', 'gentle'] },
   { id: 'a03', name: 'Kitsune', tagline: 'Fox mask, plum blossoms, a toolbelt', age: 34, traits: ['crafty', 'playful', 'loyal'] },
-  { id: 'a04', name: 'Orbit',   tagline: 'Violet hair, nebula spacesuit', age: 24, traits: ['curious', 'restless', 'hopeful'] },
+  { id: 'a04', name: 'Orbit',   tagline: 'Lavender curls, a cardigan, the sea behind her', age: 24, traits: ['curious', 'restless', 'hopeful'] },
   { id: 'a05', name: 'Comet',   tagline: 'Star jacket, knee pads, big laugh', age: 22, traits: ['bold', 'cheerful', 'quick'] },
   { id: 'a06', name: 'Bloom',   tagline: 'Silver hair, basket of wildflowers', age: 29, traits: ['calm', 'generous', 'patient'] },
   { id: 'a07', name: 'Lumen',   tagline: 'Moth scholar with a stack of books', age: 41, traits: ['thoughtful', 'wry', 'bookish'] },
