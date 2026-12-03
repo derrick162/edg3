@@ -5,6 +5,7 @@
  * lines, companion vs you) and, for calls recorded since recording was switched on, the audio.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { callRowTitle } from '@/lib/game/callTitle';
 
 interface CallRow { id: number; date: string; createdAt: string; status: 'calling' | 'answered' | 'missed' | 'failed'; trigger: string; question: string; goal: string | null; hasTranscript: boolean; hasAudio: boolean }
 
@@ -35,6 +36,7 @@ export function transcriptTurns(t: string, companion: string): Array<{ who: 'com
   return out.map(x => ({ ...x, text: x.text.replace(/\s+/g, ' ').trim() }));
 }
 void 0; // `companion` is for callers that want to label turns
+
 
 export function CallsPanel({ onClose, avatarName }: { onClose: () => void; avatarName: string }) {
   const [rows, setRows] = useState<CallRow[] | null>(null);
@@ -67,7 +69,7 @@ export function CallsPanel({ onClose, avatarName }: { onClose: () => void; avata
           <div role="button" tabIndex={0} onClick={() => void toggle(c)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') void toggle(c); }} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
             <span style={{ fontSize: 20 }}>{c.status === 'answered' ? '📞' : c.status === 'missed' ? '📵' : c.status === 'failed' ? '⚠️' : '⏳'}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>{c.goal ?? c.question}</div>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>{callRowTitle(c, avatarName)}</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>{when(c.createdAt)} · {statusLabel(c.status)}{c.hasAudio ? ' · 🎧 audio' : ''}{c.hasTranscript ? ' · transcript' : ''}</div>
             </div>
             <span style={{ color: 'var(--muted)' }}>{open === c.id ? '▲' : '▼'}</span>
