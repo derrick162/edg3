@@ -621,8 +621,9 @@ export default function GamePage() {
               )}
             </div>
           </div>
+          {/* the reply button carries a whole sentence of the player's own words: it wraps and never runs off the card */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
-            <button type="button" className="btn-primary" onClick={closeCard}>{reflection?.id === card.id && reflection.button ? reflection.button : 'Nice'}</button>
+            <button type="button" className="btn-primary" onClick={closeCard} style={{ maxWidth: '100%', whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{reflection?.id === card.id && reflection.button ? reflection.button : 'Nice'}</button>
           </div>
         </Modal>
       )}
