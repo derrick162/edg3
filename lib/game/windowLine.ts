@@ -10,8 +10,8 @@
  * The pure parts (angles, prompt, clean-up, fallback) are client-safe and tested; windowLineFor touches the DB.
  */
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone } from '../db';
-import { place } from './mode';
-import { avatarById, companionPersona } from './catalog';
+import { place, homeOnly } from './mode';
+import { avatarById, companionPersona, planetItemById } from './catalog';
 import { todaysGoals } from './goals';
 
 /** How many past lines are kept and passed to the model as "never say these again". */
@@ -70,6 +70,8 @@ export interface WindowLineContext {
   goals: Array<{ text: string; done: boolean }>;
   /** lines already said at the window (never repeat them) */
   recentLines: string[];
+  /** room only: what the guide has gathered for going outside (Orbit's planet items), oldest first */
+  has?: Array<{ name: string; does: string }>;
   angle: string;
   /** 'morning' | 'afternoon' | 'evening' | 'night' in the player's own time */
   timeOfDay: string;
@@ -88,10 +90,13 @@ export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx
     ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
     : `You have not had a real phone call with ${firstName} yet. This is a brand-new start: you have no shared past, no earlier talks, nothing they "said before". Never refer to anything they told you or that you noticed earlier. Look forward instead: being glad they are here, your first call, what is ahead.`;
   const goals = ctx.goals.length ? `Today's list: ${ctx.goals.map(g => `${g.text}${g.done ? ' (done)' : ''}`).join('; ')}.` : '';
+  const has = ctx.has?.length
+    ? `This room is your first shelter on a planet you have only just landed on, and what ${firstName} does in real life gives you what you need to go out and explore it. So far you have: ${ctx.has.map(h => `${h.name.toLowerCase()} (${h.does.replace(/\.$/, '')})`).join('; ')}. You may speak, lightly and in passing, about what one of these lets you do out there, as something true about your life here, never as a reward, a list or a hint at what comes next.`
+    : '';
   const never = ctx.recentLines.length ? `You have already said these at this window; do not repeat them or their idea:\n${ctx.recentLines.map(l => `- "${l}"`).join('\n')}` : '';
   const user = [
     `It is ${ctx.timeOfDay}. You and ${firstName} are looking out of the window together.`,
-    calls, goals, never,
+    calls, goals, has, never,
     fresh
       ? `Say one thing, from this angle: ${ctx.angle}. Warm, in your own voice, about what is ahead rather than anything past. It may be simple ("I am glad you are here") or a little deeper, as long as it is forward-looking. Only the spoken words.`
       : `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and ask one small question about their day. Only the spoken words.`,
@@ -160,7 +165,10 @@ export function windowContextFor(userId: number, angle: string, now: Date = new 
   let goals: WindowLineContext['goals'] = [];
   try { goals = todaysGoals(userId).goals.map(g => ({ text: g.text, done: g.done })); } catch { /* no plan yet */ }
   const mem = gameQueries.getWindowLines(userId);
-  return { calls, goals, recentLines: mem.lines, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC') };
+  const has = homeOnly()
+    ? gameQueries.listItems(userId).flatMap(row => { const p = planetItemById(row.item_id); return p ? [{ name: p.name, does: p.does }] : []; })
+    : [];
+  return { calls, goals, recentLines: mem.lines, has, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC') };
 }
 
 /** One new spoken line for the window, remembered so the next press gets a different one. */

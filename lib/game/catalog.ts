@@ -469,3 +469,72 @@ export function accessoryById(id: string): AvatarAccessory | undefined {
 export function ambientById(id: string): AmbientDef | undefined {
   return allAmbients().find(a => a.id === id);
 }
+
+// ── Orbit's planet items (Derrick, 2026-12-03; specs/zone3-orbit-items.md) ───────────────────────────────────────────
+//
+// Orbit has just landed on a new planet. The room by the sea is her first shelter, and what the player does and says in
+// real life gives her what she needs out there: things to explore with, things that make her stronger, things that help
+// her meet whoever else is here. Thirty items, ten per need, each earned once per player by one rule (lib/game/items.ts).
+// These replace the theme objects above for everything new: the old objects stay defined so rows that already exist keep
+// rendering, but nothing new is awarded from them in the room.
+
+export type PlanetGroup = 'explore' | 'strength' | 'connect';
+export const PLANET_GROUPS: Array<{ id: PlanetGroup; label: string; blurb: string }> = [
+  { id: 'explore', label: 'Explore', blurb: 'Going outside' },
+  { id: 'strength', label: 'Strength', blurb: 'Body, rest, steadiness' },
+  { id: 'connect', label: 'Connect', blurb: 'Meeting whoever else is here' },
+];
+
+export interface PlanetItem {
+  /** the spec's slug; also the picture's file name */
+  id: string;
+  name: string;
+  group: PlanetGroup;
+  /** what it does for Orbit out there (player-facing) */
+  does: string;
+  /** the one line on the card that answers "why did I get this", in the second person */
+  because: string;
+}
+
+/** Where an item's picture lives (transparent WebP, 1024 square). */
+export function planetItemPicture(id: string): string { return `/game/items/${id}.webp`; }
+
+export const PLANET_ITEMS: PlanetItem[] = [
+  // ── Explore (going outside) ──
+  { id: 'dawn-helmet', name: 'Dawn helmet', group: 'explore', does: 'The first thing she needs to step outside: a clear visor with a soft lining. Her first walk on the planet.', because: 'Because you shared some good news.' },
+  { id: 'dune-boots', name: 'Dune boots', group: 'explore', does: 'Lets her walk the shore and the dunes without turning back.', because: 'Because you moved your body three days in a row.' },
+  { id: 'tide-map', name: 'Tide map', group: 'explore', does: 'A hand-drawn map of the coast that fills in as you talk.', because: 'Because you told her about a place.' },
+  { id: 'pocket-compass', name: 'Pocket compass', group: 'explore', does: 'Points to whatever you said matters most this week.', because: 'Because you did a Big picture reflection.' },
+  { id: 'field-lantern', name: 'Field lantern', group: 'explore', does: 'Lights the path after dark so she can stay out past sunset.', because: 'Because you did a Night reflection.' },
+  { id: 'rock-hammer', name: 'Rock hammer', group: 'explore', does: 'She can chip samples off the cliffs and find out what this place is made of.', because: 'Because you made or fixed something with your hands.' },
+  { id: 'collecting-satchel', name: 'Collecting satchel', group: 'explore', does: 'Room to bring home what she finds.', because: 'Because you tidied one thing today.' },
+  { id: 'star-chart', name: 'Star chart', group: 'explore', does: 'A map of her new sky, with the ringed planet on it.', because: 'Because you talked about the sky.' },
+  { id: 'rope-and-clip', name: 'Rope and clip', group: 'explore', does: 'To climb the headland and see the whole bay.', because: 'Because you have been with her a whole week.' },
+  { id: 'rover-scooter', name: 'Rover scooter', group: 'explore', does: 'A small two-wheel rover: she can reach the far bay and come back before dark.', because: 'Because you did all seven of your goals in one day.' },
+  // ── Strength (body, rest, steadiness) ──
+  { id: 'thermal-cloak', name: 'Thermal cloak', group: 'strength', does: 'Warm through the cold nights out there.', because: 'Because you kept your bedtime three nights in a row.' },
+  { id: 'canteen', name: 'Canteen', group: 'strength', does: 'Fresh water on long days.', because: 'Because you talked about water.' },
+  { id: 'trail-rations', name: 'Trail rations', group: 'strength', does: 'Food for the road, in a tin that keeps.', because: 'Because you told her about a meal.' },
+  { id: 'training-band', name: 'Training band', group: 'strength', does: 'She gets stronger a little every day.', because: 'Because you have done ten exercise goals.' },
+  { id: 'breathing-stone', name: 'Breathing stone', group: 'strength', does: 'A smooth stone she holds to settle before a hard climb.', because: 'Because you took a quiet moment.' },
+  { id: 'sun-visor', name: 'Sun visor', group: 'strength', does: 'Keeps the glare off at midday so she can keep going.', because: 'Because you got outside in daylight.' },
+  { id: 'medkit', name: 'Medkit', group: 'strength', does: 'Patches scrapes so a bad fall is not the end of the day.', because: 'Because you looked after your health.' },
+  { id: 'bedroll', name: 'Bedroll', group: 'strength', does: 'She can sleep anywhere and wake up ready.', because: 'Because you have done seven sleep goals.' },
+  { id: 'wrist-gauge', name: 'Wrist gauge', group: 'strength', does: 'Shows her how much she has left, so she turns back in time.', because: 'Because you have earned 25 energy.' },
+  { id: 'steady-staff', name: 'Steady staff', group: 'strength', does: 'A walking staff for the long way round.', because: 'Because you answered five calls in a row.' },
+  // ── Connect (meeting whoever else is here) ──
+  { id: 'signal-beacon', name: 'Signal beacon', group: 'connect', does: 'She can call out across the bay, and one day something answers.', because: 'Because you checked in on an old friend.' },
+  { id: 'two-cup-kettle', name: 'Two-cup kettle', group: 'connect', does: 'Tea for a visitor, when one comes.', because: 'Because you told her about someone you love.' },
+  { id: 'lantern-table', name: 'Lantern table', group: 'connect', does: 'A table outside with lanterns strung over it: a place for others to sit.', because: 'Because you said what you are grateful for about someone.' },
+  { id: 'translator-pin', name: 'Translator pin', group: 'connect', does: 'She starts to understand the locals.', because: 'Because you learned something new.' },
+  { id: 'message-bottle', name: 'Message bottle', group: 'connect', does: 'Letters go out to sea and come back with replies.', because: 'Because you invited a friend to your door.' },
+  { id: 'shore-radio', name: 'Shore radio', group: 'connect', does: 'Music from home, and sometimes a voice from somewhere else on the planet.', because: 'Because you talked about music.' },
+  { id: 'sketchbook', name: 'Sketchbook', group: 'connect', does: 'She draws what she sees to show it to someone.', because: 'Because you made or talked about something to look at.' },
+  { id: 'journal', name: 'Journal', group: 'connect', does: 'She writes the days down so they can be shared later.', because: 'Because you wrote something down.' },
+  { id: 'porch-lights', name: 'Porch lights', group: 'connect', does: 'A string of lights over the door, so people know someone lives here.', because: 'Because you did three reflections in one week.' },
+  { id: 'kite', name: 'Kite', group: 'connect', does: 'Playing on the beach is how she meets people.', because: 'Because you did something just for fun.' },
+];
+
+export function planetItemById(id: string): PlanetItem | undefined { return PLANET_ITEMS.find(i => i.id === id); }
+/** The theme_id stored on a planet item's row (the column is required; these items have no call theme of their own). */
+export const PLANET_THEME_ID = 'planet';

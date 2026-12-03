@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { MILESTONES } from './milestones';
 import { fallbackSummary } from './interpret';
+import { PLANET_ITEMS } from './catalog';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
 const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\bpet\b/i, /\boverlook\b/i, /\btrail\b/i];
@@ -42,6 +43,25 @@ describe('game text matches the game', () => {
   });
   it('calls have no three-minute limit any more, so no text promises one', () => {
     expect(readFileSync('app/game/MessagePanel.tsx', 'utf8')).not.toMatch(/three minutes/);
+  });
+  it('every planet item answers "why did I get this" in plain words (Derrick, 2026-12-03: the picnic table felt arbitrary)', () => {
+    expect(PLANET_ITEMS).toHaveLength(30);
+    for (const i of PLANET_ITEMS) {
+      expect(i.because, i.id).toMatch(/^Because you /);
+      for (const t of [i.name, i.does, i.because]) { expect(t, i.id).not.toMatch(/[—–]/); expect(t, i.id).not.toMatch(/\b(avatar|town|lawn)\b/i); }
+    }
+    // the deliveries card never claims a goal-earned item came from a call
+    const room = readFileSync('app/game/Room.tsx', 'utf8');
+    expect(room).toMatch(/fromCall \? `Something new from your call\.`/);
+  });
+  it('the guide\'s card lists what the player has and counts the rest by group, never naming an unearned item or how to earn one', () => {
+    const src = readFileSync('app/game/GuideCard.tsx', 'utf8');
+    expect(src).toMatch(/Your items/); expect(src).toMatch(/Still to find/); expect(src).toMatch(/PLANET_GROUPS\.map/);
+    for (const i of PLANET_ITEMS) { expect(src, i.id).not.toContain(i.name); expect(src, i.id).not.toContain(i.because); expect(src, i.id).not.toMatch(new RegExp(`['"\`]${i.id}['"\`]`)); }
+    expect(src).not.toMatch(/\b(unlock|earn(ed|s)? (it|them|this) by|to get (it|this|one))\b/i);
+    const section = src.slice(src.indexOf('function YourItems'), src.indexOf('export function GuideCardBody'));
+    expect(section.length).toBeGreaterThan(200);
+    expect(section).not.toMatch(/[—–]/);
   });
   it('players never see the word "avatar" in the game\'s visible text (it is their companion)', () => {
     for (const f of ['app/game/page.tsx', 'app/game/HomePanel.tsx', 'app/game/MilestonesPanel.tsx', 'app/game/CallsPanel.tsx', 'app/game/ReflectionsPanel.tsx', 'app/game/MessagePanel.tsx', 'app/game/Onboarding.tsx', 'app/game/PondGame.tsx']) {

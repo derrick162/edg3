@@ -20,6 +20,9 @@ import { completeGoalsForCall } from './goals';
 import { weatherMood, type SkyMood } from './skyMood';
 import { gratitudeLeavesFor, type GratitudeLeaf } from './gratitude';
 import { isDoorCall, applyDoorCallOutcome, mailboxState } from './door';
+import { homeOnly } from './mode';
+import { awardPlanetItems } from './planetAwards';
+import { planetItemById, planetItemPicture, PLANET_THEME_ID } from './catalog';
 
 export interface WorldDelta {
   avatar: AvatarAccessory | null;
@@ -57,6 +60,9 @@ export interface ApplyResult {
   letterId?: number;
   themeId?: string;
   added?: { avatar: string | null; town: string | null; ambient: string | null };
+  /** the room: the planet item this call earned (null = nothing this time) and every item written by this call's pass */
+  item?: string | null;
+  earned?: string[];
   /** the sky this call set for the rest of its day (weather talk, or the last-resort glow), else null */
   sky?: SkyMood | null;
   nextQuestion?: string;
@@ -100,8 +106,11 @@ export async function applyGameCallOutcome(
   };
   const interp: Interpretation = await interpretAnswer(answer, ctx, haiku);
 
+  const room = homeOnly();
   const owned = new Set(gameQueries.listItems(call.user_id).map(i => i.item_id));
-  const delta = chooseDelta(interp.themeId, owned);
+  // The town's objects are only awarded when the town is on; in the room every new thing is one of Orbit's planet items
+  // (awarded below, after the call goal has been credited, so a streak or total this call completes counts too).
+  const delta = room ? { avatar: null, town: null, ambient: null } : chooseDelta(interp.themeId, owned);
   const note = interp.echo;
   const added = {
     avatar: delta.avatar && gameQueries.addItem(call.user_id, call.id, 'avatar', delta.avatar.id, interp.themeId, note) ? delta.avatar.id : null,
@@ -111,29 +120,36 @@ export async function applyGameCallOutcome(
   // Talked about the weather or the sky: the town's sky changes for the rest of the day. If nothing else changed
   // (every object found already), a warm glow still marks the call, so an answered call never leaves the town as it was.
   let sky: SkyMood | null = weatherMood(answer);
-  if (!sky && !added.avatar && !added.town && !added.ambient) sky = 'golden';
+  if (!room && !sky && !added.avatar && !added.town && !added.ambient) sky = 'golden';
   if (sky) gameQueries.recordEvent(call.user_id, 'sky_change', { mood: sky, callId: call.id, date: call.call_date });
   gameQueries.setCallStatus(call.id, 'answered', interp.themeId, interp.nextQuestion);
   // style-matched sprite for the new object (generated once per catalog object, cached); never blocks the webhook
   if (added.town) void ensureItemArt(added.town).catch(() => null);
   gameQueries.recordEvent(call.user_id, 'call_answered', { trigger: call.trigger, source: interp.source });
-  const n = [added.avatar, added.town, added.ambient].filter(Boolean).length;
-  if (n > 0) gameQueries.recordEvent(call.user_id, 'world_update_applied', { items: n });
   completeGoalsForCall(call); // Home: the call goal (+ the goal this call was placed for) earns energy
-  console.log(`[game] call ${call.id} (user ${call.user_id}) → theme=${interp.themeId} via ${interp.source}; +${n} items`);
-  return { applied: true, reason: 'answered', themeId: interp.themeId, added, sky, nextQuestion: interp.nextQuestion };
+  const awards = room ? awardPlanetItems(call.user_id, { id: call.id, themeId: interp.themeId, answer, echo: interp.echo, modelItem: interp.item }) : { callItem: null, earned: [] };
+  const n = [added.avatar, added.town, added.ambient].filter(Boolean).length + awards.earned.length;
+  if (n > 0) gameQueries.recordEvent(call.user_id, 'world_update_applied', { items: n });
+  console.log(`[game] call ${call.id} (user ${call.user_id}) → theme=${interp.themeId} via ${interp.source}; +${n} items${room ? ` (planet: ${awards.earned.join(',') || 'nothing this time'})` : ''}`);
+  return { applied: true, reason: 'answered', themeId: interp.themeId, added, item: awards.callItem, earned: awards.earned, sky, nextQuestion: interp.nextQuestion };
 }
 
 // ── read side ─────────────────────────────────────────────────────────────────────────────────
 
 export interface WorldStateItem {
   id: number;
-  kind: GameWorldItem['kind'];
+  /** 'item' = one of Orbit's planet items (stored as kind 'town'; never placed in the town) */
+  kind: GameWorldItem['kind'] | 'item';
   itemId: string;
   themeId: string;
   name: string;
   desc: string;
   note: string | null;
+  /** Planet items only: the one line that answers "why did I get this", the picture, the group, whether a call earned it. */
+  because?: string;
+  picture?: string;
+  group?: 'explore' | 'strength' | 'connect';
+  fromCall?: boolean;
   appliedAt: string;
   discovered: boolean;
   /** Town objects only: tidied off the lawn into storage (see `assignStorage`). */
@@ -208,6 +224,8 @@ export function buildWorldState(userId: number): WorldState {
   const firstName = rows.some(r => r.item_id === WELCOME_GIFT.id) ? ((userQueries.findById(userId)?.name ?? '').split(' ')[0] || 'you') : '';
   const items: WorldStateItem[] = assignStorage(rows.filter(r => AVATAR_ITEMS_ENABLED || r.kind !== 'avatar').flatMap((row): WorldStateItem[] => {
     const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
+    const planet = planetItemById(row.item_id);
+    if (planet) return [{ ...base, kind: 'item', themeId: PLANET_THEME_ID, name: planet.name, desc: planet.does, because: planet.because, picture: planetItemPicture(planet.id), group: planet.group, fromCall: row.game_call_id !== null }];
     if (row.kind === 'town') {
       const o = townObjectById(row.item_id); if (!o) return [];
       return [{ ...base, name: o.id === WELCOME_GIFT.id ? giftName(firstName) : o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact, place: o.place }];

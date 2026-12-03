@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 import { doorView, createInvite, revokeInvite } from '@/lib/game/door';
+import { awardPlanetItems } from '@/lib/game/planetAwards';
 
 // Zone3 → Milestones → "A friend leaves something at your door" (the player's side).
 // GET    /api/game/door                 — invites (with the share token while a link is live), letters newest first, the mailbox state.
@@ -25,6 +26,7 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
   const r = createInvite(user.id, body.friendName, body.videoUrl);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+  awardPlanetItems(user.id); // inviting a friend earns Orbit her message bottle (once)
   return NextResponse.json({ invite: r.invite, ...doorView(user.id) });
 }
 

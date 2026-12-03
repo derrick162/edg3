@@ -8,7 +8,7 @@
  */
 import { gameQueries, userQueries } from '../db';
 import { companionVoice } from './calls';
-import { avatarById, townObjectById, ambientById, accessoryById, companionPersona } from './catalog';
+import { avatarById, townObjectById, ambientById, accessoryById, companionPersona, planetItemById, type PlanetItem } from './catalog';
 import { place } from './mode';
 
 export const REFLECTION_MAX_CHARS = 600;
@@ -44,6 +44,25 @@ export function buildReflectionPrompt(firstName: string, avatarName: string, ite
 Say what this means to you. Open casually, like a friend bringing it back up: "Hey, you said" and then ${firstName}'s own words, lightly, in your voice (not a formal quote). Then name the feeling or memory underneath it, offer one line of symbolism (what ${item.name.toLowerCase()} stands for), and end with one gentle thought or question ${firstName} can carry into today.
 On the very last line, write BUTTON: followed by two to four words ${firstName} might say back to you after hearing this (for example "That was inspiring", "I needed that", "Okay, I will try"), no quotes.`;
   return { system, user };
+}
+
+/**
+ * The room: Orbit's spoken note on one of her planet items. She has just landed on a new planet and the room is her first
+ * shelter; the item is something she now has for going out there. The note is about what she can do with it, tied to what
+ * the player did or said, never about where it stands in the room.
+ */
+export function buildPlanetReflectionPrompt(firstName: string, avatarName: string, item: PlanetItem, note: string | null, persona = ''): { system: string; user: string } {
+  const system = `You are ${avatarName}, ${firstName}'s guide. You have just landed on a new planet: a calm coast, a quiet room by the sea as your first shelter, and everything beyond it still unexplored. What ${firstName} does and says in their real life gives you what you need to go out there.${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items as items, points, mechanics, "unlocking" or "earning". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
+  const why = note ? `It came from what ${firstName} said on the last call: "${note}".` : `It came from something ${firstName} did: ${item.because.replace(/^Because you /, 'they ').replace(/\.$/, '')}.`;
+  const user = `You now have a ${item.name.toLowerCase()}. ${item.does} ${why}
+Say what this lets you do out there now, in your own words, as if you are looking out of the window and picturing it. Open casually, like a friend bringing it back up: ${note ? `"Hey, you said" and then ${firstName}'s own words, lightly, in your voice (not a formal quote)` : `name what ${firstName} did, lightly, in your voice`}. Then one line on what you can now do or reach on this planet because of it, and end with one gentle thought or question ${firstName} can carry into today. Do not describe where the thing is in the room.
+On the very last line, write BUTTON: followed by two to four words ${firstName} might say back to you after hearing this (for example "Go and see", "I needed that", "Okay, I will try"), no quotes.`;
+  return { system, user };
+}
+
+export function fallbackPlanetReflection(firstName: string, item: PlanetItem, note: string | null): string {
+  const why = note ? `You said "${note}", and that gave me this.` : `${item.because} That gave me this.`;
+  return `I have a ${item.name.toLowerCase()} now, ${firstName}. ${why} ${item.does} The coast is a little less far away today. What would you like me to look for out there?`;
 }
 
 /** The reflection column holds the spoken text and, after this marker, the button label the player answers with. */
@@ -89,17 +108,18 @@ async function reflectionOnce(userId: number, itemRowId: number, reflect: Reflec
     if (fixed !== saved.text) { gameQueries.setItemReflection(userId, itemRowId, saved.button ? `${fixed}${BUTTON_MARK}${saved.button}` : fixed); gameQueries.setItemVoice(userId, itemRowId, null); return { text: fixed, button: saved.button, cached: true }; }
     return { ...saved, cached: true };
   }
-  const def = row.kind === 'town' ? townObjectById(row.item_id) : row.kind === 'ambient' ? ambientById(row.item_id) : accessoryById(row.item_id);
-  if (!def) return null;
-  const item = { name: def.name, desc: def.desc, note: row.note, kind: row.kind };
+  const planet = planetItemById(row.item_id);
+  const def = planet ? null : row.kind === 'town' ? townObjectById(row.item_id) : row.kind === 'ambient' ? ambientById(row.item_id) : accessoryById(row.item_id);
+  if (!planet && !def) return null;
+  const item = planet ? { name: planet.name, desc: planet.does, note: row.note, kind: 'item' } : { name: def!.name, desc: def!.desc, note: row.note, kind: row.kind };
   const user = userQueries.findById(userId);
   const firstName = (user?.name ?? '').split(' ')[0] || 'friend';
   const player = gameQueries.getPlayer(userId);
-  const avatarName = (player && avatarById(player.avatar_id)?.name) || 'your avatar';
-  let text = fallbackReflection(firstName, item); let button: string | null = null;
+  const avatarName = (player && avatarById(player.avatar_id)?.name) || 'your guide';
+  let text = planet ? fallbackPlanetReflection(firstName, planet, row.note) : fallbackReflection(firstName, item); let button: string | null = null;
   if (process.env.ANTHROPIC_API_KEY || reflect !== defaultReflector) {
     try {
-      const { system, user: u } = buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
+      const { system, user: u } = planet ? buildPlanetReflectionPrompt(firstName, avatarName, planet, row.note, companionPersona(player?.avatar_id)) : buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
       const parsed = parseReflectionReply(await reflect(system, u));
       const out = parsed.text.replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
       if (out.length > 20) { text = trimToSentence(out); button = parsed.button; }

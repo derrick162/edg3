@@ -115,7 +115,7 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
     : '';
 
   const where = homeOnly()
-    ? `a quiet room by the sea, where ${firstName} finds you sitting in your chair, and which quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that room`
+    ? `a quiet room by the sea, your first shelter on a planet you have just landed on and have not explored yet. What ${firstName} does and says in real life gives you what you need to go out there, so you are gathering what you need to go outside: you may say so in passing, warmly, but NEVER promise, name or hint at a specific thing (no helmet, no map, no boots), and never ask ${firstName} for one. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that room`
     : `a small town in a browser game that quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that town`;
   return `You are ${avatarName}, ${firstName}'s ${homeOnly() ? 'guide' : 'character'} in Zone3: ${where}. ${firstName} does NOT know what will change — that surprise is the whole point. It's ${dateStr}. Always call them ${firstName}. You are ${avatarName}; never call yourself Edge, Edg3 or an assistant.${persona ? ` ${persona}` : ''}
 ${prevLine}${switchLine}${guide ? `\n${guide}\n` : ''}
