@@ -449,7 +449,7 @@ export function allAmbients(): AmbientDef[] {
  */
 export const WELCOME_GIFT: TownObject = {
   id: 'tw_welcome_gift', name: 'Welcome gift', sprite: 'gift', x: 3, y: 7, loop: 'mail',   // diagonal from the front door (door tile (4,5)), between the garden (2,6) and the mailbox (2,8); at (4,6) the gratitude tree's crown (6,8, 4.8 wide) hid it from the camera
-  interact: 'A small wrapped box on the lawn by your front door, with your name on the tag.',
+  interact: 'A small wrapped box left out for you, with your name on the tag.',
   desc: 'A small wrapped box with your name on the tag.',
 };
 /** How long after the player first leaves Home the box lands (Derrick: within 30 seconds). */

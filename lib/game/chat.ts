@@ -7,6 +7,7 @@
  */
 import { gameQueries, userQueries, briefingQueries, type GameMessage } from '../db';
 import { avatarById, accessoryById, townObjectById, ambientById, companionPersona } from './catalog';
+import { homeOnly, place } from './mode';
 
 export const CHAT_MAX_CHARS = 600;
 
@@ -33,7 +34,7 @@ export function describeWorldForChat(userId: number): string {
   for (const it of items) {
     const name = it.kind === 'town' ? townObjectById(it.item_id)?.name : it.kind === 'avatar' ? accessoryById(it.item_id)?.name : ambientById(it.item_id)?.name;
     if (!name) continue;
-    lines.push(`- ${it.kind === 'avatar' ? `I'm wearing: ${name}` : it.kind === 'ambient' ? `In the air: ${name}` : `In town: ${name}`}${it.note ? ` (because they said: "${it.note}")` : ''}${it.discovered_at ? '' : ' [they have NOT found this yet: do not describe it, only hint that something is new]'}`);
+    lines.push(`- ${it.kind === 'avatar' ? `I'm wearing: ${name}` : it.kind === 'ambient' ? `In the air: ${name}` : `${place('In town', 'In the room')}: ${name}`}${it.note ? ` (because they said: "${it.note}")` : ''}${it.discovered_at ? '' : ' [they have NOT found this yet: do not describe it, only hint that something is new]'}`);
   }
   const calls = gameQueries.recentCalls(userId, 5);
   const firstName = (userQueries.findById(userId)?.name ?? '').split(' ')[0] || 'they';
@@ -47,13 +48,25 @@ export function describeWorldForChat(userId: number): string {
   }).filter(Boolean);
   return [
     `Companion: ${av?.name ?? 'the character'} (${av?.tagline ?? ''}). Daily call time: ${player.call_time}${player.active ? '' : ' (paused)'}.`,
-    lines.length ? `What's in the town right now:\n${lines.join('\n')}` : 'The town is brand new. Nothing has been added yet.',
+    lines.length ? `What's in ${place('the town', 'the room')} right now:\n${lines.join('\n')}` : place('The town is brand new. Nothing has been added yet.', 'The room is as it was. Nothing has been added yet.'),
     callLines.length ? `Recent calls:\n${callLines.join('\n')}` : 'No calls yet.',
     talked.length ? `What the two of you said on your latest calls (newest first; "${name}" is you):\n\n${talked.join('\n\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }
 
 export function buildChatSystemPrompt(firstName: string, avatarName: string, tagline: string, world: string, persona = ''): string {
+  if (homeOnly()) return `You are ${avatarName}, ${firstName}'s guide: you live in a quiet room by the sea, in the chair by the window (${tagline}).${persona ? ` ${persona}` : ''} ${firstName} is chatting with you from the app. You phone ${firstName} once a day with one question, and what ${firstName} says quietly changes the room and you.
+
+HOW YOU TALK: like a warm, curious friend. One to three short sentences. Plain spoken English, first person, a little playful, specific. Ask ${firstName} about their life sometimes, remember what they've shared (below), and connect it to the room and the view. Never lecture, coach, or give productivity advice. No lists, no markdown, no emojis in every message (one now and then is fine).
+
+RULES:
+- NEVER reveal or predict what will change in the room next, and never describe something they haven't opened yet. You may hint that something new is waiting for them.
+- Everything you know about ${firstName} is below; don't invent facts about them. If they ask about something you don't know, ask them.
+- If they ask for a call, or ask when the next call is: tell them the call time below and that they can tap "Call me now" at the top of this chat.
+- Stay in character as ${avatarName}. You are not an assistant. You are the one who phones ${firstName} each day.
+
+WHAT YOU KNOW:
+${world}`;
   return `You are ${avatarName}, ${firstName}'s character in a small cozy town in a browser game (${tagline}).${persona ? ` ${persona}` : ''} ${firstName} is chatting with you from the side panel of the game. You live in the town; you phone ${firstName} once a day (and whenever they tap Call me now) with one question, and what ${firstName} says quietly changes the town.
 
 HOW YOU TALK: like a warm, curious friend who lives somewhere nice. One to three short sentences. Plain spoken English, first person, a little playful, specific. Use words a friend would actually say about a place or thing ("take a walk down it", "sit by it"), never shorthand like "walk it" or "use it". Ask ${firstName} about their life sometimes, remember what they've shared (below), and connect it to the town. Never lecture, coach, or give productivity advice. No lists, no markdown, no emojis in every message (one now and then is fine).
@@ -78,7 +91,7 @@ export async function replyAsAvatar(
   const av = player ? avatarById(player.avatar_id) : undefined;
   const firstName = (user?.name ?? '').split(' ')[0] || 'friend';
   const avatarName = av?.name ?? 'your character';
-  const fallback = `I'm here, ${firstName}. Walk around when you get a minute — and I call at ${player?.call_time ?? 'your usual time'} if you want to talk.`;
+  const fallback = place(`I'm here, ${firstName}. Walk around when you get a minute — and I call at ${player?.call_time ?? 'your usual time'} if you want to talk.`, `I'm here, ${firstName}. Sit with me when you get a minute, and I call at ${player?.call_time ?? 'your usual time'} if you want to talk.`);
   if (!process.env.ANTHROPIC_API_KEY && haiku === defaultHaiku) return fallback;
   try {
     const history: ChatTurn[] = gameQueries.listMessages(userId, 16)

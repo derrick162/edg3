@@ -10,6 +10,7 @@
  * The pure parts (angles, prompt, clean-up, fallback) are client-safe and tested; windowLineFor touches the DB.
  */
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone } from '../db';
+import { place } from './mode';
 import { avatarById, companionPersona } from './catalog';
 import { todaysGoals } from './goals';
 
@@ -37,7 +38,7 @@ export const WINDOW_ANGLES: readonly string[] = [
  */
 export const FRESH_WINDOW_ANGLES: readonly string[] = [
   'how glad you are to be here, and what you are looking forward to about your first call',
-  'what you hope the two of you will make of this town together',
+  'what you hope the two of you will make of this place together',
   'one thing about the view that feels like a good start',
   'a warm welcome and one small question about how their day has been so far',
   'what you are curious to learn about them on your first call',
@@ -83,7 +84,7 @@ export function timeOfDayFor(now: Date, timeZone: string): string {
 }
 
 export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx: WindowLineContext, persona = ''): { system: string; user: string } {
-  const system = `You are ${avatarName}, ${firstName}'s companion who lives in their small town (the Zone3 game).${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you. You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
+  const system = `You are ${avatarName}, ${firstName}'s ${place('companion who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you. You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
   const fresh = ctx.calls.length === 0;
   const calls = !fresh
     ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
@@ -126,7 +127,7 @@ export const FRESH_FALLBACK_WINDOW_LINES: readonly string[] = [
   'It is good to see you. I am looking forward to our first call more than you might think.',
   'Look at that coast. We have the whole thing ahead of us, {name}. One call at a time.',
   'I do not know your stories yet. I cannot wait to. Tomorrow we start.',
-  'Welcome home, {name}. Take it slowly. The town fills in as we go.',
+  'Welcome home, {name}. Take it slowly. This place fills in as we go.',
   'How has your day been so far? I am all ears, whenever you are ready.',
 ];
 export function fallbackWindowLine(firstName: string, recentLines: readonly string[], rand: () => number = Math.random, hasCalls = true): string {

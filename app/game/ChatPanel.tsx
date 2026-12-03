@@ -6,6 +6,7 @@
  * land in the same thread, and "Call me now" lives in the header, so the whole daily loop is
  * readable in one place.
  */
+import { place } from '@/lib/game/mode';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface ChatMessage { id: number; role: 'player' | 'avatar' | 'system'; kind: 'chat' | 'call_summary' | 'call_event'; text: string; at: string }
@@ -82,7 +83,7 @@ export default function ChatPanel(props: ChatPanelProps) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#0d0d16', borderLeft: '1px solid var(--card-border)', color: 'var(--foreground)' }}>
       {/* header */}
       <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--card-border)', display: 'flex', alignItems: 'center', gap: 10 }}>
-        {onClose && <button type="button" aria-label="Back to town" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--foreground)', fontSize: 20, cursor: 'pointer', padding: '0 4px' }}>←</button>}
+        {onClose && <button type="button" aria-label="Back" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--foreground)', fontSize: 20, cursor: 'pointer', padding: '0 4px' }}>←</button>}
         <img src={head} alt="" width={36} height={36} style={{ borderRadius: 18, objectFit: 'cover' }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>{avatarName} <span style={{ width: 7, height: 7, borderRadius: 4, background: 'var(--edg-green)', display: 'inline-block' }} /></div>
@@ -97,7 +98,7 @@ export default function ChatPanel(props: ChatPanelProps) {
       <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '12px 12px 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {messages.length === 0 && (
           <div style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', margin: 'auto 0', padding: 16 }}>
-            This is where you and {avatarName} talk. Say hi, or ask what&apos;s new in town. The calls show up here too.
+            This is where you and {avatarName} talk. Say hi, or ask what&apos;s new {place('in town', 'in the room')}. The calls show up here too.
           </div>
         )}
         {messages.map(m => {

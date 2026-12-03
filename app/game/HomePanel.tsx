@@ -14,7 +14,7 @@ interface GoalCategory { id: string; label: string; emoji: string }
 interface Companion { id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number; answeredCalls: number; goalsDone: number; energy: number; voice: { own: boolean; label: string }; renameable: boolean }
 interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number; suggested: string[]; categories: GoalCategory[] }
 
-function Sheet({ children, onClose, title, docked, onInset }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean; onInset?: (bottomPx: number, rightPx: number) => void }) {
+function Sheet({ children, onClose, title, docked, onInset, embedded }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean; onInset?: (bottomPx: number, rightPx: number) => void; /** inside the room's own sheet: no frame, no close, a small heading only when given */ embedded?: boolean }) {
   // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop.
   // A docked sheet can be minimised to its title bar so the whole room and the companion are visible.
   const [min, setMin] = useState(false);
@@ -35,6 +35,7 @@ function Sheet({ children, onClose, title, docked, onInset }: { children: React.
     ? { position: 'absolute', pointerEvents: 'auto', right: 12, top: 64, bottom: min ? 'auto' : 12, width: 'min(460px, calc(100% - 24px))', overflowY: min ? 'hidden' : 'auto', padding: min ? '10px 14px' : 14, color: 'var(--foreground)', background: 'rgba(17,17,24,0.82)', backdropFilter: 'blur(10px)' }
     : { width: 'min(560px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: 16, color: 'var(--foreground)', background: '#111118' };
   // big, light, round targets: easy to see on the dark glass and easy to hit on a phone
+  if (embedded) return <div>{title && <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', marginBottom: 8 }}>{title}</div>}{children}</div>;
   const iconBtn: React.CSSProperties = { background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.22)', color: 'rgba(255,255,255,0.95)', fontSize: 26, fontWeight: 600, cursor: 'pointer', minWidth: 44, height: 44, borderRadius: 22, display: 'grid', placeItems: 'center', padding: '0 12px', lineHeight: 1 };
   return (
     <div onClick={docked ? undefined : onClose} style={outer}>
@@ -54,10 +55,11 @@ function Sheet({ children, onClose, title, docked, onInset }: { children: React.
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, docked, onRoom, onInset }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, docked, onRoom, onInset, embedded, room }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
   onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onReflections: () => void; /** the mailbox (letters from friends + invite links); absent until its milestone opens */ onMailbox?: () => void; unopenedLetters?: number; onEnergy: () => void;
   docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the screen the panel covers (bottom on phones, right on desktop), so the room can frame around it */ onInset?: (bottomPx: number, rightPx: number) => void;
+  /** rendered inside the room's sheet (no frame of its own) */ embedded?: boolean; /** the room (2026-12-03): goals and energy only, no town activities, no town wording */ room?: boolean;
 }) {
   const [goals, setGoals] = useState<TodayGoal[] | null>(null);
   const [energy, setEnergy] = useState<number | null>(null);
@@ -141,7 +143,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const bigBtn: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', fontSize: 15, fontWeight: 600, marginTop: 8 };
 
   if (profile) return (
-    <Sheet onClose={onClose} title={<span>Companion</span>} docked={docked} onInset={onInset}>
+    <Sheet onClose={onClose} title={<span>{room ? 'Your guide' : 'Companion'}</span>} docked={docked} onInset={onInset} embedded={embedded}>
       {profile === 'loading' ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>Loading…</p> : (
         <>
           <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
@@ -170,7 +172,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   );
 
   if (inventory) return (
-    <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked} onInset={onInset}>
+    <Sheet onClose={onClose} title={<span>🗂️ All goals</span>} docked={docked} onInset={onInset} embedded={embedded}>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Pick up to {max} for your day. {planIds.length} of {max} on your list.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 8 }}>
@@ -196,12 +198,12 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   );
 
   return (
-    <Sheet onClose={onClose} title={<span>🏠 Home</span>} docked={docked} onInset={onInset}>
+    <Sheet onClose={onClose} title={embedded ? null : <span>🏠 Home</span>} docked={docked} onInset={onInset} embedded={embedded}>
       <div className="glass-card" role="button" tabIndex={0} title={`About ${avatarName}`} onClick={() => void openProfile()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') void openProfile(); }} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 12, cursor: 'pointer' }}>
         <img src={`/game/avatars/h${avatarId.slice(1)}.webp`} alt="" width={56} height={56} style={{ width: 56, height: 56, borderRadius: 28, objectFit: 'cover' }} />
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 16 }}>{avatarName}</div>
-          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{firstName}&apos;s companion · {doneCount}/{goals?.length ?? 0} goals today</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{firstName}&apos;s {room ? 'guide' : 'companion'} · {doneCount}/{goals?.length ?? 0} goals today</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1, transform: countUp && countUp.shown < countUp.to ? 'scale(1.12)' : 'none', transition: 'transform .15s' }}>⚡ {countUp ? countUp.shown : (energy ?? '…')}</div>
@@ -213,7 +215,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       {energy === 0 && goals && doneCount === 0 && (
         <div className="glass-card" style={{ padding: '12px 14px', marginBottom: 12, borderColor: 'rgba(250,204,21,0.45)', background: 'rgba(250,204,21,0.08)' }}>
           <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Welcome home, {firstName}.</div>
-          <div style={{ fontSize: 14, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' }}>Your job right now is to earn energy ⚡. You have 0. Tick off the goals below as you do them, or do a reflection with {avatarName}, and watch the number climb. Energy opens up more of the town.</div>
+          <div style={{ fontSize: 14, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' }}>Your job right now is to earn energy ⚡. You have 0. Tick off the goals below as you do them, or do a reflection with {avatarName}, and watch the number climb.{room ? '' : ' Energy opens up more of the town.'}</div>
           <button type="button" className="btn-secondary" style={{ marginTop: 10, padding: '8px 12px', fontSize: 13 }} onClick={onReflections}>🎙️ Try a reflection</button>
         </div>
       )}
@@ -260,11 +262,13 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       )}
       <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span>🗂️ All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
       <p style={{ color: 'var(--muted)', fontSize: 12, margin: '12px 0 4px' }}>Goals reset every day. Energy stays with {avatarName}.</p>
+      {!room && (<>
       <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '16px 0 2px' }}>Activities</div>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onReflections}><span>🎙️ Reflections</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>guided calls with {avatarName} ›</span></button>
       {onMailbox && <button type="button" className="btn-secondary" style={bigBtn} onClick={onMailbox}><span>✉️ Mailbox</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{unopenedLetters > 0 ? 'a letter is waiting ›' : 'letters from friends ›'}</span></button>}
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onCaptures}><span>📸 Photo album</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>›</span></button>
       <button type="button" className="btn-secondary" style={bigBtn} onClick={onStorage}><span>🗃️ Your storage</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{storedCount > 0 ? `${storedCount} ${storedCount === 1 ? 'thing' : 'things'} ›` : 'empty ›'}</span></button>
+      </>)}
 
     </Sheet>
   );

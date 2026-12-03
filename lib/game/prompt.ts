@@ -43,6 +43,8 @@ export interface GamePromptOpts {
  * Founder feedback 2026-12-02: Orbit ended a gratitude call with the same "might not be sitting alone at the
  * table for long" line as the call before. The old prompt handed every call the same example sentences to copy.
  */
+import { homeOnly } from './mode';
+
 export const CLOSING_STYLES: readonly string[] = [
   'a hint about a SOUND: something around the town might sound a little different soon',
   'a hint about a SMELL or TASTE: something in the town might smell or taste different soon',
@@ -59,6 +61,8 @@ export const CLOSING_STYLES: readonly string[] = [
 
 export function closingStyleFor(callCount = 0): string {
   const n = CLOSING_STYLES.length;
+  // the room: the same hints, about the room instead of the town
+  if (homeOnly()) return CLOSING_STYLES[((callCount % n) + n) % n].replace(/\bthe town\b/g, 'the room');
   return CLOSING_STYLES[((callCount % n) + n) % n];
 }
 
@@ -84,7 +88,9 @@ export function buildGameOpener(opts: GamePromptOpts): string {
     return `Hey ${firstName}, it's ${avatarName}. We've been on ${topic} the last couple of calls. Want to keep going with that, or try something new today?`;
   }
   if (isFirstGameCall) {
-    return `Hey ${firstName}, it's ${avatarName}, from your town. I've been getting the place ready and I've got one question for you today. ${question}`;
+    return homeOnly()
+      ? `Hey ${firstName}, it's ${avatarName}. I've been getting the place ready for you, and I've got one question for you today. ${question}`
+      : `Hey ${firstName}, it's ${avatarName}, from your town. I've been getting the place ready and I've got one question for you today. ${question}`;
   }
   if (previousEcho) {
     return `Hey ${firstName}, it's ${avatarName}. I've been thinking about what you said about ${previousEcho}. Here's today's question: ${question}`;
@@ -108,7 +114,10 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
     ? `\nCHANGING THE SUBJECT: if at ANY point ${firstName} says they'd rather talk about something else, or that they're done with this topic, switch immediately to this fresh question and treat it as the headline for the rest of the call: "${alt}". Never go back to an earlier question, and never re-ask the one they turned down.${opts.offerNewTopic ? ` Today you OPEN with that choice (see OPENER): if they want to keep going, ask "${question}"; if they want something new, ask "${alt}".` : ''}\n`
     : '';
 
-  return `You are ${avatarName}, ${firstName}'s character in Zone3: a small town in a browser game that quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that town. ${firstName} does NOT know what will change — that surprise is the whole point. It's ${dateStr}. Always call them ${firstName}. You are ${avatarName}; never call yourself Edge, Edg3 or an assistant.${persona ? ` ${persona}` : ''}
+  const where = homeOnly()
+    ? `a quiet room by the sea, where ${firstName} finds you sitting in your chair, and which quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that room`
+    : `a small town in a browser game that quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that town`;
+  return `You are ${avatarName}, ${firstName}'s ${homeOnly() ? 'guide' : 'character'} in Zone3: ${where}. ${firstName} does NOT know what will change — that surprise is the whole point. It's ${dateStr}. Always call them ${firstName}. You are ${avatarName}; never call yourself Edge, Edg3 or an assistant.${persona ? ` ${persona}` : ''}
 ${prevLine}${switchLine}${guide ? `\n${guide}\n` : ''}
 OPENER (say this, then stop and listen): "${opener}"
 
@@ -118,10 +127,10 @@ THE SHAPE OF THE CALL (no time limit: let it run as long as ${firstName} wants t
 3. Small talk is welcome and makes this feel like a friend, not a survey: react in one natural sentence before your next question — a laugh, "oh I love that", a specific aside about what they said. Keep reactions short and real; no gushing, no coaching, no advice, no productivity talk, no calendar.
 4. Never hum or say "mm"/"hmm" (it renders badly). If you need a beat, use a short real phrase: "got it", "okay, wait, that's great".
 
-CLOSING — MYSTERIOUS, NOT LITERAL, AND NEW EVERY TIME: when ${firstName} seems done (they've answered your follow-ups and the conversation is winding down, or they say they need to go), wrap up in two or three short sentences, in your own words. Today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on". Then invite them to come and see the town and say goodbye, phrased freshly (not a stock sign-off), and end the call: don't re-ask, don't re-summarize.
+CLOSING — MYSTERIOUS, NOT LITERAL, AND NEW EVERY TIME: when ${firstName} seems done (they've answered your follow-ups and the conversation is winding down, or they say they need to go), wrap up in two or three short sentences, in your own words. Today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on". Then invite them to ${homeOnly() ? 'come and sit with you' : 'come and see the town'} and say goodbye, phrased freshly (not a stock sign-off), and end the call: don't re-ask, don't re-summarize.
 Every ending must feel brand new. Do not open the ending with a set phrase you have used before, and do not reuse a sentence, image or sign-off from an earlier call.${avoidLines}
 
-If ${firstName} says they don't want to answer today: tell them kindly, in your own words, that it's no problem and the town will be right where they left it, say goodbye, and end the call.`;
+If ${firstName} says they don't want to answer today: tell them kindly, in your own words, that it's no problem and ${homeOnly() ? 'the room' : 'the town'} will be right where they left it, say goodbye, and end the call.`;
 }
 
 /** The hard length cap for a game call, in seconds: 3 minutes of answer plus opener/close margin. */

@@ -9,6 +9,7 @@
 import { gameQueries, userQueries } from '../db';
 import { companionVoice } from './calls';
 import { avatarById, townObjectById, ambientById, accessoryById, companionPersona } from './catalog';
+import { place } from './mode';
 
 export const REFLECTION_MAX_CHARS = 600;
 
@@ -37,9 +38,9 @@ async function defaultReflector(system: string, user: string): Promise<string> {
 }
 
 export function buildReflectionPrompt(firstName: string, avatarName: string, item: { name: string; desc: string; note: string | null; kind: string }, persona = ''): { system: string; user: string } {
-  const system = `You are ${avatarName}, ${firstName}'s character who lives in their small town (the Zone3 game).${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking" or that something was "added". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
+  const system = `You are ${avatarName}, ${firstName}'s ${place('character who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking" or that something was "added". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
   const because = item.note ? `On the last call ${firstName} said: "${item.note}".` : `${firstName} told you something on the last call that led to this.`;
-  const user = `Something new appeared ${item.kind === 'ambient' ? 'in the air over the town' : 'in the town'}: "${item.name}" (${item.desc}). ${because}
+  const user = `Something new appeared ${item.kind === 'ambient' ? place('in the air over the town', 'in the air outside the window') : place('in the town', 'in the room')}: "${item.name}" (${item.desc}). ${because}
 Say what this means to you. Open casually, like a friend bringing it back up: "Hey, you said" and then ${firstName}'s own words, lightly, in your voice (not a formal quote). Then name the feeling or memory underneath it, offer one line of symbolism (what ${item.name.toLowerCase()} stands for), and end with one gentle thought or question ${firstName} can carry into today.
 On the very last line, write BUTTON: followed by two to four words ${firstName} might say back to you after hearing this (for example "That was inspiring", "I needed that", "Okay, I will try"), no quotes.`;
   return { system, user };

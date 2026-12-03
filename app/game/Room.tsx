@@ -1,0 +1,136 @@
+'use client';
+
+/**
+ * Zone3 — the room (Derrick, 2026-12-03). The whole experience on a phone: a looping portrait video of the companion in
+ * their chair by the window over the sea, a small top bar, and a sheet over the lower half with two tabs, today's goals
+ * and reflections. "Look outside the window" plays the getting-up clip once, then the at-the-window loop, with the
+ * guide's line over it; "Back to the chair" returns to the chair loop. Things that arrive after a call show as one quiet
+ * card above the sheet.
+ * The town is parked behind NEXT_PUBLIC_ZONE3_TOWN=1 (lib/game/mode.ts); nothing here depends on it.
+ */
+import { useEffect, useRef, useState } from 'react';
+import HomePanel from './HomePanel';
+import { ReflectionsPanel } from './ReflectionsPanel';
+import { ROOM_VIDEO } from '@/lib/game/mode';
+import { WELCOME_GIFT } from '@/lib/game/catalog';
+import type { WorldStateItem } from '@/lib/game/engine';
+
+export interface RoomProps {
+  avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean; active: boolean; callTime: string;
+  /** things from calls not opened yet (the welcome gift included) */ pending: WorldStateItem[]; onOpenItem: (item: WorldStateItem) => void;
+  view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
+  homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
+  onCallNow: () => void; onHistory: () => void; onChat: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
+}
+
+const glass: React.CSSProperties = { background: 'rgba(12,14,24,0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.12)', color: '#f3ecdf' };
+const iconBtn: React.CSSProperties = { ...glass, width: 40, height: 40, borderRadius: 20, display: 'grid', placeItems: 'center', fontSize: 17, cursor: 'pointer', padding: 0 };
+
+export default function Room(p: RoomProps) {
+  const [tab, setTab] = useState<'goals' | 'reflections'>('goals');
+  const [min, setMin] = useState(false);          // the sheet folded to its title bar, to see the room
+  const [sheetH, setSheetH] = useState(0);        // px the sheet covers, so the window button and cards sit above it
+  const [phoneMenu, setPhoneMenu] = useState(false);
+  // which clip is on: the chair loop, the getting-up clip (once), or the at-the-window loop
+  const [phase, setPhase] = useState<'home' | 'walk' | 'window'>('home');
+  const [missing, setMissing] = useState<{ walk: boolean; window: boolean }>({ walk: false, window: false });
+  useEffect(() => { setPhase(p.view === 'window' ? (missing.walk ? 'window' : 'walk') : 'home'); }, [p.view, missing.walk]);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sheetRef.current; if (!el) return;
+    const report = () => setSheetH(el.offsetHeight);
+    report(); const ro = new ResizeObserver(report); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const src = phase === 'walk' ? ROOM_VIDEO.walk : phase === 'window' && !missing.window ? ROOM_VIDEO.window : ROOM_VIDEO.home;
+  const first = p.pending[0] ?? null;
+  const isGift = first?.itemId === WELCOME_GIFT.id;
+  const above = sheetH + 12;
+
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: '#0b1020', overflow: 'hidden' }}>
+      <video key={src} src={src} poster={ROOM_VIDEO.poster} autoPlay muted loop={phase !== 'walk'} playsInline preload="auto"
+        onEnded={() => { if (phase === 'walk') setPhase('window'); }}
+        onError={() => { if (phase === 'walk') { setMissing(m => ({ ...m, walk: true })); setPhase('window'); } else if (src === ROOM_VIDEO.window) setMissing(m => ({ ...m, window: true })); }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 18%' }} />
+      {/* warm the other clips so the tap is instant */}
+      {phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
+      {phase === 'home' && !missing.window && <video src={ROOM_VIDEO.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
+      {/* soft shade at the top for the bar, and at the bottom behind the sheet */}
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120, background: 'linear-gradient(180deg, rgba(5,8,18,0.55), rgba(5,8,18,0))', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: Math.max(160, sheetH + 80), background: 'linear-gradient(0deg, rgba(5,8,18,0.6), rgba(5,8,18,0))', pointerEvents: 'none' }} />
+
+      {/* top bar */}
+      <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px 5px 5px', borderRadius: 999, fontSize: 13, minWidth: 0 }}>
+          <img src={`/game/avatars/h${p.avatarId.slice(1)}.webp`} alt="" width={28} height={28} style={{ width: 28, height: 28, borderRadius: 14, objectFit: 'cover', flex: 'none' }} />
+          <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{p.avatarName}</span>
+          <span style={{ opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {p.inFlight ? '● calling you now' : p.active ? `· ${p.callTime}` : '· calls paused'}
+          </span>
+        </div>
+        <div style={{ flex: 1 }} />
+        <span style={{ position: 'relative' }}>
+          <button type="button" aria-label={`Calls with ${p.avatarName}`} title="Calls" onClick={() => setPhoneMenu(m => !m)} style={iconBtn}>📞</button>
+          {phoneMenu && (<>
+            <div onClick={() => setPhoneMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 13 }} />
+            <div style={{ ...glass, position: 'absolute', top: 46, right: 0, zIndex: 14, minWidth: 220, padding: 6, display: 'grid', gap: 4, borderRadius: 14, background: 'rgba(12,14,24,0.94)' }}>
+              <button type="button" className="btn-primary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onCallNow(); }}>
+                {p.inFlight ? `● ${p.avatarName} is calling you now` : `📞 Call me now`}
+              </button>
+              <button type="button" className="btn-secondary" style={{ padding: '10px 12px', fontSize: 14, textAlign: 'left', whiteSpace: 'nowrap' }} onClick={() => { setPhoneMenu(false); p.onHistory(); }}>🕘 Call history</button>
+            </div>
+          </>)}
+        </span>
+        <button type="button" aria-label="Chat" title="Chat" onClick={p.onChat} style={iconBtn}>💬</button>
+        <button type="button" aria-label={p.soundOn ? 'Mute' : 'Sound on'} title={p.soundOn ? 'Mute' : 'Sound on'} onClick={p.onSound} style={iconBtn}>{p.soundOn ? '🔊' : '🔇'}</button>
+        <button type="button" aria-label="Settings" title="Settings" onClick={p.onSettings} style={iconBtn}>⚙️</button>
+      </div>
+
+      {/* above the sheet: the window, what the companion says there, and anything that arrived */}
+      <div style={{ position: 'absolute', left: 12, right: 12, bottom: above, display: 'grid', gap: 8, zIndex: 5 }}>
+        {p.view === 'window' && p.windowLine && (
+          <div style={{ ...glass, padding: '10px 14px', borderRadius: 14, fontSize: 15, lineHeight: 1.4 }} aria-live="polite">
+            <span style={{ display: 'block', fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.6, marginBottom: 3 }}>{p.avatarName}</span>{p.windowLine}
+          </div>
+        )}
+        {first && p.view === 'room' && (
+          <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'rgba(250,204,21,0.45)' }}>
+            <span style={{ fontSize: 22 }}>{isGift ? '🎁' : '✨'}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{isGift ? `Something arrived for you, ${p.firstName}.` : `Something new from your call.`}</div>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>{isGift ? 'It has your name on it.' : `${p.avatarName} left it here for you.`}</div>
+            </div>
+            <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => p.onOpenItem(first)}>Open</button>
+          </div>
+        )}
+        <div>
+          <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            {p.view === 'room' ? '🌅 Look outside the window' : '🛋️ Back to the chair'}
+          </button>
+        </div>
+      </div>
+
+      {/* the sheet: goals and reflections */}
+      <div ref={sheetRef} style={{ ...glass, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 6, borderRadius: '20px 20px 0 0', borderBottom: 'none', background: 'rgba(12,14,24,0.86)', maxHeight: min ? 'none' : 'min(54%, 560px)', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 8px' }}>
+          {([['goals', '🏠 Goals'], ['reflections', '🎙️ Reflections']] as const).map(([id, label]) => (
+            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 14px', fontSize: 14, borderRadius: 999, flex: 1 }} onClick={() => { setTab(id); setMin(false); }}>{label}</button>
+          ))}
+          <button type="button" aria-label={min ? 'Show' : 'Fold away'} title={min ? 'Show' : 'Fold away to see the room'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, width: 38, height: 38, fontSize: 18 }}>{min ? '▴' : '▾'}</button>
+        </div>
+        {!min && (
+          <div style={{ overflowY: 'auto', padding: '0 12px 14px', minHeight: 0 }}>
+            {tab === 'goals' ? (
+              <HomePanel key={p.homeKey} embedded room avatarId={p.avatarId} avatarName={p.avatarName} firstName={p.firstName} inFlight={p.inFlight} busy={p.busy}
+                onClose={() => setMin(true)} onCall={p.onCall} onPhoto={p.onPhoto} onCaptures={() => {}} onStorage={() => {}} storedCount={0}
+                onReflections={() => setTab('reflections')} onEnergy={p.onEnergy} />
+            ) : (
+              <ReflectionsPanel embedded onClose={() => setTab('goals')} avatarName={p.avatarName} inFlight={p.inFlight} busy={p.busy} onCall={p.onReflectionCall} />
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

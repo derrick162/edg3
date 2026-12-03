@@ -50,7 +50,7 @@ describe('welcome gift', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ itemId: WELCOME_GIFT.id, name: 'A gift for Derrick', discovered: false, x: WELCOME_GIFT.x, y: WELCOME_GIFT.y });
     const note = gameQueries.getItemRow(1, r.id!)?.reflection ?? '';
-    expect(note).toMatch(/^I left this on the lawn for you, Derrick\./);
+    expect(note).toMatch(/^I left this here for you, Derrick\./);
     expect(note).not.toMatch(/said earlier|you said|lately|last time|[—–]/);
 
     expect(gameQueries.getEnergy(1)).toBe(0);

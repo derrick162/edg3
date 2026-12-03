@@ -535,3 +535,21 @@ Derrick made a brand-new account and walked the first ten minutes. What changed:
 - **Vinyl's voice** is ElevenLabs `sB7vwSCyX0tQmU24cW2C` (Derrick, 2026-12-02; was `PIGsltMj3gFMR34aFDI3`). Same My Voices rule.
 
 Tests: `lib/game/welcomeGift.test.ts` (+5), updated `pond.test.ts`, `windowLine.test.ts`, `onboarding.test.ts`, `reflection.test.ts`, `copyTruth.test.ts`.
+
+### §5ay. The room (2026-12-03)
+
+**Why.** Derrick (2026-12-03): "there's a lot going on in the game ... being stimulated is important, but being overwhelmed is probably not what is needed." The hypothesis to test: the whole product is the companion, sitting in a quiet room, with goals and reflections as the two things, a daily call, and energy. No town.
+
+**What it is.** Mobile-only. A looping portrait video (`public/game/room/home.mp4`, 768×1344, silent, ~10 s) of Orbit in a leather chair by a wall of glass, a calm sea at sunset, a faint ringed planet. Over it:
+- a top bar: guide chip (head, name, call time or "calling you now" or "calls paused"), 📞 (Call me now / Call history), 💬 chat, 🔊, ⚙️;
+- a sheet over the lower half (folds to its tab bar with ▾): **Goals** (`HomePanel` with `embedded` + `room`: the first-steps card, today's goals with Done / Call me / Photo, Edit list, All goals, the guide card; no Activities) and **Reflections** (`ReflectionsPanel` with `embedded`);
+- **Look outside the window**: plays `window-walk.mp4` once (she gets up and goes to the glass), then loops `window.mp4`, and shows Orbit's line (the same `POST /api/game/window-line`, fetched on the tap, forward-looking for a new account); **Back to the chair** returns to the chair loop. A missing clip is skipped (walk) or falls back to the chair (window).
+- **Deliveries**: anything not yet opened (`pending`, the welcome gift included) shows as one card above the sheet: "Something arrived for you, {name}. It has your name on it." / "Something new from your call." with **Open**, which opens the item card (reflection + voice, energy for the gift). The gift drops 20 s after the welcome questions are answered (there is no Home to leave).
+
+**The guide.** Everyone new starts with Orbit (`GUIDE_AVATAR_ID = 'a04'`): the setup screen has no picker ("Meet Orbit, your guide"), only the call time (and phone number). The player-facing word is **guide** (`roleWord()`); "companion" stays in the town. Derrick's intent: after a few days, once Orbit knows the player, they get a personalised companion of their own (Tamagotchi-style). Not built; nothing in the game promises it. Accounts made before this keep their pick; Settings → "Change call time" → Continue re-runs setup with Orbit and moves them over.
+
+**Wording.** The call script (`prompt.ts`: opener, system prompt, closing hints), the chat persona (`chat.ts`), item reflections (`reflection.ts`), the window line (`windowLine.ts`), the welcome gift note and the gift's card text speak of the room, never the town, the lawn or walking around; `room.test.ts` guards it. Onboarding's "how it works" and the chat intro follow suit. `place(town, room)` picks the wording at the call site.
+
+**The switch.** `lib/game/mode.ts`: `homeOnly()` is true unless `NEXT_PUBLIC_ZONE3_TOWN=1` at build time. `app/game/page.tsx` keeps every town branch behind `!ROOM_MODE` (renderers, message panel, top bar, 3D Home, storage, garden, tree, pond, milestones, door, desktop chat rail); the room renders `app/game/Room.tsx` instead and reuses the page's state, polling, after-call chime, item card (the modal variant), capture modal, calls, chat, settings and energy ledger. Nothing town-side was deleted; the data model and APIs are unchanged. On wide screens the room is a 480 px column on dark navy.
+
+**Not yet.** Items landing visibly in the picture (they are a card for now); backdrop themes and upgrades with energy; music; shared insights; the personalised companion; a Vinyl room clip (the room is Orbit's).

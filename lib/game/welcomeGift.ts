@@ -27,7 +27,7 @@ export function giftReflection(firstName: string, categories: readonly GoalCateg
   const about = areas.length === 0 ? ''
     : areas.length === 1 ? `You told me ${areas[0]} matters to you, so that is where we will start. `
     : `You told me ${areas.slice(0, -1).join(', ')} and ${areas[areas.length - 1]} matter to you, so that is where we will start. `;
-  return `I left this on the lawn for you, ${firstName}. Nothing big. A small welcome with your name on it, so the town knows you live here now. ${about}There is a little energy inside to get you going. I am glad you are here, and I cannot wait for our first call.`;
+  return `I left this here for you, ${firstName}. Nothing big. A small welcome with your name on it, so this place knows you live here now. ${about}There is a little energy inside to get you going. I am glad you are here, and I cannot wait for our first call.`;
 }
 
 export type DropResult = { created: boolean; id: number | null };

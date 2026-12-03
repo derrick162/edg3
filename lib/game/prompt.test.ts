@@ -49,7 +49,7 @@ describe('game prompt', () => {
     expect(buildGameSystemPrompt(base)).not.toMatch(/NEVER repeat these lines/);
   });
   it('opener explains the game on the first call and references yesterday afterwards', () => {
-    expect(buildGameOpener({ ...base, isFirstGameCall: true, previousEcho: null })).toMatch(/it's Vinyl, from your town/);
+    expect(buildGameOpener({ ...base, isFirstGameCall: true, previousEcho: null })).toMatch(/it's Vinyl\. I've been getting the place ready for you/);
     expect(buildGameOpener(base)).toContain("what you said about making music with your old band");
     expect(buildGameOpener({ ...base, previousEcho: null })).toBe(`Hey Derrick, it's ${base.avatarName}. Here's today's question: ${base.question}`);
   });

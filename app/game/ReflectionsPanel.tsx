@@ -23,7 +23,7 @@ function Sheet({ children, onClose, title }: { children: React.ReactNode; onClos
   );
 }
 
-export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall }: { onClose: () => void; avatarName: string; inFlight: boolean; busy: boolean; onCall: (reflectionId: string) => void }) {
+export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall, embedded }: { onClose: () => void; avatarName: string; inFlight: boolean; busy: boolean; onCall: (reflectionId: string) => void; /** inside the room's sheet: no frame of its own */ embedded?: boolean }) {
   const [cats, setCats] = useState<Category[]>([]);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [done, setDone] = useState<string[]>([]);
@@ -38,8 +38,8 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall }
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!inFlight) setCalling(null); }, [inFlight]);
   const current = cats.find(c => c.id === tab);
-  return (
-    <Sheet onClose={onClose} title="🎙️ Reflections">
+  const body = (
+    <>
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Guided calls with {avatarName}. Pick one and {avatarName} phones you, opens with the question and takes it from there. A few minutes each.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 4 }}>
@@ -62,6 +62,7 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall }
           </div>
         );
       })}
-    </Sheet>
+    </>
   );
+  return embedded ? <div>{body}</div> : <Sheet onClose={onClose} title="🎙️ Reflections">{body}</Sheet>;
 }
