@@ -609,11 +609,13 @@ export default function GamePage() {
       {card && (renderer !== '3d' || ROOM_MODE) && (
         <Modal onClose={closeCard} align="center">
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-            <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={56} /></div>
+            <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={card.kind === 'item' ? 96 : 56} /></div>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : place('New in town', 'New in your room')}</div>
               <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
-              {card.note && <p style={{ margin: '0 0 8px', color: '#fbbf24', fontStyle: 'italic' }}>Because you said: “{card.note}”</p>}
+              {/* a planet item answers "why did I get this" in one line (its earning rule), then the player's own words when a call earned it */}
+              {card.because && <p style={{ margin: '0 0 6px', color: '#fbbf24', fontWeight: 600 }}>{card.because}</p>}
+              {card.note && <p style={{ margin: '0 0 8px', color: '#fbbf24', fontStyle: 'italic' }}>{card.because ? 'You said: ' : 'Because you said: '}“{card.note}”</p>}
               <p style={{ margin: 0, color: 'var(--edg-fg-soft)' }}>{reflection?.id === card.id ? reflection.text : reflectionLoading ? `${avatarName} is thinking about this…` : (card.interact ?? card.desc)}</p>
               {reflection?.id === card.id && reflection.voiceUrl && <button type="button" className="btn-secondary" style={{ marginTop: 8, padding: '4px 10px', fontSize: 12 }} onClick={() => speak(reflection.text, reflection.voiceUrl)}>🔊 Hear {avatarName} again</button>}
               {card.kind === 'avatar' && !hasFittedVariant(state.player.avatarId, card.itemId) && (
@@ -874,8 +876,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 /** Art-pack icon for items that have one (headphones, record player); an emoji otherwise. */
 /** A picture of the item: pack art where it exists, the server's generated art when it has it, else the town's own drawing of it. */
-function ItemIcon({ item, size }: { item: Pick<WorldStateItem, 'kind' | 'itemId'>; size: number }) {
-  const pack = item.itemId === 'av_headphones' ? '/game/art/sprites/headphones.png' : item.itemId === 'tw_record_player' ? '/game/art/sprites/record-player.png' : null;
+function ItemIcon({ item, size }: { item: Pick<WorldStateItem, 'kind' | 'itemId' | 'picture'>; size: number }) {
+  // Orbit's planet items have their own pictures (public/game/items); the town's objects keep their art and drawings
+  const pack = item.picture ?? (item.itemId === 'av_headphones' ? '/game/art/sprites/headphones.png' : item.itemId === 'tw_record_player' ? '/game/art/sprites/record-player.png' : null);
   const [src, setSrc] = useState<string | null>(pack);
   useEffect(() => {
     if (pack) { setSrc(pack); return; }

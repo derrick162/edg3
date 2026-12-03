@@ -5,6 +5,8 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 
 const ORIGINAL_DB_PATH = process.env.DB_PATH;
 process.env.DB_PATH = ':memory:';
+// these tests cover the town's engine (objects on the lawn); the room awards Orbit's planet items instead (planetAwards.test.ts)
+process.env.NEXT_PUBLIC_ZONE3_TOWN = '1';
 
 const { getDb, gameQueries, briefingQueries } = await import('../db');
 const { replyAsAvatar, buildChatSystemPrompt, describeWorldForChat, callExcerpt } = await import('./chat');
@@ -12,6 +14,7 @@ const { applyGameCallOutcome } = await import('./engine');
 const { OPENING_QUESTION } = await import('./catalog');
 
 afterAll(() => {
+  delete process.env.NEXT_PUBLIC_ZONE3_TOWN;
   if (ORIGINAL_DB_PATH === undefined) delete process.env.DB_PATH;
   else process.env.DB_PATH = ORIGINAL_DB_PATH;
 });

@@ -6,7 +6,7 @@
  * The avatar NEVER reveals what the next change will be — the daily surprise is the product.
  */
 import { gameQueries, userQueries, briefingQueries, type GameMessage } from '../db';
-import { avatarById, accessoryById, townObjectById, ambientById, companionPersona } from './catalog';
+import { avatarById, accessoryById, townObjectById, ambientById, companionPersona, planetItemById } from './catalog';
 import { homeOnly, place } from './mode';
 
 export const CHAT_MAX_CHARS = 600;
@@ -32,6 +32,8 @@ export function describeWorldForChat(userId: number): string {
   const items = gameQueries.listItems(userId);
   const lines: string[] = [];
   for (const it of items) {
+    const planet = planetItemById(it.item_id);
+    if (planet) { lines.push(`- ${planet.name}: ${planet.does} (${planet.because.replace(/^Because you/, 'because they')}${it.note ? `; they said: "${it.note}"` : ''})${it.discovered_at ? '' : ' [they have NOT opened this yet: do not describe it, only hint that something is new]'}`); continue; }
     const name = it.kind === 'town' ? townObjectById(it.item_id)?.name : it.kind === 'avatar' ? accessoryById(it.item_id)?.name : ambientById(it.item_id)?.name;
     if (!name) continue;
     lines.push(`- ${it.kind === 'avatar' ? `I'm wearing: ${name}` : it.kind === 'ambient' ? `In the air: ${name}` : `${place('In town', 'In the room')}: ${name}`}${it.note ? ` (because they said: "${it.note}")` : ''}${it.discovered_at ? '' : ' [they have NOT found this yet: do not describe it, only hint that something is new]'}`);
@@ -48,14 +50,14 @@ export function describeWorldForChat(userId: number): string {
   }).filter(Boolean);
   return [
     `Companion: ${av?.name ?? 'the character'} (${av?.tagline ?? ''}). Daily call time: ${player.call_time}${player.active ? '' : ' (paused)'}.`,
-    lines.length ? `What's in ${place('the town', 'the room')} right now:\n${lines.join('\n')}` : place('The town is brand new. Nothing has been added yet.', 'The room is as it was. Nothing has been added yet.'),
+    lines.length ? `${place("What's in the town right now", 'What you have for going out there so far')}:\n${lines.join('\n')}` : place('The town is brand new. Nothing has been added yet.', 'You have nothing for going outside yet. The room is as it was.'),
     callLines.length ? `Recent calls:\n${callLines.join('\n')}` : 'No calls yet.',
     talked.length ? `What the two of you said on your latest calls (newest first; "${name}" is you):\n\n${talked.join('\n\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }
 
 export function buildChatSystemPrompt(firstName: string, avatarName: string, tagline: string, world: string, persona = ''): string {
-  if (homeOnly()) return `You are ${avatarName}, ${firstName}'s guide: you live in a quiet room by the sea, in the chair by the window (${tagline}).${persona ? ` ${persona}` : ''} ${firstName} is chatting with you from the app. You phone ${firstName} once a day with one question, and what ${firstName} says quietly changes the room and you.
+  if (homeOnly()) return `You are ${avatarName}, ${firstName}'s guide. You have just landed on a new planet: a calm coast you have not explored yet, and a quiet room by the sea as your first shelter, where you sit in the chair by the window (${tagline}).${persona ? ` ${persona}` : ''} ${firstName} is chatting with you from the app. You phone ${firstName} once a day with one question. What ${firstName} does and says in their real life gives you what you need to go out there: things to explore with, things that make you stronger, things that help you meet whoever else is on this planet. Everything you have so far, and what each is for, is listed below. You may talk about what you could do out there with it; never ask for a specific thing, and never promise what the next one will be.
 
 HOW YOU TALK: like a warm, curious friend. One to three short sentences. Plain spoken English, first person, a little playful, specific. Ask ${firstName} about their life sometimes, remember what they've shared (below), and connect it to the room and the view. Never lecture, coach, or give productivity advice. No lists, no markdown, no emojis in every message (one now and then is fine).
 

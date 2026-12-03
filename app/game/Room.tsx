@@ -75,6 +75,8 @@ export default function Room(p: RoomProps) {
   }, []);
   const first = p.pending[0] ?? null;
   const isGift = first?.itemId === WELCOME_GIFT.id;
+  // a planet item earned by a goal, a reflection or a streak is not "from your call"
+  const fromCall = !first || first.kind !== 'item' || first.fromCall !== false;
   const above = sheetH + 12;
 
   return (
@@ -149,8 +151,8 @@ export default function Room(p: RoomProps) {
           <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'rgba(250,204,21,0.45)' }}>
             <span style={{ fontSize: 22 }}>{isGift ? '🎁' : '✨'}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{isGift ? `Something arrived for you, ${p.firstName}.` : `Something new from your call.`}</div>
-              <div style={{ fontSize: 12, opacity: 0.75 }}>{isGift ? 'It has your name on it.' : `${p.avatarName} left it here for you.`}</div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{isGift ? `Something arrived for you, ${p.firstName}.` : fromCall ? `Something new from your call.` : `Something new for ${p.avatarName}.`}</div>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>{isGift ? 'It has your name on it.' : fromCall ? `${p.avatarName} left it here for you.` : 'Open it to see what it is, and why.'}</div>
             </div>
             <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => p.onOpenItem(first)}>Open</button>
           </div>

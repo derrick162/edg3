@@ -11,6 +11,7 @@
  * Call content stays here and in the encrypted columns it feeds — never in game_events.
  */
 import { THEMES, FALLBACK_THEME_ID, GENERIC_FOLLOW_UPS, themeById, type Theme } from './catalog';
+import { CALL_ITEMS, CALL_RULE_LINES, isCallItem } from './items';
 
 export interface Interpretation {
   themeId: string;
@@ -22,6 +23,11 @@ export interface Interpretation {
   summary: string;
   /** 'model' when Haiku produced it, 'keywords' when the fallback did. */
   source: 'model' | 'keywords';
+  /**
+   * The room: which of Orbit's planet items this call earns by its rule (lib/game/items.ts), as the model read it:
+   * a slug, 'none' (the model judged nothing fits), or undefined (no model answer; the keyword fallback decides).
+   */
+  item?: string | 'none';
 }
 
 export interface InterpretContext {
@@ -114,6 +120,8 @@ export function fallbackInterpretation(answer: string, ctx: InterpretContext): I
 }
 
 const THEME_LIST = THEMES.filter(t => t.id !== FALLBACK_THEME_ID).map(t => `${t.id} (${t.label}: ${t.keywords.slice(0, 6).join(', ')}…)`).join('\n');
+/** Orbit's call-earned planet items with their rules, for the prompt: slug then what the player must have said. */
+const ITEM_LIST = CALL_ITEMS.map(i => `${i.id}: ${CALL_RULE_LINES[i.id] ?? i.because}`).join('\n');
 
 export function buildInterpretPrompt(answer: string, ctx: InterpretContext): string {
   const asked = [...ctx.askedQuestions, ctx.question].map(q => `- ${q}`).join('\n');
@@ -129,15 +137,18 @@ Themes the game can build from (pick the ONE that best fits what the player genu
 ${THEME_LIST}
 spark (use ONLY if nothing above fits at all)
 
+The guide, Orbit, has just landed on a new planet, and what the player does in real life gives her what she needs out there. Each thing below is earned by ONE rule. Pick the single thing whose rule the player's answer genuinely meets, by what they actually said (not by the question); if none fits, say none. Rules:
+${ITEM_LIST}
+
 Previous themes from earlier calls, most recent first: ${prev}
 Questions already asked (never repeat these):
 ${asked}
 
 Reply with ONLY a JSON object, no prose, exactly this shape:
-{"theme":"<theme id>","echo":"<at most 12 words, in the player's own words, the specific thing they said they love or miss — no quotes, no 'you said'>","nextQuestion":"<ONE warm, specific question for tomorrow's call that builds directly on this answer and nudges toward doing a small version of it; one sentence; ends with ?; under 140 characters; plain words, no em dashes>","summary":"<one or two short sentences posted in the game chat by ${ctx.avatarName ?? 'the player\'s character'}, the player's character in the town, in first person: warmly mention the specific thing they talked about, then a playful, mysterious hint that something in town may be different — NEVER name the object or change, never say 'record player', 'headphones' etc.; under 220 characters; plain words, no em dashes>"}`;
+{"theme":"<theme id>","item":"<one slug from the rules above, or none>","echo":"<at most 12 words, in the player's own words, the specific thing they said they love or miss — no quotes, no 'you said'>","nextQuestion":"<ONE warm, specific question for tomorrow's call that builds directly on this answer and nudges toward doing a small version of it; one sentence; ends with ?; under 140 characters; plain words, no em dashes>","summary":"<one or two short sentences posted in the game chat by ${ctx.avatarName ?? 'the player\'s character'}, the player's character in the town, in first person: warmly mention the specific thing they talked about, then a playful, mysterious hint that something in town may be different — NEVER name the object or change, never say 'record player', 'headphones' etc.; under 220 characters; plain words, no em dashes>"}`;
 }
 
-export function parseInterpretJson(raw: string): { theme?: unknown; echo?: unknown; nextQuestion?: unknown; summary?: unknown } | null {
+export function parseInterpretJson(raw: string): { theme?: unknown; item?: unknown; echo?: unknown; nextQuestion?: unknown; summary?: unknown } | null {
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
@@ -169,7 +180,8 @@ export async function interpretAnswer(
     const summary = typeof parsed.summary === 'string' && parsed.summary.trim().length >= 10
       ? parsed.summary.trim().replace(/—/g, ',').slice(0, 300)
       : fallbackSummary(echo, ctx.avatarName);
-    return { themeId, echo, nextQuestion, summary, source: 'model' };
+    const item = isCallItem(parsed.item) ? parsed.item : typeof parsed.item === 'string' && /^none$/i.test(parsed.item.trim()) ? 'none' : undefined;
+    return { themeId, echo, nextQuestion, summary, source: 'model', item };
   } catch (err) {
     console.error('[game] interpretAnswer failed — using keyword fallback:', err);
     return fallback;

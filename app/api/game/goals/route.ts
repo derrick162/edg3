@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 import { todaysGoals, completeGoal, setGoalPlan, addBonusGoal } from '@/lib/game/goals';
+import { awardPlanetItems } from '@/lib/game/planetAwards';
 
 // GET  /api/game/goals — today's Home goals (from the starter plan) with done flags + the avatar's energy.
 // POST /api/game/goals { goalId, source: 'check' | 'photo', captureId? } — complete a goal (idempotent per day);
@@ -52,5 +53,7 @@ export async function POST(req: NextRequest) {
   }
   const r = completeGoal(user.id, body.goalId, source, refId);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
-  return NextResponse.json({ created: r.created, gained: r.gained, energy: r.energy, goal: r.goal });
+  // a goal can earn Orbit one of her planet items (a category, a streak, a total, the full day): written now, shown as a card
+  const earned = r.created ? awardPlanetItems(user.id).earned : [];
+  return NextResponse.json({ created: r.created, gained: r.gained, energy: r.energy, goal: r.goal, earned });
 }

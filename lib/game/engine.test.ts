@@ -7,6 +7,8 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 
 const ORIGINAL_DB_PATH = process.env.DB_PATH;
 process.env.DB_PATH = ':memory:';
+// these tests cover the town's engine (objects on the lawn); the room awards Orbit's planet items instead (planetAwards.test.ts)
+process.env.NEXT_PUBLIC_ZONE3_TOWN = '1';
 
 const { getDb, gameQueries, briefingQueries, deleteUserData, USER_SCOPED_DELETE_ORDER } = await import('../db');
 const { applyGameCallOutcome, buildWorldState, chooseDelta, assignStorage, STORAGE_BATCH } = await import('./engine');
@@ -14,6 +16,7 @@ const { nextQuestionFor, isDueNow, checkAndInitiateGameCalls } = await import('.
 const { OPENING_QUESTION, themeById } = await import('./catalog');
 
 afterAll(() => {
+  delete process.env.NEXT_PUBLIC_ZONE3_TOWN;
   if (ORIGINAL_DB_PATH === undefined) delete process.env.DB_PATH;
   else process.env.DB_PATH = ORIGINAL_DB_PATH;
 });
@@ -75,7 +78,7 @@ describe('applyGameCallOutcome', () => {
     expect(call.status).toBe('answered');
     expect(call.next_question).toBe('What song would you play first if you picked the guitar back up?');
     const events = getDb().prepare('SELECT event FROM game_events ORDER BY id').all() as Array<{ event: string }>;
-    expect(events.map(e => e.event)).toEqual(['call_answered', 'world_update_applied', 'goal_completed']); // + the Home call goal
+    expect(events.map(e => e.event)).toEqual(['call_answered', 'goal_completed', 'world_update_applied']); // the Home call goal is credited before the items are counted (a streak this call completes counts)
   });
 
   it('is idempotent — a retried call event applies its changes once', async () => {
