@@ -26,7 +26,10 @@ export interface RoomProps {
 }
 
 const glass: React.CSSProperties = { background: 'rgba(12,14,24,0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.12)', color: '#f3ecdf' };
-const clipStyle: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 18%' };
+// the clips show their full width from the top of the screen (Derrick, 2026-12-03: cover cropped Orbit's arms); the strip
+// below them, under the sheet, is a blurred still of the room so the screen stays full
+const clipStyle: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', objectPosition: '50% 0%' };
+const backdropStyle: React.CSSProperties = { position: 'absolute', inset: -40, width: 'calc(100% + 80px)', height: 'calc(100% + 80px)', objectFit: 'cover', filter: 'blur(26px) brightness(0.65)', pointerEvents: 'none' };
 const iconBtn: React.CSSProperties = { ...glass, width: 40, height: 40, borderRadius: 20, display: 'grid', placeItems: 'center', fontSize: 17, cursor: 'pointer', padding: 0 };
 
 export default function Room(p: RoomProps) {
@@ -76,6 +79,7 @@ export default function Room(p: RoomProps) {
     <div style={{ position: 'absolute', inset: 0, background: '#0b1020', overflow: 'hidden' }}>
       {/* the chair loop stays under the getting-up clip, and that clip stays (frozen on its last frame) under the window loop,
           so each next clip dissolves in once it is playing: no cut between poses (Derrick, 2026-12-03: the loop "readjusted her height") */}
+      <img src={ROOM_VIDEO.poster} alt="" aria-hidden style={backdropStyle} />
       {(phase === 'home' || phase === 'walk') && (
         <video key="home" src={ROOM_VIDEO.home} poster={ROOM_VIDEO.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
       )}
