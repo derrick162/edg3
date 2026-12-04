@@ -13,7 +13,8 @@ import HomePanel from './HomePanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
 import { RoomMilestones } from './RoomMilestones';
 import { Icon, Label, ICON, ALL_GOALS_ICON, Bolt } from './GoalIcon';
-import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
+import { pronounsFor } from '@/lib/game/pronouns';
+import { roomVideoFor, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
 import type { AdventureView } from '@/lib/game/adventure';
@@ -99,11 +100,13 @@ export default function Room(p: RoomProps) {
   const fromCall = !first || first.kind !== 'item' || first.fromCall !== false;
   const above = sheetH + 12;
   // "Your 36 (bolt) energy brings her home 6 hours sooner." Energy is never spent (Derrick, 2026-12-03): the more you have, the sooner she is back; the bolt ties it to the number up top
+  const pn = pronounsFor(p.avatarId);
+  const RV = roomVideoFor(p.avatarId);   // this guide's own clips (Orbit's where they have none yet)
   const soonerLine = (min: number, energy: number) => {
-    if (min <= 0 || energy <= 0) return <>Every <Bolt size={12} /> energy point brings her home 10 minutes sooner.</>;
+    if (min <= 0 || energy <= 0) return <>Every <Bolt size={12} /> energy point brings {pn.him} home 10 minutes sooner.</>;
     const h = Math.floor(min / 60), m = min % 60;
     const t = h && m ? `${h} hour${h === 1 ? '' : 's'} ${m} minutes` : h ? `${h} hour${h === 1 ? '' : 's'}` : `${m} minutes`;
-    return <>Your {energy}<Bolt size={12} /> energy brings her home {t} sooner.</>;
+    return <>Your {energy}<Bolt size={12} /> energy brings {pn.him} home {t} sooner.</>;
   };
   // Adventures: while she is out, the room shows her walking the shore instead of the chair, and the window stays shut
   const adv = p.adventure ?? null;
@@ -117,32 +120,32 @@ export default function Room(p: RoomProps) {
     <div style={{ position: 'absolute', inset: 0, background: '#0b1020', overflow: 'hidden' }}>
       {/* the chair loop stays under the getting-up clip, and that clip stays (frozen on its last frame) under the window loop,
           so each next clip dissolves in once it is playing: no cut between poses (Derrick, 2026-12-03: the loop "readjusted her height") */}
-      <img src={away ? ROOM_VIDEO.adventurePoster : ROOM_VIDEO.poster} alt="" aria-hidden style={backdropStyle} />
+      <img src={away ? RV.adventurePoster : RV.poster} alt="" aria-hidden style={backdropStyle} />
       {away && (
-        <video key="away" src={ROOM_VIDEO.adventure} poster={ROOM_VIDEO.adventurePoster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
+        <video key="away" src={RV.adventure} poster={RV.adventurePoster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
       )}
       {!away && (phase === 'home' || phase === 'walk') && (
-        <video key="home" src={ROOM_VIDEO.home} poster={ROOM_VIDEO.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
+        <video key="home" src={RV.home} poster={RV.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
       )}
       {/* the window loop is mounted (buffering, paused on its first frame) as soon as the walk starts, under the walk clip, and is
           played by hand when the walk ends; the walk clip then fades out over it */}
       {!away && phase !== 'home' && !missing.window && (
-        <video key="window" ref={windowRef} src={ROOM_VIDEO.window} muted loop playsInline preload="auto"
+        <video key="window" ref={windowRef} src={RV.window} muted loop playsInline preload="auto"
           onPlaying={() => setShown(v => ({ ...v, window: true }))}
           onTimeUpdate={() => setShown(v => (v.window ? v : { ...v, window: true }))}
           onError={() => setMissing(m => ({ ...m, window: true }))}
           style={{ ...clipStyle, visibility: phase === 'window' ? 'visible' : 'hidden' }} />
       )}
       {!away && phase !== 'home' && !missing.walk && (
-        <video key="walk" src={ROOM_VIDEO.walk} autoPlay muted playsInline preload="auto"
+        <video key="walk" src={RV.walk} autoPlay muted playsInline preload="auto"
           onPlaying={() => setShown(v => ({ ...v, walk: true }))}
           onEnded={() => setPhase('window')}
           onError={() => { setMissing(m => ({ ...m, walk: true })); setPhase('window'); }}
           style={{ ...clipStyle, opacity: shown.walk && !(phase === 'window' && shown.window && !missing.window) ? 1 : 0, transition: 'opacity .45s' }} />
       )}
       {/* warm the other clips so the tap is instant */}
-      {!away && phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
-      {!away && phase === 'home' && !missing.window && <video src={ROOM_VIDEO.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
+      {!away && phase === 'home' && !missing.walk && <video src={RV.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
+      {!away && phase === 'home' && !missing.window && <video src={RV.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
       {!musicMissing && <audio ref={musicRef} src={ROOM_MUSIC} loop preload="none" onError={() => setMusicMissing(true)} />}
       {/* soft shade at the top for the bar, and at the bottom behind the sheet */}
       <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120, background: 'linear-gradient(180deg, rgba(5,8,18,0.55), rgba(5,8,18,0))', pointerEvents: 'none' }} />

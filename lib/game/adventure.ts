@@ -22,10 +22,10 @@ export type StoryLength = 'short' | 'full';
 export interface AdventureType { id: string; /** "the glowing forest" (after "back from") */ label: string; /** the button and card: "Exploring a glowing forest" */ title: string; /** while she is out: the clip is always her walking the coast, so this says where she is walking to */ away: string; /** what the day out is like, for the story */ scene: string; /** the kind of insight it tends to carry */ leans: string }
 
 export const ADVENTURE_TYPES: readonly AdventureType[] = [
-  { id: 'forest', title: 'Exploring a glowing forest', label: 'the glowing forest', away: 'on her way to a glowing forest past the far end of the beach',
+  { id: 'forest', title: 'Exploring a glowing forest', label: 'the glowing forest', away: 'on the way to a glowing forest past the far end of the beach',
     scene: 'You spent the day in a forest where the trees glow faintly from inside, finding your own way in without a path, marking your way back with small stones.',
     leans: 'taking the first step without knowing the way, and trusting that a way back can be marked as you go' },
-  { id: 'garden', title: 'Tending an alien garden', label: 'the garden', away: 'on her way to an old walled garden up the coast',
+  { id: 'garden', title: 'Tending an alien garden', label: 'the garden', away: 'on the way to an old walled garden up the coast',
     scene: 'You spent the day in a walled garden somebody left behind long ago, clearing, watering and tying back plants you do not have names for yet, slow patient work with your hands.',
     leans: 'small daily care adding up, how nothing grows from one big push and everything grows from showing up again' },
   { id: 'flora', title: 'Cataloguing strange flora', label: 'the flora walk', away: 'looking for plants nobody has named yet',
@@ -115,7 +115,7 @@ export type StartResult = { ok: true; view: AdventureView } | { ok: false; error
 export function startAdventure(userId: number, rand: () => number = Math.random, now: Date = new Date(), durationMs = adventureDurationMs()): StartResult {
   const v = adventureStateFor(userId, now);
   if (v.status === 'locked') return { ok: false, error: `Adventures open on day ${ADVENTURE_OPENS_ON_DAY}` };
-  if (v.status === 'out') return { ok: false, error: 'She is already out' };
+  if (v.status === 'out') return { ok: false, error: 'Already out on an adventure' };
   if (v.status === 'back') return { ok: false, error: 'Open the story from the last one first' };
   if (v.status === 'done') return { ok: false, error: 'One adventure a day. Again tomorrow' };
   const t = pickAdventureType(gameQueries.recentAdventureTypes(userId, 1), rand);
@@ -244,7 +244,7 @@ export type StoryResult = { ok: true; id: number; typeId: string; title: string;
 export async function adventureStoryFor(userId: number, reflect?: Reflector, now: Date = new Date()): Promise<StoryResult> {
   const a = gameQueries.latestAdventure(userId);
   if (!a) return { ok: false, error: 'No adventure yet' };
-  if (effectiveEndsAt(a.started_at, a.ends_at, gameQueries.getEnergy(userId)).getTime() > now.getTime()) return { ok: false, error: 'She is still out' };
+  if (effectiveEndsAt(a.started_at, a.ends_at, gameQueries.getEnergy(userId)).getTime() > now.getTime()) return { ok: false, error: 'Still out on an adventure' };
   const t = adventureTypeById(a.type_id) ?? ADVENTURE_TYPES[0];
   let story: AdventureStory | null = null; let fromModel = false;
   const cached = gameQueries.getAdventureStory(userId, a.id);

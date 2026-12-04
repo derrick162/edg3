@@ -13,6 +13,7 @@ import { gameQueries, briefingQueries, userQueries, effectiveTimezone } from '..
 import { place, homeOnly } from './mode';
 import { avatarById, companionPersona, planetItemById } from './catalog';
 import { todaysGoals } from './goals';
+import { proFor } from './pronouns';
 
 /** How many past lines are kept and passed to the model as "never say these again". */
 export const WINDOW_LINE_MEMORY = 8;
@@ -166,7 +167,7 @@ export function windowContextFor(userId: number, angle: string, now: Date = new 
   try { goals = todaysGoals(userId).goals.map(g => ({ text: g.text, done: g.done })); } catch { /* no plan yet */ }
   const mem = gameQueries.getWindowLines(userId);
   const has = homeOnly()
-    ? gameQueries.listItems(userId).flatMap(row => { const p = planetItemById(row.item_id); return p ? [{ name: p.name, does: p.does }] : []; })
+    ? gameQueries.listItems(userId).flatMap(row => { const p = planetItemById(row.item_id); return p ? [{ name: p.name, does: proFor(p.does, gameQueries.getPlayer(userId)?.avatar_id) }] : []; })
     : [];
   return { calls, goals, recentLines: mem.lines, has, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC') };
 }

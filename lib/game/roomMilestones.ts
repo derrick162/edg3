@@ -6,6 +6,7 @@
  */
 import { gameQueries, userQueries, effectiveTimezone } from '../db';
 import { planetItemById } from './catalog';
+import { pro, pronounsFor } from './pronouns';
 import { daysTogether } from './milestones';
 import { POND_GOAL_ID } from './pond';
 import { WELCOME_GIFT_GOAL_ID } from './welcomeGift';
@@ -24,18 +25,18 @@ export const petReady = (onboarded: boolean, days: number, energy: number) => on
 
 const I = (k: string) => `/game/art/icons/${k}.png`;
 export const ROOM_MILESTONES: readonly RoomMilestone[] = [
-  { id: 'meet', title: 'Meet Orbit', about: 'Where it starts. Orbit asks a few questions to get to know you.', how: 'Answer her welcome questions.', icon: I('armchair') },
-  { id: 'pet', title: 'Hatch an alien pet', about: 'Orbit finds an egg on the shore. When it hatches, a small alien friend keeps her company.', how: `Reach day ${PET_DAYS} with Orbit, or ${PET_ENERGY} energy. Hatching costs nothing.`, icon: I('gift') },
+  { id: 'meet', title: 'Meet Orbit', about: 'Where it starts. Orbit asks a few questions to get to know you.', how: 'Answer {his} welcome questions.', icon: I('armchair') },
+  { id: 'pet', title: 'Hatch an alien pet', about: 'Orbit finds an egg on the shore. When it hatches, a small alien friend keeps {him} company.', how: `Reach day ${PET_DAYS} with Orbit, or ${PET_ENERGY} energy. Hatching costs nothing.`, icon: I('gift') },
   { id: 'music', title: 'Unlock new music', about: 'More calm tracks for the room, so you can pick what plays in the background.', how: `Reach ${MUSIC_ENERGY} energy. Your energy is not spent.`, icon: I('sound-on') },
-  { id: 'first_call', title: 'Your first call', about: 'Orbit calls you once a day for a short chat.', how: 'Pick up when she calls, or tap Call me now.', icon: I('calls') },
+  { id: 'first_call', title: 'Your first call', about: 'Orbit calls you once a day for a short chat.', how: 'Pick up when {she} calls, or tap Call me now.', icon: I('calls') },
   { id: 'first_goal', title: 'Your first goal done', about: 'Goals are small things you do in real life. Each one gives Orbit energy.', how: "Tick off any goal on today's list.", icon: I('goal-all') },
   { id: 'first_own_goal', title: 'A goal of your own', about: 'Your list can hold the things that matter to you, in your own words.', how: "Under today's goals, tap Add your own goal.", icon: I('goal-one-line') },
   { id: 'first_reflection', title: 'Your first reflection', about: 'A reflection is a short guided call about one thing, like winding down after work.', how: 'Pick any reflection in the Reflections tab.', icon: I('microphone') },
-  { id: 'first_item', title: 'Your first gift to Orbit', about: 'What you say and do gives Orbit things she needs on her new planet.', how: 'Talk with her and do your goals. Her things live under her name, up top.', icon: I('gift') },
-  { id: 'first_adventure', title: 'Her first adventure', about: 'Orbit heads out along the coast for a few hours to explore.', how: 'From day 2, tap Go on an adventure in the room.', icon: I('goal-long-walk') },
-  { id: 'first_story', title: 'Her first story', about: 'When she gets back, she tells you what she found out there.', how: 'When she is home, tap Hear it.', icon: I('refl-big') },
+  { id: 'first_item', title: 'Your first gift to Orbit', about: 'What you say and do gives Orbit things {she} needs on {his} new planet.', how: 'Talk with {him} and do your goals. {His} things live under {his} name, up top.', icon: I('gift') },
+  { id: 'first_adventure', title: '{His} first adventure', about: 'Orbit heads out along the coast for a few hours to explore.', how: 'From day 2, tap Go on an adventure in the room.', icon: I('goal-long-walk') },
+  { id: 'first_story', title: '{His} first story', about: 'When {she} gets back, {she} tells you what {she} found out there.', how: 'When {she} is home, tap Hear it.', icon: I('refl-big') },
   { id: 'week', title: 'A week with Orbit', about: 'Seven days of getting to know each other.', how: 'Keep coming back. It ticks on its own on day 7.', icon: I('refl-morning') },
-  { id: 'ten_calls', title: 'Ten calls', about: 'Ten conversations with Orbit.', how: 'Pick up ten of her calls, on any days.', icon: I('calls') },
+  { id: 'ten_calls', title: 'Ten calls', about: 'Ten conversations with Orbit.', how: 'Pick up ten of {his} calls, on any days.', icon: I('calls') },
   { id: 'month', title: 'A month with Orbit', about: 'Thirty days together.', how: 'Keep coming back. It ticks on its own on day 30.', icon: I('goal-happy') },
 ];
 
@@ -112,5 +113,8 @@ export function roomMilestonesFor(userId: number): { done: number; total: number
     goalDates: gameQueries.goalLogAll(userId, 5000).map(r => ({ date: r.date, goal_id: r.goal_id })),
     ownGoalOn: local(own[0]), firstItemOn: local(items[0]), adventureStartedOn: local(adv.firstStarted), storyOn: local(adv.firstOpened), petHatchedOn: local(gameQueries.getPet(userId)?.hatched_at), musicOn: local(musicUnlockedAt(userId)),
   });
-  return { done: milestones.filter(m => m.done).length, total: milestones.length, milestones };
+  // the copy is written with {she}/{his} tokens: each guide gets their own words (Orbit she, Vinyl he)
+  const p = pronounsFor(player?.avatar_id);
+  const out = milestones.map(m => ({ ...m, title: pro(m.title, p), about: pro(m.about, p), how: pro(m.how, p), ...(m.progress ? { progress: pro(m.progress, p) } : {}) }));
+  return { done: out.filter(m => m.done).length, total: out.length, milestones: out };
 }

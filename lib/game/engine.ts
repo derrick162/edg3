@@ -8,6 +8,7 @@
  *
  * `buildWorldState` is the read side the game page consumes.
  */
+import { proFor } from './pronouns';
 import { gameQueries, userQueries, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
 import {
   themeById, accessoryById, townObjectById, ambientById, avatarById, FALLBACK_THEME_ID, THEMES, WELCOME_GIFT, giftName,
@@ -225,7 +226,7 @@ export function buildWorldState(userId: number): WorldState {
   const items: WorldStateItem[] = assignStorage(rows.filter(r => AVATAR_ITEMS_ENABLED || r.kind !== 'avatar').flatMap((row): WorldStateItem[] => {
     const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
     const planet = planetItemById(row.item_id);
-    if (planet) return [{ ...base, kind: 'item', themeId: PLANET_THEME_ID, name: planet.name, desc: planet.does, because: planet.because, picture: planetItemPicture(planet.id), group: planet.group, fromCall: row.game_call_id !== null }];
+    if (planet) return [{ ...base, kind: 'item', themeId: PLANET_THEME_ID, name: planet.name, desc: proFor(planet.does, player.avatar_id), because: proFor(planet.because, player.avatar_id), picture: planetItemPicture(planet.id), group: planet.group, fromCall: row.game_call_id !== null }];
     if (row.kind === 'town') {
       const o = townObjectById(row.item_id); if (!o) return [];
       return [{ ...base, name: o.id === WELCOME_GIFT.id ? giftName(firstName) : o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact, place: o.place }];

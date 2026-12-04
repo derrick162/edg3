@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { gameQueries, getDb } from '@/lib/db';
 import { avatarById, isPlayableAvatar } from '@/lib/game/catalog';
+import { homeOnly, guideReady } from '@/lib/game/mode';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
 // POST /api/game/setup — choose an avatar + daily game-call time (and a phone number if the
@@ -30,7 +31,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Your companion needs a phone number to call you' }, { status: 400 });
   }
 
-  const existed = !!gameQueries.getPlayer(user.id);
+  const current = gameQueries.getPlayer(user.id);
+  const existed = !!current;
+  // the room: a new pick must be a guide whose clips are all in (Vinyl waits for his); a player keeps the guide they have
+  if (homeOnly() && !guideReady(avatarId) && current?.avatar_id !== avatarId) return NextResponse.json({ error: 'Pick a guide' }, { status: 400 });
   gameQueries.upsertPlayer(user.id, avatarId, callTime);
   gameQueries.recordEvent(user.id, existed ? 'player_updated' : 'player_setup', { avatar: avatarId });
   return NextResponse.json({ success: true });

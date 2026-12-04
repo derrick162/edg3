@@ -159,7 +159,7 @@ describe('old rows keep rendering beside the new items', () => {
     const id = gameQueries.listItems(1)[0].id;
     const r = await reflectionFor(1, id, async () => { throw new Error('offline'); });
     expect(r?.text).toMatch(/rope and clip/);
-    expect(r?.text).toMatch(/Because you have been with her a whole week/);
+    expect(r?.text).toMatch(/Because you have been with me a whole week/);
     expect(r?.text).not.toMatch(/[—–]/);
     expect(todayFor(1)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });

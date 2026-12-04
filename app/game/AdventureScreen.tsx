@@ -8,12 +8,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Icon, ICON } from './GoalIcon';
-import { ROOM_VIDEO } from '@/lib/game/mode';
+import { roomVideoFor } from '@/lib/game/mode';
 
 type Story = { id: number; title: string; label: string; length: 'short' | 'full'; text: string; insight: string; voiceUrl: string | null; gained: number; energy: number };
 
-export default function AdventureScreen({ name, title, soundOn, onEnergy, onClose }: {
-  name: string; /** "Exploring a glowing forest" */ title: string; soundOn: boolean;
+export default function AdventureScreen({ name, avatarId, title, soundOn, onEnergy, onClose }: {
+  name: string; avatarId?: string; /** "Exploring a glowing forest" */ title: string; soundOn: boolean;
   /** called once with what the first opening earned (0 on a replay) */ onEnergy: (gained: number) => void; onClose: () => void;
 }) {
   const [length, setLength] = useState<'short' | 'full' | null>(null);
@@ -55,7 +55,7 @@ export default function AdventureScreen({ name, title, soundOn, onEnergy, onClos
         .zo-adv-btn small { display: block; font-size: 13px; font-weight: 500; opacity: 0.7; margin-top: 2px; }
         .zo-adv-story { flex: 1; min-height: 0; overflow-y: auto; width: 100%; text-align: left; font-size: 17px; line-height: 1.55; padding: 4px 2px; }
         .zo-adv-story p { margin: 0 0 14px; }`}</style>
-      <video src={ROOM_VIDEO.adventure} poster={ROOM_VIDEO.adventurePoster} autoPlay muted loop playsInline preload="auto" aria-hidden
+      <video src={roomVideoFor(avatarId).adventure} poster={roomVideoFor(avatarId).adventurePoster} autoPlay muted loop playsInline preload="auto" aria-hidden
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: story ? 0.22 : 0.5, transition: 'opacity .6s', filter: story ? 'blur(2px)' : 'none' }} />
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(5,7,15,0.75), rgba(5,7,15,0.35) 40%, rgba(5,7,15,0.9))', pointerEvents: 'none' }} />
       <div className="zo-adv">

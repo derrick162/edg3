@@ -11,8 +11,8 @@
 export function homeOnly(): boolean { return process.env.NEXT_PUBLIC_ZONE3_TOWN !== '1'; }
 
 /**
- * The room starts everyone with one guide, Orbit (Derrick, 2026-12-03: "Orbit is the guide"; a companion of the player's own
- * comes later, once the guide knows them). The town kept its pick-a-companion setup.
+ * The room's first guide, Orbit (Derrick, 2026-12-03: "Orbit is the guide"). Vinyl joins as a second choice once his
+ * room clips are in (`ROOM_GUIDE_IDS` below); until then everyone starts with Orbit. The town kept its pick-a-companion setup.
  */
 export const GUIDE_AVATAR_ID = 'a04';
 /** What the player calls the character at their side: their guide in the room, their companion in the town. */
@@ -32,3 +32,20 @@ export function place(town: string, room: string): string { return homeOnly() ? 
  */
 export const ROOM_MUSIC = '/game/room/music.mp3';
 export const ROOM_VIDEO = { home: '/game/room/home.mp4', walk: '/game/room/window-walk.mp4', window: '/game/room/window.mp4', adventure: '/game/room/adventure.mp4', adventurePoster: '/game/room/adventure.jpg', poster: '/game/room/home.jpg' } as const;
+export type RoomVideoSet = { home: string; poster: string; walk: string; window: string; adventure: string; adventurePoster: string };
+
+/**
+ * Each guide's own room clips (Derrick, 2026-12-03: players may pick Vinyl as their guide). A clip a guide does not have
+ * yet falls back to Orbit's. `ready` means all of the guide's own clips are in: only then do new players see them at sign-up.
+ * Vinyl: his chair loop is in; flip `ready` and add the paths when his window walk, window loop and adventure walk land.
+ */
+const GUIDE_ROOMS: Record<string, { ready: boolean; clips: Partial<RoomVideoSet> }> = {
+  a04: { ready: true, clips: ROOM_VIDEO },   // Orbit
+  a01: { ready: false, clips: { home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg' } },   // Vinyl
+};
+export function roomVideoFor(avatarId: string | null | undefined): RoomVideoSet {
+  return { ...ROOM_VIDEO, ...((avatarId && GUIDE_ROOMS[avatarId]?.clips) || {}) };
+}
+/** The guides a new player can pick in the room, Orbit first. */
+export const ROOM_GUIDE_IDS: readonly string[] = Object.keys(GUIDE_ROOMS).filter(id => GUIDE_ROOMS[id].ready).sort((x, y) => (x === GUIDE_AVATAR_ID ? -1 : y === GUIDE_AVATAR_ID ? 1 : 0));
+export function guideReady(avatarId: string): boolean { return !!GUIDE_ROOMS[avatarId]?.ready; }

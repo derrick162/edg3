@@ -10,6 +10,7 @@ import { gameQueries, userQueries } from '../db';
 import { companionVoice } from './calls';
 import { avatarById, townObjectById, ambientById, accessoryById, companionPersona, planetItemById, type PlanetItem } from './catalog';
 import { place } from './mode';
+import { pro, proFor, pronounsFor, FIRST_PERSON } from './pronouns';
 
 export const REFLECTION_MAX_CHARS = 600;
 
@@ -57,20 +58,26 @@ export const PLANET_GROUP_SENSE: Record<PlanetItem['group'], string> = {
   strength: 'it keeps you strong and steady out there',
   connect: 'it helps you meet the others who live on this planet and spend time with them',
 };
+/** The fallback note's own first-person line per group (an item's `does` is written about the guide, so it cannot be said as "I"). */
+export const PLANET_GROUP_NOW: Record<PlanetItem['group'], string> = {
+  explore: 'Now I can go a little further out and see more of this planet.',
+  strength: 'Now I can keep going out there a little longer.',
+  connect: 'Now I can meet a few more of the others out here.',
+};
 /** The card's reply button for a planet item: fixed and plain (a model-written label read "Tell him I called"). */
 export const PLANET_REPLY: Record<PlanetItem['group'], string> = { explore: 'Go and explore', strength: 'Proud of you', connect: 'Go say hello' };
 
-export function buildPlanetReflectionPrompt(firstName: string, avatarName: string, item: PlanetItem, note: string | null, persona = ''): { system: string; user: string } {
+export function buildPlanetReflectionPrompt(firstName: string, avatarName: string, item: PlanetItem, note: string | null, persona = '', avatarId: string | null = null): { system: string; user: string } {
   const system = `You are ${avatarName}, ${firstName}'s guide. You landed alone on a new planet: a calm coast, a quiet room by the sea as your first shelter, and everything beyond it still unexplored, with others living out there you have not met yet. What ${firstName} does and says in their real life gives you the things you need out there: to explore, to get stronger, and to meet the others. Every one of those things is yours, for your life on this planet, not ${firstName}'s.${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items as items, points, mechanics, "unlocking" or "earning". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
-  const why = note ? `It came from what ${firstName} said on the last call: "${note}". Those are their exact words and may be cut off where they end in "…": never guess the rest, never add a feeling or a meaning they did not say.` : `It came from something ${firstName} did. Their card says, speaking to them: "${item.because}" (so "you" there means ${firstName}, and "her" means you, ${avatarName}). Say it back to them in your own voice: "you ... me", for example "you told me about someone you love".`;
-  const user = `You now have a ${item.name.toLowerCase()}. ${item.does} For you, ${PLANET_GROUP_SENSE[item.group]}. ${why}
+  const why = note ? `It came from what ${firstName} said on the last call: "${note}". Those are their exact words and may be cut off where they end in "…": never guess the rest, never add a feeling or a meaning they did not say.` : `It came from something ${firstName} did. Their card says, speaking to them: "${proFor(item.because, avatarId)}" (so "you" there means ${firstName}, and "${pronounsFor(avatarId).him}" means you, ${avatarName}). Say it back to them in your own voice: "you ... me", for example "you told me about someone you love".`;
+  const user = `You now have a ${item.name.toLowerCase()}. ${proFor(item.does, avatarId)} For you, ${PLANET_GROUP_SENSE[item.group]}. ${why}
 Open casually, like a friend bringing it back up: ${note ? `"Hey, you said" and then what ${firstName} said, lightly and accurately, in your voice (not a formal quote)` : `name what ${firstName} did, lightly, in your voice`}, and thank them in a few words for what it gave you. Then say what YOU can now do out there because of it, in the first person: "Now I can..." or "Now when..., I can...". Never say "you can" about what the thing lets you do; it is yours, not theirs. End with one short warm thought for ${firstName}'s day, not a question about their life. Do not describe where the thing is in the room.`;
   return { system, user };
 }
 
 export function fallbackPlanetReflection(firstName: string, item: PlanetItem, note: string | null): string {
-  const why = note ? `You said "${note}", and that gave me this.` : `${item.because} That gave me this.`;
-  return `I have a ${item.name.toLowerCase()} now, ${firstName}. ${why} ${item.does} The coast is a little less far away today. Thank you.`;
+  const why = note ? `You said "${note}", and that gave me this.` : `${pro(item.because, FIRST_PERSON)} That gave me this.`;
+  return `I have a ${item.name.toLowerCase()} now, ${firstName}. ${why} ${PLANET_GROUP_NOW[item.group]} The coast is a little less far away today. Thank you.`;
 }
 
 /** The reflection column holds the spoken text and, after this marker, the button label the player answers with. */
@@ -126,7 +133,7 @@ async function reflectionOnce(userId: number, itemRowId: number, reflect: Reflec
   const planet = planetItemById(row.item_id);
   const def = planet ? null : row.kind === 'town' ? townObjectById(row.item_id) : row.kind === 'ambient' ? ambientById(row.item_id) : accessoryById(row.item_id);
   if (!planet && !def) return null;
-  const item = planet ? { name: planet.name, desc: planet.does, note: row.note, kind: 'item' } : { name: def!.name, desc: def!.desc, note: row.note, kind: row.kind };
+  const item = planet ? { name: planet.name, desc: proFor(planet.does, gameQueries.getPlayer(userId)?.avatar_id), note: row.note, kind: 'item' } : { name: def!.name, desc: def!.desc, note: row.note, kind: row.kind };
   const user = userQueries.findById(userId);
   const firstName = (user?.name ?? '').split(' ')[0] || 'friend';
   const player = gameQueries.getPlayer(userId);
@@ -134,7 +141,7 @@ async function reflectionOnce(userId: number, itemRowId: number, reflect: Reflec
   let text = planet ? fallbackPlanetReflection(firstName, planet, row.note) : fallbackReflection(firstName, item); let button: string | null = null;
   if (process.env.ANTHROPIC_API_KEY || reflect !== defaultReflector) {
     try {
-      const { system, user: u } = planet ? buildPlanetReflectionPrompt(firstName, avatarName, planet, row.note, companionPersona(player?.avatar_id)) : buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
+      const { system, user: u } = planet ? buildPlanetReflectionPrompt(firstName, avatarName, planet, row.note, companionPersona(player?.avatar_id), player?.avatar_id ?? null) : buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
       const parsed = parseReflectionReply(await reflect(system, u));
       const out = parsed.text.replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
       if (out.length > 20) { text = trimToSentence(out); button = planet ? null : parsed.button; }

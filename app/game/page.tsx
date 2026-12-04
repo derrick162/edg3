@@ -4,6 +4,7 @@
  * Edg3 Game — /game. One screen: set up once (avatar + call time), then your town.
  * The daily phone call is placed by the server; this page only shows what changed.
  */
+import { pronounsFor } from '@/lib/game/pronouns';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -61,7 +62,7 @@ import type { AdventureView } from '@/lib/game/adventure';
 import HatchScreen from './HatchScreen';
 import PetScreen from './PetScreen';
 import type { PetView } from '@/lib/game/petCatalog';
-import { homeOnly, place, GUIDE_AVATAR_ID, roleWord } from '@/lib/game/mode';
+import { homeOnly, place, GUIDE_AVATAR_ID, ROOM_GUIDE_IDS, roleWord } from '@/lib/game/mode';
 import { Bolt, Label, LedgerIcon, ICON } from './GoalIcon';
 /** The room is the experience (Derrick, 2026-12-03); the town comes back with NEXT_PUBLIC_ZONE3_TOWN=1. */
 const ROOM_MODE = homeOnly();
@@ -683,7 +684,7 @@ export default function GamePage() {
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
       {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} items={state.items ?? []} onOpenItem={(it) => openCard(it)} onClose={() => setPanel('none')} />}
       {panel === 'adventure' && state.adventure?.current && (
-        <AdventureScreen name={avatarName} title={state.adventure.current.title} soundOn={soundOn}
+        <AdventureScreen name={avatarName} avatarId={state.player.avatarId} title={state.adventure.current.title} soundOn={soundOn}
           onEnergy={(gained) => { if (gained > 0 && soundOn) playUi('energy'); }}
           onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
       )}
@@ -702,8 +703,8 @@ export default function GamePage() {
         <div role="dialog" aria-label="Where your items are" style={{ position: 'absolute', top: 58, left: 10, zIndex: 15, width: 'min(300px, calc(100% - 20px))' }}>
           <div style={{ marginLeft: 26, width: 0, height: 0, borderLeft: '9px solid transparent', borderRight: '9px solid transparent', borderBottom: '9px solid rgba(20,22,34,0.96)' }} />
           <div style={{ background: 'rgba(20,22,34,0.96)', border: '1px solid var(--z3-energy-border)', borderRadius: 14, padding: '12px 14px', color: '#f3ecdf', boxShadow: '0 10px 30px rgba(0,0,0,0.45)' }}>
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{avatarName} keeps everything you give her.</div>
-            <div style={{ fontSize: 14, opacity: 0.85, lineHeight: 1.4 }}>Tap her name up here any time to see Your items, and what each one lets her do.</div>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{avatarName} keeps everything you give {pronounsFor(state.player.avatarId).him}.</div>
+            <div style={{ fontSize: 14, opacity: 0.85, lineHeight: 1.4 }}>Tap {pronounsFor(state.player.avatarId).his} name up here any time to see Your items, and what each one lets {pronounsFor(state.player.avatarId).him} do.</div>
             <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
               <button type="button" className="btn-secondary" style={{ padding: '7px 12px', fontSize: 13 }} onClick={() => dismissItemsHint(false)}>Got it</button>
               <button type="button" className="btn-primary" style={{ padding: '7px 12px', fontSize: 13 }} onClick={() => dismissItemsHint(true)}>Show me</button>
@@ -949,7 +950,9 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const chosen = PLAYABLE_AVATARS.find(a => a.id === avatarId) ?? PLAYABLE_AVATARS[0];
+  // the room offers the guides whose clips are all in (Orbit, and Vinyl once his land); the town offers its pick of two
+  const choices = ROOM_MODE ? PLAYABLE_AVATARS.filter(a => ROOM_GUIDE_IDS.includes(a.id)).sort((x, y) => ROOM_GUIDE_IDS.indexOf(x.id) - ROOM_GUIDE_IDS.indexOf(y.id)) : PLAYABLE_AVATARS;
+  const chosen = choices.find(a => a.id === avatarId) ?? choices[0] ?? PLAYABLE_AVATARS[0];
 
   const submit = async () => {
     setBusy(true); setErr(null);
@@ -965,11 +968,11 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
     <div style={{ minHeight: '100vh', background: '#0a0a0f', color: 'var(--foreground)', padding: '24px 16px 48px' }}>
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--accent)' }}>Zone 3</div>
-        <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>{ROOM_MODE ? `Meet ${chosen.name}, your guide, ${firstName}.` : `Pick your companion, ${firstName}.`}</h1>
-        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>{ROOM_MODE ? `${chosen.name} will call you once a day with one question. Answer in your own words, and the room changes with you.` : 'Your companion will call you once a day with one question. Answer in your own words. The next time you open this page, something will have changed.'}</p>
+        <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>{ROOM_MODE ? (choices.length > 1 ? `Pick your guide, ${firstName}.` : `Meet ${chosen.name}, your guide, ${firstName}.`) : `Pick your companion, ${firstName}.`}</h1>
+        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>{ROOM_MODE ? `${choices.length > 1 ? 'Your guide' : chosen.name} will call you once a day with one question. Answer in your own words, and the room changes with you.` : 'Your companion will call you once a day with one question. Answer in your own words. The next time you open this page, something will have changed.'}</p>
 
-        {!ROOM_MODE && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 220px))', gap: 14 }}>
-          {PLAYABLE_AVATARS.map(a => (
+        {(!ROOM_MODE || choices.length > 1) && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 220px))', gap: 14 }}>
+          {choices.map(a => (
             <button key={a.id} type="button" onClick={() => setAvatarId(a.id)} aria-pressed={a.id === avatarId}
               style={{ padding: 0, border: a.id === avatarId ? '2px solid var(--accent)' : '2px solid transparent', borderRadius: 14, background: 'var(--card)', cursor: 'pointer', overflow: 'hidden', boxShadow: a.id === avatarId ? '0 0 0 4px rgba(99,102,241,0.25)' : 'none' }}>
               <img src={`/game/avatars/${a.id}.webp`} alt={a.name} width={256} height={256} style={{ width: '100%', height: 'auto', display: 'block' }} loading="lazy" />

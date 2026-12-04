@@ -7,6 +7,7 @@
  * Day N line above carries that. Client-safe, no I/O. Pictures: public/game/daily/dayNN.jpg (square; the ones
  * shipped are placeholders in the room's palette until Derrick's pictures land, same file names).
  */
+import { pronounsFor } from './pronouns';
 export interface DailyOpener {
   /** the line under "Day N": introspective, never a weekday pun */ title: string;
   /** the daily inspiration on the picture, first person */ line: string;
@@ -87,12 +88,10 @@ export function dailyOpener(day: number): DailyOpener {
   return { title: TITLES[i], line: LINES[i], picture: `/game/daily/day${String(i + 1).padStart(2, '0')}.jpg` };
 }
 
-/** How the guide is referred to in the energy ask (the roster has no pronouns; everyone else is "they"). */
-const PRONOUN: Record<string, { subject: string }> = { a01: { subject: 'he' }, a04: { subject: 'she' } };
 
 /** "Help Orbit fill up on energy today, so she can get out to explore and grow." */
 export function energyAsk(avatarId: string, avatarName: string): string {
-  const who = PRONOUN[avatarId]?.subject ?? 'they';
+  const who = pronounsFor(avatarId).she;   // Orbit she, Vinyl he, anyone else they
   return `Help ${avatarName} fill up on energy today, so ${who} can get out to explore and grow.`;
 }
 
