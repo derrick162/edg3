@@ -15,6 +15,7 @@ import { Icon, Label, ICON, ALL_GOALS_ICON } from './GoalIcon';
 import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
+import type { AdventureView } from '@/lib/game/adventure';
 
 export interface RoomProps {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean; active: boolean; callTime: string;
@@ -26,6 +27,8 @@ export interface RoomProps {
   /** ⚡ in the top bar (Derrick, 2026-12-03: energy up top, the guide's row out of the Goals tab); tap for where it came from */ energy: number; onEnergyTap: () => void;
   /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
   /** each increment folds the sheet to its title bar (back from a call: the room, and what arrived, come first) */ foldKey?: number;
+  /** Adventures (Derrick, 2026-12-03): where the guide is; Go sends her out, Story opens what she brought back */
+  adventure?: AdventureView | null; onAdventure: () => void; onAdventureStory: () => void;
 }
 
 const glass: React.CSSProperties = { background: 'rgba(12,14,24,0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.12)', color: '#f3ecdf' };
@@ -91,25 +94,35 @@ export default function Room(p: RoomProps) {
   // a planet item earned by a goal, a reflection or a streak is not "from your call"
   const fromCall = !first || first.kind !== 'item' || first.fromCall !== false;
   const above = sheetH + 12;
+  // Adventures: while she is out, the room shows her walking the shore instead of the chair, and the window stays shut
+  const adv = p.adventure ?? null;
+  const away = adv?.status === 'out';
+  const backAt = adv?.current ? new Date(adv.current.endsAt) : null;
+  const backLabel = backAt && !Number.isNaN(backAt.getTime())
+    ? (backAt.getTime() - Date.now() > 20 * 3_600_000 ? backAt.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : backAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
+    : null;
 
   return (
     <div style={{ position: 'absolute', inset: 0, background: '#0b1020', overflow: 'hidden' }}>
       {/* the chair loop stays under the getting-up clip, and that clip stays (frozen on its last frame) under the window loop,
           so each next clip dissolves in once it is playing: no cut between poses (Derrick, 2026-12-03: the loop "readjusted her height") */}
-      <img src={ROOM_VIDEO.poster} alt="" aria-hidden style={backdropStyle} />
-      {(phase === 'home' || phase === 'walk') && (
+      <img src={away ? ROOM_VIDEO.adventurePoster : ROOM_VIDEO.poster} alt="" aria-hidden style={backdropStyle} />
+      {away && (
+        <video key="away" src={ROOM_VIDEO.adventure} poster={ROOM_VIDEO.adventurePoster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
+      )}
+      {!away && (phase === 'home' || phase === 'walk') && (
         <video key="home" src={ROOM_VIDEO.home} poster={ROOM_VIDEO.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
       )}
       {/* the window loop is mounted (buffering, paused on its first frame) as soon as the walk starts, under the walk clip, and is
           played by hand when the walk ends; the walk clip then fades out over it */}
-      {phase !== 'home' && !missing.window && (
+      {!away && phase !== 'home' && !missing.window && (
         <video key="window" ref={windowRef} src={ROOM_VIDEO.window} muted loop playsInline preload="auto"
           onPlaying={() => setShown(v => ({ ...v, window: true }))}
           onTimeUpdate={() => setShown(v => (v.window ? v : { ...v, window: true }))}
           onError={() => setMissing(m => ({ ...m, window: true }))}
           style={{ ...clipStyle, visibility: phase === 'window' ? 'visible' : 'hidden' }} />
       )}
-      {phase !== 'home' && !missing.walk && (
+      {!away && phase !== 'home' && !missing.walk && (
         <video key="walk" src={ROOM_VIDEO.walk} autoPlay muted playsInline preload="auto"
           onPlaying={() => setShown(v => ({ ...v, walk: true }))}
           onEnded={() => setPhase('window')}
@@ -117,8 +130,8 @@ export default function Room(p: RoomProps) {
           style={{ ...clipStyle, opacity: shown.walk && !(phase === 'window' && shown.window && !missing.window) ? 1 : 0, transition: 'opacity .45s' }} />
       )}
       {/* warm the other clips so the tap is instant */}
-      {phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
-      {phase === 'home' && !missing.window && <video src={ROOM_VIDEO.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
+      {!away && phase === 'home' && !missing.walk && <video src={ROOM_VIDEO.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
+      {!away && phase === 'home' && !missing.window && <video src={ROOM_VIDEO.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
       {!musicMissing && <audio ref={musicRef} src={ROOM_MUSIC} loop preload="none" onError={() => setMusicMissing(true)} />}
       {/* soft shade at the top for the bar, and at the bottom behind the sheet */}
       <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120, background: 'linear-gradient(180deg, rgba(5,8,18,0.55), rgba(5,8,18,0))', pointerEvents: 'none' }} />
@@ -162,6 +175,25 @@ export default function Room(p: RoomProps) {
             <span style={{ display: 'block', fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.6, marginBottom: 3 }}>{p.avatarName}</span>{p.windowLine}
           </div>
         )}
+        {away && (
+          <div style={{ ...glass, padding: '10px 14px', borderRadius: 14, fontSize: 14, lineHeight: 1.4, display: 'flex', alignItems: 'center', gap: 10 }} aria-live="polite">
+            <Icon src={ICON.adventure} size={28} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700 }}>{p.avatarName} is out: {adv!.current!.title.toLowerCase()}.</div>
+              {backLabel && <div style={{ fontSize: 12, opacity: 0.75 }}>Back around {backLabel}.</div>}
+            </div>
+          </div>
+        )}
+        {adv?.status === 'back' && p.view === 'room' && (
+          <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'var(--z3-energy-border)' }}>
+            <Icon src={ICON.adventure} size={30} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{p.avatarName} is back from {adv.current?.label ?? 'an adventure'}.</div>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>There is a story for you.</div>
+            </div>
+            <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={p.onAdventureStory}>Hear it</button>
+          </div>
+        )}
         {first && p.view === 'room' && (
           <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'var(--z3-energy-border)' }}>
             <Icon src={isGift ? ICON.gift : ICON.newFromCall} size={30} />
@@ -172,11 +204,20 @@ export default function Room(p: RoomProps) {
             <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => p.onOpenItem(first)}>Open</button>
           </div>
         )}
-        <div>
-          <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
-            {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
-          </button>
-        </div>
+        {!away && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+              {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
+            </button>
+            {adv && p.view === 'room' && adv.status !== 'back' && (
+              <button type="button" disabled={adv.status === 'locked'} onClick={adv.status === 'done' ? p.onAdventureStory : p.onAdventure}
+                title={adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : undefined}
+                style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: adv.status === 'locked' ? 'default' : 'pointer', opacity: adv.status === 'locked' ? 0.55 : 1 }}>
+                <Label icon={ICON.adventure} size={20}>{adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* the sheet: goals and reflections. A fixed height (Derrick, 2026-12-03): switching tabs must not shrink and regrow it while a tab loads */}

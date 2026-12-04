@@ -585,15 +585,34 @@ Derrick, comparing with Finch: the first open of each day gets its own screen be
 
 **Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).
 
-## 5bd. Adventures: the clip (2026-12-03, feature not built)
+## 5bd. Adventures (2026-12-03, built)
 
-Derrick's next core feature: from a milestone he will pick (for now, day 2), "Go on an adventure" sends the guide out
-into the real world of the planet for about 8 hours, and she comes back with something for the player: a story with an
-insight that ties what the player is going through to what the guide is going through (the day count, how long she
-has known them, that she landed on this planet alone too). Only the clip exists so far: `public/game/room/adventure.mp4`,
-Orbit walking away along the alien shore in her room clothes, 768 x 1344 like the chair clip, 9.3 s, silent, cut at the
-frame where her stride matches the opening (frame comparison) with a six-frame blend, so it loops with no jump; poster
-`adventure.jpg`. Nothing plays it yet.
+From day 2 (the day the player set up the game is day 1; `ADVENTURE_OPENS_ON_DAY`), a "Go on an adventure" button sits
+next to "Look outside the window". Tapping it sends the guide out for 8 hours (`ZONE3_ADVENTURE_MINUTES` shortens it for
+testing; outside production the start route also takes `{ minutes }`). One adventure at a time, one a day.
+
+- **Five adventures, random, never the same as the last:** exploring a glowing forest, tending an alien garden,
+  cataloguing strange flora, following the shore to a tide pool, climbing to a ridge to see where the roads go. Each has
+  a scene and a leaning for its insight (`ADVENTURE_TYPES` in `lib/game/adventure.ts`).
+- **While she is out** the room plays the walking clip (`public/game/room/adventure.mp4`) instead of the chair, the window
+  is closed, and one line says where she is and when she is back ("Orbit is out: tending an alien garden. Back around
+  7:35 PM."). The page refreshes itself when she is due, so the card appears without a reload.
+- **When she is back** a card says "Orbit is back from the garden. There is a story for you." with Hear it. The story
+  screen asks how much time the player has: the short version (about a minute, 120 to 150 words) or the whole story
+  (about three minutes, 380 to 450 words). Both are written once, together, so they carry the same insight.
+- **The story** is in her voice (ElevenLabs, cached per length) with the words on screen and the walking clip faint
+  behind. It says Day N out loud, how long she has known the player, and that she landed on this planet alone that many
+  days ago. It carries one insight that ties something the player actually said on recent calls (or wrote on their
+  list, their own goals included) to her day out there. With nothing to go on, it ties the insight to both of them being
+  new and showing up. It never claims a fact the player did not say. Haiku writes it (strict JSON, cleaned of dashes);
+  if the model is away or answers badly, a written story per adventure stands in, true to the day.
+- **Energy:** opening the story the first time is worth 2 energy (`adventure:<id>` in the goal log; the breakdown line
+  reads "Orbit back from the garden"). After that the button says "Today's story again" until tomorrow.
+- Data: `game_adventures` (story encrypted, two voice clips, in the account deletion order). Routes:
+  `GET/POST /api/game/adventure`, `POST /api/game/adventure/story { length }`, `GET /api/game/adventure/voice`;
+  `/api/game/state` carries `adventure`. Screen: `app/game/AdventureScreen.tsx`. Tests: `lib/game/adventure.test.ts`.
+- The clip: 768 x 1344, 9.3 s, silent, cut where her stride matches the opening with a six-frame blend, poster
+  `adventure.jpg`. It is the tide-pool walk; the other four adventures use the same clip until their own are made.
 
 ## 5bc. Goals of your own, and Finch's categories (2026-12-03)
 

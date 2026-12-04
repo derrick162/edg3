@@ -776,6 +776,22 @@ export function initSchema(db: Database.Database) {
       deleted_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_game_custom_goals_user ON game_custom_goals(user_id);
+    -- Zone3 Adventures (2026-12-03): the guide goes out for hours and comes back with a story. One row per adventure;
+    -- story is encrypted JSON { full, short, insight } written once she is back and the player opens it; the two voice
+    -- clips are cached per length. opened_at = the player has heard it (energy awarded once, via game_goal_log).
+    CREATE TABLE IF NOT EXISTS game_adventures (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id     INTEGER NOT NULL REFERENCES users(id),
+      type_id     TEXT NOT NULL,
+      started_at  TEXT NOT NULL,
+      ends_at     TEXT NOT NULL,
+      story       TEXT,
+      opened_at   TEXT,
+      voice_short BLOB,
+      voice_full  BLOB,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_adventures_user ON game_adventures(user_id);
     -- Edg3 Game photo → town item: one row per (player, capture); the generated cutout lives here
     -- encrypted; tile_x/tile_y is where the quest's stand shows it. status: pending → ready | failed.
     CREATE TABLE IF NOT EXISTS game_photo_items (
@@ -1970,6 +1986,7 @@ export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
   'game_milestones',
   'game_goal_log',
   'game_custom_goals',
+  'game_adventures',
   'game_photo_items',  // FK capture_id → game_captures; delete first
   'game_captures',
   'game_events',
@@ -3804,6 +3821,9 @@ export const episodeQueries = {
 
 /** A player's own goal (Zone3). `text` is decrypted on read. */
 export interface GameCustomGoal { id: number; user_id: number; text: string; icon: string; created_at: string; deleted_at: string | null }
+/** One of the guide's adventures (Zone3). The story and the voice clips are read by their own queries. */
+export interface GameAdventure { id: number; user_id: number; type_id: string; started_at: string; ends_at: string; has_story: 0 | 1; opened_at: string | null; created_at: string }
+const ADVENTURE_COLS = 'id, user_id, type_id, started_at, ends_at, (story IS NOT NULL) AS has_story, opened_at, created_at';
 
 export interface GamePlayer {
   user_id: number;
@@ -3917,6 +3937,30 @@ export const gameQueries = {
   /** Soft delete; true when a live goal of this player was deleted. */
   deleteCustomGoal: (userId: number, id: number): boolean =>
     getDb().prepare("UPDATE game_custom_goals SET deleted_at = datetime('now') WHERE id = ? AND user_id = ? AND deleted_at IS NULL").run(id, userId).changes > 0,
+  // ── adventures (Zone3, 2026-12-03) ──
+  createAdventure: (userId: number, typeId: string, startedAt: string, endsAt: string): number =>
+    Number(getDb().prepare('INSERT INTO game_adventures (user_id, type_id, started_at, ends_at) VALUES (?, ?, ?, ?)').run(userId, typeId, startedAt, endsAt).lastInsertRowid),
+  /** The newest adventure (any state). */
+  latestAdventure: (userId: number): GameAdventure | undefined =>
+    getDb().prepare(`SELECT ${ADVENTURE_COLS} FROM game_adventures WHERE user_id = ? ORDER BY id DESC LIMIT 1`).get(userId) as GameAdventure | undefined,
+  getAdventure: (userId: number, id: number): GameAdventure | undefined =>
+    getDb().prepare(`SELECT ${ADVENTURE_COLS} FROM game_adventures WHERE id = ? AND user_id = ?`).get(id, userId) as GameAdventure | undefined,
+  /** Type ids of the last `n` adventures, newest first (so the next one is never the same as the last). */
+  recentAdventureTypes: (userId: number, n = 1): string[] =>
+    (getDb().prepare('SELECT type_id FROM game_adventures WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, n) as Array<{ type_id: string }>).map(r => r.type_id),
+  countAdventures: (userId: number): number => (getDb().prepare('SELECT COUNT(*) n FROM game_adventures WHERE user_id = ?').get(userId) as { n: number }).n,
+  /** The story, decrypted JSON text, or null before it is written. */
+  getAdventureStory: (userId: number, id: number): string | null => {
+    const r = getDb().prepare('SELECT story FROM game_adventures WHERE id = ? AND user_id = ?').get(id, userId) as { story: string | null } | undefined;
+    return r?.story ? safeDecryptField(r.story, 'game_adventures.story') : null;
+  },
+  setAdventureStory: (userId: number, id: number, json: string): void => { getDb().prepare('UPDATE game_adventures SET story = ? WHERE id = ? AND user_id = ?').run(encryptField(json), id, userId); },
+  /** True the first time (the energy is awarded once on that). */
+  markAdventureOpened: (userId: number, id: number): boolean =>
+    getDb().prepare("UPDATE game_adventures SET opened_at = datetime('now') WHERE id = ? AND user_id = ? AND opened_at IS NULL").run(id, userId).changes > 0,
+  getAdventureVoice: (userId: number, id: number, length: 'short' | 'full'): Buffer | null =>
+    ((getDb().prepare(`SELECT voice_${length} v FROM game_adventures WHERE id = ? AND user_id = ?`).get(id, userId) as { v: Buffer | null } | undefined)?.v ?? null),
+  setAdventureVoice: (userId: number, id: number, length: 'short' | 'full', bytes: Buffer): void => { getDb().prepare(`UPDATE game_adventures SET voice_${length} = ? WHERE id = ? AND user_id = ?`).run(bytes, id, userId); },
   /** For the companion card: calls answered, goals done, and when the companion was set up. */
   getGarden: (userId: number): { planted_at: string | null; note: string | null } | undefined => {
     const r = getDb().prepare('SELECT garden_planted_at, garden_note FROM game_players WHERE user_id = ?').get(userId) as { garden_planted_at: string | null; garden_note: string | null } | undefined;

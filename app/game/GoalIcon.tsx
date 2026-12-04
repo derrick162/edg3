@@ -106,6 +106,8 @@ export function InlineIcon({ src, size = 24 }: { src: string; size?: number }) {
  * Same files, same look; the names are the ones in design/icons/ICON-AUDIT.md.
  */
 export const ICON = {
+  /** Adventures (2026-12-03): the guide's day out, the boots of the long-walk goal */
+  adventure: '/game/art/icons/goal-long-walk.png',
   energyBolt: '/game/art/icons/energy-bolt.png',   // ⚡ in the top bar
   calls: '/game/art/icons/calls.png',              // the handset: calls, Call me now, an answered call
   chat: '/game/art/icons/chat.png',                // the speech bubble
@@ -205,7 +207,7 @@ export function ChipLabel({ id, emoji, children }: { id: string; emoji: string; 
 
 /** A row of the energy breakdown: the goal's icon, the gift, the microphone for a reflection; the emoji where no icon exists (pond, letters, milestones, adjustments). */
 export function LedgerIcon({ kind, goalId, icon, emoji, size = 24 }: { kind?: string; goalId?: string; /** a player's own goal: the icon they picked */ icon?: string; emoji: string; size?: number }) {
-  const src = icon || (kind === 'goal' && goalId ? goalIconSrc(goalId) : kind === 'gift' ? ICON.gift : kind === 'reflection' ? ICON.microphone : undefined);
+  const src = icon || (kind === 'goal' && goalId ? goalIconSrc(goalId) : kind === 'gift' ? ICON.gift : kind === 'reflection' ? ICON.microphone : kind === 'adventure' ? goalIconSrc('long_walk') : undefined);
   if (!src) return <span aria-hidden="true" style={{ fontSize: size * 0.75, width: size, textAlign: 'center', flex: 'none' }}>{emoji}</span>;
   return <Icon src={src} size={size} />;
 }

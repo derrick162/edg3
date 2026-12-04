@@ -12,9 +12,10 @@ import { milestoneById } from './milestones';
 import { avatarById } from './catalog';
 import { POND_GOAL_ID, pondEnergy } from './pond';
 import { WELCOME_GIFT_ENERGY, WELCOME_GIFT_GOAL_ID } from './welcomeGift';
+import { ADVENTURE_ENERGY, ADVENTURE_GOAL_PREFIX, adventureTypeById } from './adventure';
 
 /** `kind` + `goalId` (2026-12-03) let the panel draw the silver-and-copper icon; `emoji` stays as the fallback. */
-export type LedgerKind = 'goal' | 'pond' | 'letter' | 'gift' | 'reflection' | 'milestone' | 'adjust';
+export type LedgerKind = 'goal' | 'pond' | 'letter' | 'gift' | 'reflection' | 'adventure' | 'milestone' | 'adjust';
 export interface LedgerEntry { date: string; emoji: string; label: string; amount: number; kind: LedgerKind; goalId?: string; /** a player's own goal: the icon they picked */ icon?: string }
 export interface EnergyLedger { balance: number; earned: number; spent: number; entries: LedgerEntry[] }
 
@@ -31,6 +32,10 @@ export function energyLedger(userId: number): EnergyLedger {
       entries.push({ kind: 'letter', date: r.date, emoji: '✉️', label: `A letter from ${l?.friend_name ?? 'a friend'}`, amount: LETTER_ENERGY });
     } else if (r.goal_id === WELCOME_GIFT_GOAL_ID) {
       entries.push({ kind: 'gift', date: r.date, emoji: '🎁', label: `Your welcome gift from ${companion}`, amount: WELCOME_GIFT_ENERGY });
+    } else if (r.goal_id.startsWith(ADVENTURE_GOAL_PREFIX)) {
+      const adv = gameQueries.getAdventure(userId, Number(r.goal_id.slice(ADVENTURE_GOAL_PREFIX.length)));
+      const t = adv ? adventureTypeById(adv.type_id) : undefined;
+      entries.push({ kind: 'adventure', date: r.date, emoji: '🥾', label: `${companion} back from ${t?.label ?? 'an adventure'}`, amount: ADVENTURE_ENERGY });
     } else if (r.goal_id.startsWith('reflection:')) {
       const ref = reflectionById(r.goal_id.slice('reflection:'.length)); if (!ref) continue;
       entries.push({ kind: 'reflection', date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });

@@ -31,4 +31,4 @@ export function place(town: string, room: string): string { return homeOnly() ? 
  * guide's voice. Only music Derrick made or licensed goes here (the repo is public). No file, no music.
  */
 export const ROOM_MUSIC = '/game/room/music.mp3';
-export const ROOM_VIDEO = { home: '/game/room/home.mp4', walk: '/game/room/window-walk.mp4', window: '/game/room/window.mp4', poster: '/game/room/home.jpg' } as const;
+export const ROOM_VIDEO = { home: '/game/room/home.mp4', walk: '/game/room/window-walk.mp4', window: '/game/room/window.mp4', adventure: '/game/room/adventure.mp4', adventurePoster: '/game/room/adventure.jpg', poster: '/game/room/home.jpg' } as const;

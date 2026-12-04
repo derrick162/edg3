@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { buildWorldState } from '@/lib/game/engine';
+import { adventureStateFor } from '@/lib/game/adventure';
 
 // GET /api/game/state — the player's world: avatar + items + undiscovered count + call history.
 // ?visit=1 marks a real visit (page load): touches last_seen_at and records the return analytics
@@ -21,5 +22,7 @@ export async function GET(req: NextRequest) {
     hasPhone: !!user.phone_number,
     firstName: (user.name || '').split(' ')[0] || user.name,
     timezone: user.timezone,
+    // Zone3 Adventures (2026-12-03): the guide's day out, additive, room only
+    adventure: state.player ? adventureStateFor(user.id) : null,
   });
 }
