@@ -44,7 +44,7 @@ export type RoomVideoSet = { home: string; poster: string; walk: string; window:
 type AdventureClip = { src: string; poster: string };
 const GUIDE_ROOMS: Record<string, { ready: boolean; clips: Partial<RoomVideoSet>; byType?: Record<string, AdventureClip> }> = {
   a04: { ready: true, clips: ROOM_VIDEO, byType: { forest: { src: '/game/room/adventure-forest.mp4', poster: '/game/room/adventure-forest.jpg' } } },   // Orbit
-  a01: { ready: true, clips: { home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg', walk: '/game/room/vinyl/window-walk.mp4', window: '/game/room/vinyl/window.mp4', adventure: '/game/room/vinyl/adventure.mp4', adventurePoster: '/game/room/vinyl/adventure.jpg' } },   // Vinyl (his forest walk is coming)
+  a01: { ready: true, clips: { home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg', walk: '/game/room/vinyl/window-walk.mp4', window: '/game/room/vinyl/window.mp4', adventure: '/game/room/vinyl/adventure.mp4', adventurePoster: '/game/room/vinyl/adventure.jpg' }, byType: { forest: { src: '/game/room/vinyl/adventure-forest.mp4', poster: '/game/room/vinyl/adventure-forest.jpg' } } },   // Vinyl
 };
 /** The clip for one adventure: its own clip for this guide when there is one, else the guide's shore walk. */
 export function adventureClipFor(avatarId: string | null | undefined, typeId: string | null | undefined): AdventureClip {

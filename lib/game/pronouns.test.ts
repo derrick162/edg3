@@ -57,10 +57,10 @@ describe('room clips per guide', () => {
     expect(roomVideoFor('a01')).toEqual({ home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg', walk: '/game/room/vinyl/window-walk.mp4', window: '/game/room/vinyl/window.mp4', adventure: '/game/room/vinyl/adventure.mp4', adventurePoster: '/game/room/vinyl/adventure.jpg' });
     expect(roomVideoFor('nobody')).toEqual(ROOM_VIDEO);
   });
-  it('the forest has its own walk for Orbit; every other adventure, and Vinyl until his forest lands, walks the shore', () => {
+  it('the forest has its own walk for each guide; every other adventure walks the shore', () => {
     expect(adventureClipFor('a04', 'forest')).toEqual({ src: '/game/room/adventure-forest.mp4', poster: '/game/room/adventure-forest.jpg' });
     expect(adventureClipFor('a04', 'garden')).toEqual({ src: ROOM_VIDEO.adventure, poster: ROOM_VIDEO.adventurePoster });
-    expect(adventureClipFor('a01', 'forest').src).toBe('/game/room/vinyl/adventure.mp4');
+    expect(adventureClipFor('a01', 'forest')).toEqual({ src: '/game/room/vinyl/adventure-forest.mp4', poster: '/game/room/vinyl/adventure-forest.jpg' });
     expect(adventureClipFor('a01', null).src).toBe('/game/room/vinyl/adventure.mp4');
   });
   it('sign-up offers Orbit first, then Vinyl now that his clips are in', () => {
