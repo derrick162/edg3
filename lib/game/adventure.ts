@@ -6,6 +6,7 @@
  * known them that many days, and she landed on this planet alone. The adventure type is random, never the same as the
  * last. Coming back is worth ADVENTURE_ENERGY, once, when the story is opened.
  */
+import { whenSaid, dayAwareRule } from './dayAware';
 import { gameQueries, userQueries, effectiveTimezone, type GameAdventure } from '../db';
 import { avatarById, companionPersona } from './catalog';
 import { playerLinesFromTranscript, timeOfDayFor } from './windowLine';
@@ -169,6 +170,8 @@ export interface StoryContext {
   firstName: string; avatarName: string; persona: string; day: number; type: AdventureType; timeOfDay: string;
   calls: Array<{ date: string; question: string; said: string[] }>;
   goals: Array<{ text: string; done: boolean; custom?: boolean }>;
+  /** the player's local date, YYYY-MM-DD */
+  today?: string;
 }
 
 export function storyContextFor(userId: number, adventure: GameAdventure, now: Date = new Date()): StoryContext {
@@ -182,7 +185,7 @@ export function storyContextFor(userId: number, adventure: GameAdventure, now: D
   try { goals = todaysGoals(userId).goals.map(g => ({ text: g.text, done: g.done, ...(g.custom ? { custom: true } : {}) })); } catch { /* no plan yet */ }
   return {
     firstName: (user?.name ?? '').split(' ')[0] || 'friend', avatarName: (player && avatarById(player.avatar_id)?.name) || 'your guide', persona: companionPersona(player?.avatar_id),
-    day: daysTogetherFor(userId, now), type: adventureTypeById(adventure.type_id) ?? ADVENTURE_TYPES[0], timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC'), calls, goals,
+    day: daysTogetherFor(userId, now), type: adventureTypeById(adventure.type_id) ?? ADVENTURE_TYPES[0], timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC'), calls, goals, today: todayFor(userId),
   };
 }
 
@@ -190,7 +193,7 @@ export function buildAdventureStoryPrompt(ctx: StoryContext): { system: string; 
   const { firstName, avatarName, day } = ctx;
   const system = `You are ${avatarName}, ${firstName}'s guide. You live in a quiet room by the sea on a planet you landed on alone, ${day === 1 ? 'today' : `${day} days ago`}, the same day ${firstName} and you first met. ${ctx.persona} You speak plainly and warmly, like a friend, in the first person. Never use an em dash or a semicolon. Never call yourself an avatar or a character. Never promise to remember, note, follow up or call. Never state anything about ${firstName}'s life that they did not tell you; if you know little, say little.`;
   const calls = ctx.calls.length
-    ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
+    ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.today ? `${dayAwareRule(firstName, ctx.today)}\n` : ''}${ctx.calls.map(c => `- ${ctx.today ? whenSaid(c.date, ctx.today) : c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
     : `You have not had a real phone call with ${firstName} yet, so you know almost nothing about their days. Do not invent anything they said.`;
   const goals = ctx.goals.length ? `Their list today: ${ctx.goals.map(g => `${g.text}${g.custom ? ' (a goal they wrote themselves)' : ''}${g.done ? ' (done)' : ''}`).join('; ')}.` : '';
   const user = [

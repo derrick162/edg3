@@ -23,6 +23,8 @@ export interface GamePromptOpts {
   isFirstGameCall: boolean;
   /** Short echo of yesterday's answer, if any — lets Edge connect the thread in one line. */
   previousEcho?: string | null;
+  /** when the last call was, e.g. "yesterday (Wednesday, December 2)" (it is not always yesterday) */
+  previousEchoWhen?: string;
   /** A fresh question from another theme, used when the player wants to talk about something else. */
   altQuestion?: string;
   /** True when the last few calls were all on the same theme: the opener offers a change of subject. */
@@ -113,7 +115,7 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
   const { firstName, avatarName, dateStr, question, previousEcho, persona, guide } = opts;
   const opener = buildGameOpener(opts);
   const prevLine = previousEcho
-    ? `\nYESTERDAY: ${firstName} told you about "${previousEcho}". If it fits, refer back to it once, mid-call, in one short clause in your own words; never read it out as written, and never open the call with it.\n`
+    ? `\nLAST CALL (${opts.previousEchoWhen ?? 'yesterday'}): ${firstName} told you about "${previousEcho}". If it fits, refer back to it once, mid-call, in one short clause in your own words; never read it out as written, and never open the call with it. Time words in it belong to that day: "tomorrow" said yesterday means today, and a plan for a day that has passed is over, so ask how it went rather than calling it upcoming.\n`
     : '';
   const alt = opts.altQuestion ?? null;
   const closingStyle = closingStyleFor(opts.callCount ?? 0);

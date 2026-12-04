@@ -12,6 +12,8 @@
  * the world as it was. AUTO_CALLS_PAUSED (the briefing kill switch) does not gate it; players
  * opt in explicitly and can pause from the game.
  */
+import { whenSaid } from './dayAware';
+import { todayFor } from './goals';
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
 import { initiateCall, VOICES_11LABS, type CallTuning } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
@@ -151,12 +153,13 @@ function recentClosingsFor(userId: number, history: { status: string; briefing_i
   } catch { return []; } // never block a call over this
 }
 
-function previousEchoFor(userId: number): string | null {
+function previousEchoFor(userId: number): { note: string; date: string } | null {
   const calls = gameQueries.recentCalls(userId, 5);
   const last = calls.find(c => c.status === 'answered');
   if (!last) return null;
   // listItems decrypts notes; pick the one written by the last answered call.
-  return gameQueries.listItems(userId).find(i => i.game_call_id === last.id && i.note)?.note ?? null;
+  const note = gameQueries.listItems(userId).find(i => i.game_call_id === last.id && i.note)?.note ?? null;
+  return note ? { note, date: last.call_date } : null;
 }
 
 /**
@@ -186,11 +189,13 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const firstName = user.name.split(' ')[0] || user.name;
   const dateStr = ttsSafeDate(new Date(new Date().toLocaleString('en-US', { timeZone: timezone })));
   const isFirstGameCall = !history.some(c => c.status === 'answered');
-  const previousEcho = isFirstGameCall ? null : previousEchoFor(userId);
+  const echo = isFirstGameCall ? null : previousEchoFor(userId);
+  const previousEcho = echo?.note ?? null;
+  const previousEchoWhen = echo ? whenSaid(echo.date, todayFor(userId)) : undefined;
   const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
   const offerNewTopic = q.sameTopicStreak >= SAME_TOPIC_OFFER_AFTER;
   const topicLabel = q.themeId ? (themeById(q.themeId)?.label ?? q.themeId) : null;
-  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history) };
+  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, previousEchoWhen, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history) };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 

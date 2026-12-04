@@ -12,7 +12,8 @@
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone } from '../db';
 import { place, homeOnly } from './mode';
 import { avatarById, companionPersona, planetItemById } from './catalog';
-import { todaysGoals } from './goals';
+import { todaysGoals, todayFor } from './goals';
+import { whenSaid, dayAwareRule } from './dayAware';
 import { proFor } from './pronouns';
 
 /** How many past lines are kept and passed to the model as "never say these again". */
@@ -76,6 +77,8 @@ export interface WindowLineContext {
   angle: string;
   /** 'morning' | 'afternoon' | 'evening' | 'night' in the player's own time */
   timeOfDay: string;
+  /** the player's local date, YYYY-MM-DD (so "tomorrow" from yesterday's call reads as today) */
+  today?: string;
 }
 
 export function timeOfDayFor(now: Date, timeZone: string): string {
@@ -88,7 +91,7 @@ export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx
   const system = `You are ${avatarName}, ${firstName}'s ${place('companion who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you. You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
   const fresh = ctx.calls.length === 0;
   const calls = !fresh
-    ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
+    ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${ctx.today ? whenSaid(c.date, ctx.today) : c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
     : `You have not had a real phone call with ${firstName} yet. This is a brand-new start: you have no shared past, no earlier talks, nothing they "said before". Never refer to anything they told you or that you noticed earlier. Look forward instead: being glad they are here, your first call, what is ahead.`;
   const goals = ctx.goals.length ? `Today's list: ${ctx.goals.map(g => `${g.text}${g.done ? ' (done)' : ''}`).join('; ')}.` : '';
   const has = ctx.has?.length
@@ -96,7 +99,8 @@ export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx
     : '';
   const never = ctx.recentLines.length ? `You have already said these at this window; do not repeat them or their idea:\n${ctx.recentLines.map(l => `- "${l}"`).join('\n')}` : '';
   const user = [
-    `It is ${ctx.timeOfDay}. You and ${firstName} are looking out of the window together.`,
+    `It is ${ctx.timeOfDay}${ctx.today ? ` on ${whenSaid(ctx.today, ctx.today).replace(/^today \((.*)\)$/, '$1')}` : ''}. You and ${firstName} are looking out of the window together.`,
+    !fresh && ctx.today ? dayAwareRule(firstName, ctx.today) : '',
     calls, goals, has, never,
     fresh
       ? `Say one thing, from this angle: ${ctx.angle}. Warm, in your own voice, about what is ahead rather than anything past. It may be simple ("I am glad you are here") or a little deeper, as long as it is forward-looking. Only the spoken words.`
@@ -169,7 +173,7 @@ export function windowContextFor(userId: number, angle: string, now: Date = new 
   const has = homeOnly()
     ? gameQueries.listItems(userId).flatMap(row => { const p = planetItemById(row.item_id); return p ? [{ name: p.name, does: proFor(p.does, gameQueries.getPlayer(userId)?.avatar_id) }] : []; })
     : [];
-  return { calls, goals, recentLines: mem.lines, has, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC') };
+  return { calls, goals, recentLines: mem.lines, has, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC'), today: todayFor(userId) };
 }
 
 /** One new spoken line for the window, remembered so the next press gets a different one. */
