@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { POND_COLS, POND_LIVES, POND_MAX_LEVEL, pondLevel, padCentres, padAt, type PondLevelDef } from '@/lib/game/pond';
-import { playUi } from '@/lib/game/sfx';
+import { playUi, buzzEnergy } from '@/lib/game/sfx';
 
 interface Status { playedToday: boolean; todayLevel: number | null; best: number; energy: number }
 interface BankResult { created: boolean; level: number; gained: number; energy: number }
@@ -175,6 +175,7 @@ export default function PondGame({ soundOn, onClose }: { soundOn: boolean; onClo
       if (run.row === 0) { // crossed!
         run.crossed += 1;
         if (soundOn) playUi('energy');
+        if (!statusRef.current?.playedToday) buzzEnergy();   // a level crossed on the day's first run is +1 energy; practice runs earn nothing
         say(`Level ${run.level} crossed! +1 ⚡`);
         if (run.level >= POND_MAX_LEVEL) { void endRun(run); return; }
         run.level += 1; run.def = pondLevel(run.level); run.t = 0;

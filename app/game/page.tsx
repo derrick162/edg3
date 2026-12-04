@@ -12,7 +12,7 @@ import { townObjectById, PLAYABLE_AVATARS, WELCOME_GIFT, WELCOME_GIFT_DELAY_MS }
 import type { WorldState, WorldStateItem } from '@/lib/game/engine';
 import type { CanvasTownItem } from './GameCanvas';
 import { drawObject } from './GameCanvas';
-import { ensureAudio, setMuted, startBed, playLoop, playUi, type BedHandle } from '@/lib/game/sfx';
+import { ensureAudio, setMuted, startBed, playLoop, playUi, buzzEnergy, type BedHandle } from '@/lib/game/sfx';
 import type { AmbientBed, ObjectSprite, ParticleKind } from '@/lib/game/catalog';
 import { hasFittedVariant } from '@/lib/game/avatarSprite';
 
@@ -136,6 +136,7 @@ export default function GamePage() {
     if (ROOM_MODE) setFoldKey(k => k + 1);   // the room behind the after-call screen: sheet folded, what arrived in view
     // the chime needs the browser's audio; if it is still locked, play it on the first tap
     playUi('energy');
+    if (to > from) buzzEnergy();   // waits for the first tap when the page has just loaded
     window.setTimeout(() => { if (!audioReady()) window.addEventListener('pointerdown', () => playUi('energy'), { once: true }); }, 300);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.calls?.[0]?.id, state?.calls?.[0]?.status, state?.player?.energy]);
@@ -350,7 +351,7 @@ export default function GamePage() {
       const res = await fetch('/api/game/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id, kind: item.kind }) });
       const j = res.ok ? await res.json() as { discovered: boolean; gained?: number; energy?: number } : null;
       // the welcome gift carries the first ⚡: the same chime as a goal ticked off at Home, and a note
-      if (j && (j.gained ?? 0) > 0) { if (soundOn) playUi('energy'); showToast(`+${j.gained} ⚡ from your welcome gift. You have ${j.energy} now.`, 7000); }
+      if (j && (j.gained ?? 0) > 0) { if (soundOn) playUi('energy'); buzzEnergy(); showToast(`+${j.gained} ⚡ from your welcome gift. You have ${j.energy} now.`, 7000); }
     } catch { /* best effort */ }
     if (item.kind === 'town') void load(false); // the server decides when a found batch moves into storage
   }, [soundOn, load, showToast]);
@@ -677,7 +678,7 @@ export default function GamePage() {
       {panel === 'capture' && (
         <CaptureModal onClose={() => { setPanel(captureGoal ? 'home' : 'none'); setCaptureGoal(null); }} onShowList={() => setPanel('captures')} goal={captureGoal}
           onSaved={(kind, questStarted, goalDone) => {
-            if (goalDone) { playUi('energy'); showToast(`Goal done: +${goalDone.gained} ⚡ (${goalDone.energy} total)${questStarted && !ROOM_MODE ? '. Creating your town item…' : ''}`, 6000); setHomeKey(k => k + 1); void load(false); setCaptureGoal(null); setPanel('home'); }
+            if (goalDone) { playUi('energy'); if (goalDone.gained > 0) buzzEnergy(); showToast(`Goal done: +${goalDone.gained} ⚡ (${goalDone.energy} total)${questStarted && !ROOM_MODE ? '. Creating your town item…' : ''}`, 6000); setHomeKey(k => k + 1); void load(false); setCaptureGoal(null); setPanel('home'); }
             else { showToast(questStarted && !ROOM_MODE ? 'Creating your town item… you can keep playing.' : kind === 'photo' ? 'Photo saved to your album.' : 'Video saved to your album.', 6000); setPanel('captures'); }
             if (soundOn) playUi('discover');
           }} />
@@ -686,7 +687,7 @@ export default function GamePage() {
       {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} items={state.items ?? []} onOpenItem={(it) => openCard(it)} onClose={() => setPanel('none')} />}
       {panel === 'adventure' && state.adventure?.current && (
         <AdventureScreen name={avatarName} avatarId={state.player.avatarId} typeId={state.adventure.current.typeId} title={state.adventure.current.title} soundOn={soundOn}
-          onEnergy={(gained) => { if (gained > 0 && soundOn) playUi('energy'); }}
+          onEnergy={(gained) => { if (gained > 0) { if (soundOn) playUi('energy'); buzzEnergy(); } }}
           onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }}
           onArchived={() => { setPanel('none'); void load(false); showToast(`Story archived. Tap ${avatarName}, then Adventures, to read it again.`); }} />
       )}
@@ -758,7 +759,7 @@ export default function GamePage() {
         </div>
       )}
       {panel === 'door' && <DoorPanel onClose={() => setPanel('none')} avatarName={avatarName} firstName={state.firstName} mode={doorMode} speak={speak} stopVoice={stopVoice}
-        onEnergy={(gained, total) => { showToast(`+${gained} ⚡ for a letter from a friend (${total} total)`, 6000); }} onChanged={() => { void load(false); }} />}
+        onEnergy={(gained, total) => { buzzEnergy(); showToast(`+${gained} ⚡ for a letter from a friend (${total} total)`, 6000); }} onChanged={() => { void load(false); }} />}
       {panel === 'milestones' && <MilestonesPanel onClose={() => setPanel('none')} avatarName={avatarName} onDoor={() => { setDoorMode('invite'); setPanel('door'); }} onGarden={() => { void loadGarden(); goToGarden(); }} onTree={() => { setPanel('none'); setTreeOpen(true); void load(false); }} onEnergy={() => { void load(false); void loadGarden(); }} onTravel={() => { setPanel('none'); setVisiting(HARBOUR); showToast(`${avatarName} walks you out along the shore road. Welcome to the Harbour.`, 6000); }} />}
       {knock && (() => { const av = avatarById(knock); return (
         <Modal onClose={() => setKnock(null)} title={av?.name ?? 'A neighbour'}>

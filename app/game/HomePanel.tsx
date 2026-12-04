@@ -6,7 +6,7 @@
  * Completing a goal earns energy once per day; the list resets at midnight in the player's timezone.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { playUi } from '@/lib/game/sfx';
+import { playUi, buzzEnergy } from '@/lib/game/sfx';
 import { GoalIcon, InlineIcon, ALL_GOALS_ICON, ChipLabel, DoneMark, Label, Bolt, ICON } from './GoalIcon';
 import { GuideCardBody, fetchCompanion, type Companion } from './GuideCard';
 
@@ -107,7 +107,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       const j = (await res.json().catch(() => ({}))) as { error?: string; gained?: number; energy?: number };
       if (!res.ok) { setError(j.error ?? 'Could not complete that.'); return; }
       setFlash(`+${j.gained ?? 0} energy`); window.setTimeout(() => setFlash(null), 1800);
-      if ((j.gained ?? 0) > 0 && typeof j.energy === 'number') { playUi('energy'); setCountUp({ to: j.energy, shown: Math.max(0, j.energy - (j.gained ?? 0)) }); }
+      if ((j.gained ?? 0) > 0 && typeof j.energy === 'number') { playUi('energy'); buzzEnergy(); setCountUp({ to: j.energy, shown: Math.max(0, j.energy - (j.gained ?? 0)) }); }
       await load(); onEnergy();
     } finally { setChecking(null); }
   };

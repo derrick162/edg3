@@ -100,6 +100,33 @@ export function playUi(kind: 'blip' | 'open' | 'close' | 'discover' | 'ring' | '
   }
 }
 
+// ── haptics (2026-12-03, Derrick: "anytime you get energy points, the phone should vibrate") ──────────────────────
+// Not sound, so it ignores the sound switch. Android browsers and the Android app buzz; iPhone Safari and desktops have
+// no vibration and this quietly does nothing. Chrome refuses to vibrate before the first tap on the page, so a buzz
+// asked for then (back from a call, the page freshly loaded) waits for that first tap, like the energy chime.
+
+export const ENERGY_BUZZ = [18, 45, 18, 45, 60];
+let lastEnergyBuzz = 0;
+
+/** One short buzz, best effort. */
+export function buzz(pattern: number | number[]): void {
+  try { if (typeof navigator !== 'undefined') navigator.vibrate?.(pattern); } catch { /* no vibration on this phone */ }
+}
+
+/** The buzz for energy going up: once per gain (a second call within a second is the same gain and is skipped). */
+export function buzzEnergy(): void {
+  const now = Date.now();
+  if (now - lastEnergyBuzz < 1000) return;
+  lastEnergyBuzz = now;
+  if (typeof navigator === 'undefined') return;
+  const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  if (ua && !ua.hasBeenActive && typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', () => buzz(ENERGY_BUZZ), { once: true });
+    return;
+  }
+  buzz(ENERGY_BUZZ);
+}
+
 // ── alien pets (2026-12-03): petting makes a little musical chirp, an original sound: two to four soft chord notes
 // that glide upward, like an alien speaking in tones. Each pet has its own voice (pitch and timbre); the notes are picked
 // fresh from a pentatonic scale every pet, so it never repeats exactly. Every fourth pet in a row is a happy trill.
