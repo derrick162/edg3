@@ -37,7 +37,7 @@ export function AddGoalScreen({ onClose, onSaved }: { onClose: () => void; /** s
     <div style={{ position: 'absolute', inset: 0, zIndex: 20, background: '#05070f', color: '#fff', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 12px 10px 16px' }}>
         <div style={{ flex: 1, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.65)' }}>Your own goal</div>
-        <button type="button" aria-label="Back to the room" title="Back to the room" onClick={onClose} style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', width: 36, height: 36, borderRadius: 18, fontSize: 20, lineHeight: 1, cursor: 'pointer' }}>×</button>
+        <button type="button" aria-label="Go back home" title="Go back home" onClick={onClose} style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', width: 36, height: 36, borderRadius: 18, fontSize: 20, lineHeight: 1, cursor: 'pointer' }}>×</button>
       </div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 16px', minHeight: 0 }}>
         <label htmlFor="custom-goal-text" style={{ display: 'block', fontSize: 14, color: 'rgba(255,255,255,0.78)', marginBottom: 8 }}>What do you want to do each day?</label>

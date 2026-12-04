@@ -26,7 +26,7 @@ export default function AfterCallScreen({ name, shown, gained, line, hasNew, onO
         <p style={{ margin: '22px 0 0', fontSize: 18, lineHeight: 1.4, maxWidth: 340, fontWeight: 600 }}>{line}</p>
         <div style={{ height: 28 }} />
         {hasNew && <button type="button" className="zo-after-btn main" onClick={onOpen}>Open it</button>}
-        <button type="button" className={`zo-after-btn ${hasNew ? 'quiet' : 'main'}`} onClick={onClose}>Back to the room</button>
+        <button type="button" className={`zo-after-btn ${hasNew ? 'quiet' : 'main'}`} onClick={onClose}>Go back home</button>
       </div>
     </div>
   );

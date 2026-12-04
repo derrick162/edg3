@@ -77,7 +77,7 @@ export default function AdventureScreen({ name, title, soundOn, onEnergy, onClos
           <div style={{ flex: 1 }} />
           <p style={{ fontSize: 16, opacity: 0.85, margin: 0 }}>{error}</p>
           <button type="button" className="zo-adv-btn quiet" onClick={() => { setError(null); setLength(null); }}>Try again</button>
-          <button type="button" className="zo-adv-btn quiet" onClick={onClose}>Back to the room</button>
+          <button type="button" className="zo-adv-btn quiet" onClick={onClose}>Go back home</button>
         </>)}
         {story && (<>
           {story.gained > 0 && (
@@ -89,7 +89,7 @@ export default function AdventureScreen({ name, title, soundOn, onEnergy, onClos
             {paras.map((t, i) => <p key={i}>{t}</p>)}
           </div>
           {story.voiceUrl && <button type="button" className="zo-adv-btn quiet" style={{ padding: 12, fontSize: 15 }} onClick={replay}>{speaking ? `${name} is telling it...` : `Hear it in ${name}'s voice`}</button>}
-          <button type="button" className="zo-adv-btn main" onClick={onClose}>Back to the room</button>
+          <button type="button" className="zo-adv-btn main" onClick={onClose}>Go back home</button>
         </>)}
       </div>
     </div>
