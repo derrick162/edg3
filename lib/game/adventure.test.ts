@@ -1,5 +1,5 @@
 /**
- * Zone3 Adventures (2026-12-03): from day 2 the guide goes out for about eight hours and comes back with a story in two
+ * Zone3 Adventures (2026-12-03): after the day's call the guide goes out for about eight hours and comes back with a story in two
  * lengths, one insight, Day N said plainly; the type is random and never the one before; opening the story earns the
  * energy once; the fallback stories are true to the day when the model is away.
  */
@@ -12,7 +12,7 @@ delete process.env.ANTHROPIC_API_KEY;
 const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
 const { encryptField } = await import('../crypto');
 const adv = await import('./adventure');
-const { ADVENTURE_TYPES, ADVENTURE_ENERGY, ADVENTURE_OPENS_ON_DAY, adventureStateFor, startAdventure, pickAdventureType, adventureStoryFor, buildAdventureStoryPrompt, storyContextFor, fallbackStory, parseStory, cleanStoryText, daysTogetherFor, adventureArchiveFor, archiveAdventureStory } = adv;
+const { ADVENTURE_TYPES, ADVENTURE_ENERGY, adventureStateFor, answeredCallOn, startAdventure, pickAdventureType, adventureStoryFor, buildAdventureStoryPrompt, storyContextFor, fallbackStory, parseStory, cleanStoryText, daysTogetherFor, adventureArchiveFor, archiveAdventureStory } = adv;
 const { energyLedger } = await import('./energyLedger');
 
 const DAY = 86_400_000;
@@ -26,6 +26,18 @@ beforeEach(() => {
   gameQueries.upsertPlayer(1, 'a04', '09:00');
 });
 const ageAccount = (days: number) => getDb().prepare('UPDATE game_players SET created_at = ? WHERE user_id = 1').run(since(days));
+const LONG = 'Honestly it was a good day, I got the report done, went for a long walk by the water, and called my sister after dinner, which I had been meaning to do all week.';
+/** a call with the guide on that date (the player's own zone, America/Toronto here) */
+function tookCall(date: string, said = LONG, opts: { status?: 'answered' | 'missed'; trigger?: 'scheduled' | 'manual' | 'door' } = {}): number {
+  const b = briefingQueries.create(1, '[Game] How was your day?', new Date().toISOString()) as { lastInsertRowid: number | bigint };
+  getDb().prepare("UPDATE briefings SET transcript = ?, status = 'completed' WHERE id = ?").run(encryptField(`AI: How was your day?
+User: ${said}
+AI: Thanks for telling me.`), Number(b.lastInsertRowid));
+  const id = gameQueries.createCall(1, date, 'q1', 'How was your day?', opts.trigger ?? 'scheduled');
+  gameQueries.linkCallBriefing(id, Number(b.lastInsertRowid)); gameQueries.setCallStatus(id, opts.status ?? 'answered');
+  return id;
+}
+const torontoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const createdAt = (sqlite: string) => getDb().prepare('UPDATE game_players SET created_at = ? WHERE user_id = 1').run(sqlite);
 
 describe('the five adventures', () => {
@@ -41,16 +53,37 @@ describe('the five adventures', () => {
 });
 
 describe('going out', () => {
-  it('is locked on day 1 and opens on day 2', () => {
+  it("opens each day once that day's call is taken, on day 1 too", () => {
     expect(daysTogetherFor(1)).toBe(1);
-    expect(adventureStateFor(1)).toMatchObject({ day: 1, opensOnDay: ADVENTURE_OPENS_ON_DAY, status: 'locked', current: null });
-    expect(startAdventure(1)).toMatchObject({ ok: false, error: /day 2/ });
-    ageAccount(1);
-    expect(daysTogetherFor(1)).toBe(2);
+    expect(adventureStateFor(1)).toMatchObject({ day: 1, calledToday: false, status: 'locked', current: null });
+    expect(startAdventure(1)).toMatchObject({ ok: false, error: /call/ });
+    tookCall(torontoToday());
+    expect(adventureStateFor(1)).toMatchObject({ calledToday: true, status: 'go' });
+  });
+  it("voicemail, a few words, a missed call, yesterday's call and a friend's door call do not open it; Call me now does", () => {
+    const today = torontoToday();
+    tookCall(today, 'At the tone, please record your message. When you have finished recording, you may hang up or press 1 for more options.');
+    tookCall(today, 'Busy. Talk later.');
+    tookCall(today, LONG, { status: 'missed' });
+    tookCall(today, LONG, { trigger: 'door' });
+    tookCall('2026-01-01');
+    expect(answeredCallOn(1, today)).toBe(false);
+    expect(adventureStateFor(1).status).toBe('locked');
+    tookCall(today, LONG, { trigger: 'manual' });
     expect(adventureStateFor(1).status).toBe('go');
   });
+  it("one a day: after today's adventure it waits for tomorrow's call", () => {
+    tookCall('2026-12-03');
+    const r = startAdventure(1, () => 0, new Date('2026-12-03T15:00:00Z'), 60_000);
+    expect(r.ok).toBe(true);
+    getDb().prepare("UPDATE game_adventures SET opened_at = datetime('now')").run();
+    expect(adventureStateFor(1, new Date('2026-12-03T20:00:00Z')).status).toBe('done');
+    expect(adventureStateFor(1, new Date('2026-12-04T15:00:00Z')).status).toBe('locked');   // a new day, no call yet
+    tookCall('2026-12-04');
+    expect(adventureStateFor(1, new Date('2026-12-04T15:00:00Z')).status).toBe('go');
+  });
   it('sends her out for eight hours, one at a time, and brings her back with a card', () => {
-    ageAccount(3);
+    ageAccount(3); tookCall('2026-12-03');
     const now = new Date('2026-12-03T15:00:00Z');
     const r = startAdventure(1, () => 0, now);
     expect(r.ok).toBe(true); if (!r.ok) return;
@@ -63,7 +96,7 @@ describe('going out', () => {
     expect(startAdventure(1, () => 0, new Date('2026-12-03T23:30:00Z'))).toMatchObject({ ok: false, error: /story/ });
   });
   it('a shorter day out is allowed by the dev override, and the next type is never the last', () => {
-    ageAccount(3);
+    ageAccount(3); tookCall('2026-12-03');
     const now = new Date('2026-12-03T15:00:00Z');
     const r = startAdventure(1, () => 0, now, 60_000);
     expect(r.ok && r.view.current?.endsAt).toBe('2026-12-03T15:01:00Z');
@@ -76,7 +109,7 @@ describe('going out', () => {
 
 describe('energy brings her home sooner', () => {
   it('takes 10 minutes off per point, counted live, never under an hour', () => {
-    ageAccount(3);
+    ageAccount(3); tookCall('2026-12-03');
     const now = new Date('2026-12-03T15:00:00Z');
     expect(startAdventure(1, () => 0, now).ok).toBe(true);
     expect(adventureStateFor(1, now).current).toMatchObject({ endsAt: '2026-12-03T23:00:00Z', soonerMinutes: 0 });
@@ -95,8 +128,8 @@ describe('energy brings her home sooner', () => {
 
 describe('the story', () => {
   it('is not told while she is out', async () => {
-    ageAccount(3);
-    startAdventure(1, () => 0, new Date());
+    ageAccount(3); tookCall(torontoToday());
+    expect(startAdventure(1, () => 0, new Date()).ok).toBe(true);
     expect(await adventureStoryFor(1)).toMatchObject({ ok: false, error: /still out/ });
   });
   it('the prompt carries Day N, the days known, the landing alone, the scene, and the player\'s own words', () => {

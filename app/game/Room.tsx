@@ -245,10 +245,10 @@ export default function Room(p: RoomProps) {
               {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
             </button>}
             {!away && adv && p.view === 'room' && adv.status !== 'back' && (
-              <button type="button" disabled={adv.status === 'locked' || advPutAway} onClick={adv.status === 'done' ? p.onAdventureStory : p.onAdventure}
-                title={adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : undefined}
-                style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: adv.status === 'locked' || advPutAway ? 'default' : 'pointer', opacity: adv.status === 'locked' || advPutAway ? 0.55 : 1 }}>
-                <Label icon={ICON.adventure} size={20}>{adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : advPutAway ? 'Next adventure tomorrow' : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
+              <button type="button" disabled={advPutAway || (adv.status === 'locked' && p.inFlight)} onClick={adv.status === 'done' ? p.onAdventureStory : adv.status === 'locked' ? p.onCallNow : p.onAdventure}
+                title={adv.status === 'locked' ? `An adventure opens after your call with ${p.avatarName} each day. Tap to have ${pn.him} call you now.` : undefined}
+                style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: advPutAway ? 'default' : 'pointer', opacity: advPutAway ? 0.55 : adv.status === 'locked' ? 0.85 : 1 }}>
+                <Label icon={ICON.adventure} size={20}>{adv.status === 'locked' ? (p.inFlight ? `${p.avatarName} is calling you now` : `Take ${p.avatarName}'s call to send ${pn.him} out`) : advPutAway ? 'Next adventure after tomorrow\'s call' : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
               </button>
             )}
             {p.pet?.pet && p.view === 'room' && (

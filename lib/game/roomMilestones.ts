@@ -33,7 +33,7 @@ export const ROOM_MILESTONES: readonly RoomMilestone[] = [
   { id: 'first_own_goal', title: 'A goal of your own', about: 'Your list can hold the things that matter to you, in your own words.', how: "Under today's goals, tap Add your own goal.", icon: I('goal-one-line') },
   { id: 'first_reflection', title: 'Your first reflection', about: 'A reflection is a short guided call about one thing, like winding down after work.', how: 'Pick any reflection in the Reflections tab.', icon: I('microphone') },
   { id: 'first_item', title: 'Your first gift to Orbit', about: 'What you say and do gives Orbit things {she} needs on {his} new planet.', how: 'Talk with {him} and do your goals. {His} things live under {his} name, up top.', icon: I('gift') },
-  { id: 'first_adventure', title: '{His} first adventure', about: 'Orbit heads out along the coast for a few hours to explore.', how: 'From day 2, tap Go on an adventure in the room.', icon: I('goal-long-walk') },
+  { id: 'first_adventure', title: '{His} first adventure', about: 'Orbit heads out along the coast for a few hours to explore.', how: 'Take your call with {him}, then tap Go on an adventure in the room.', icon: I('goal-long-walk') },
   { id: 'first_story', title: '{His} first story', about: 'When {she} gets back, {she} tells you what {she} found out there.', how: 'When {she} is home, tap Hear it.', icon: I('refl-big') },
   { id: 'week', title: 'A week with Orbit', about: 'Seven days of getting to know each other.', how: 'Keep coming back. It ticks on its own on day 7.', icon: I('refl-morning') },
   { id: 'ten_calls', title: 'Ten calls', about: 'Ten conversations with Orbit.', how: 'Pick up ten of {his} calls, on any days.', icon: I('calls') },

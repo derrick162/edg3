@@ -5,8 +5,8 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 import { adventureStateFor, startAdventure, adventureDurationMs } from '@/lib/game/adventure';
 
 // Zone3 Adventures (2026-12-03).
-// GET  /api/game/adventure — where the guide is: { day, opensOnDay, status: go|locked|out|back|done, current, energy }.
-// POST /api/game/adventure — "Go on an adventure": she goes out for about eight hours (from day 2, one a day, one at a
+// GET  /api/game/adventure — where the guide is: { day, calledToday, status: go|locked|out|back|done, current, energy }.
+// POST /api/game/adventure — "Go on an adventure": she goes out for about eight hours (after the day's call, one a day, one at a
 //      time). Outside production a { minutes } body shortens the day out so the return can be tried.
 export async function GET() {
   const user = await getSession();
