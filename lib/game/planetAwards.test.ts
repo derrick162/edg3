@@ -122,6 +122,36 @@ describe('goals, reflections and totals in the room', () => {
   });
 });
 
+describe('what the player just did comes first; anything owed reads as from earlier (Derrick, 2026-12-03)', () => {
+  const dayBefore = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const short = (d: string) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+  it('two loved-ones goals ticked earn the kettle, not the Breathing stone owed from an older reflection', () => {
+    const today = todayFor(1); const yesterday = dayBefore(today);
+    gameQueries.setOnboarding(1, {}, [{ id: 'tell_parent', emoji: '👵', text: 'Tell a parent I love them' }, { id: 'thank_someone', emoji: '🥰', text: 'Thank someone who helped me' }]);
+    gameQueries.logGoal(1, yesterday, 'reflection:work_cooldown', 'call', null); // owes the field lantern and the breathing stone
+    expect(completeGoal(1, 'tell_parent', 'check')).toMatchObject({ ok: true, created: true });
+    expect(awardPlanetItems(1, undefined, ['tell_parent']).earned).toEqual(['two-cup-kettle']);
+    let s = buildWorldState(1);
+    expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['two-cup-kettle', false, `Because you thought of someone you love. You ticked "Tell a parent I love them" on ${short(today)}.`]]);
+    gameQueries.markDiscovered(1, s.items[0].id);
+    // the next tick earns nothing new of its own: what is owed comes, and says plainly that it is from earlier
+    expect(completeGoal(1, 'thank_someone', 'check')).toMatchObject({ ok: true, created: true });
+    expect(awardPlanetItems(1, undefined, ['thank_someone']).earned).toEqual(['field-lantern']);
+    s = buildWorldState(1);
+    expect(s.items[1]).toMatchObject({ itemId: 'field-lantern', fromCall: false, because: `Because you did a Night reflection. Something from earlier: you did the "Work cooldown" reflection on ${short(yesterday)}.` });
+    expect(s.items[1].because).not.toMatch(/[—–]/);
+  });
+  it('an owed item handed over after a call is not "from your call": no call id, and its card names the real goal', async () => {
+    const yesterday = dayBefore(todayFor(1));
+    gameQueries.logGoal(1, yesterday, 'tell_parent', 'check', null);
+    const { briefingId } = fakeCall(1);
+    const r = await applyGameCallOutcome(briefingId, 'User: I used to hike in the woods every weekend', true, offline); // earns nothing itself
+    expect(r.item).toBeNull(); expect(r.earned).toEqual(['two-cup-kettle']);
+    expect(gameQueries.listItems(1)[0].game_call_id).toBeNull();
+    expect(buildWorldState(1).items[0]).toMatchObject({ fromCall: false, because: `Because you thought of someone you love. Something from earlier: you ticked "Tell a parent I love them" on ${short(yesterday)}.` });
+  });
+});
+
 describe('old rows keep rendering beside the new items', () => {
   it('a picnic table from the old catalog still shows with its sprite; Orbit\'s note knows the new item', async () => {
     gameQueries.addItem(1, null, 'town', 'tw_picnic_table', 'people', 'my dad got better');

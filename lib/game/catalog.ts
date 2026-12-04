@@ -524,7 +524,7 @@ export const PLANET_ITEMS: PlanetItem[] = [
   { id: 'steady-staff', name: 'Steady staff', group: 'strength', does: 'A walking staff for the long way round.', because: 'Because you picked up five of our calls.' },
   // ── Connect (meeting whoever else is here) ──
   { id: 'signal-beacon', name: 'Signal beacon', group: 'connect', does: '{She} can call out across the bay, and one day something answers.', because: 'Because you checked in on an old friend.' },
-  { id: 'two-cup-kettle', name: 'Two-cup kettle', group: 'connect', does: 'Tea for a visitor, when one comes.', because: 'Because you told {him} about someone you love.' },
+  { id: 'two-cup-kettle', name: 'Two-cup kettle', group: 'connect', does: 'Tea for a visitor, when one comes.', because: 'Because you thought of someone you love.' },
   { id: 'lantern-table', name: 'Lantern table', group: 'connect', does: 'A table outside with lanterns strung over it: a place for others to sit.', because: 'Because you said what you are grateful for about someone.' },
   { id: 'translator-pin', name: 'Translator pin', group: 'connect', does: '{She} starts to understand the locals.', because: 'Because you learned something new.' },
   { id: 'message-bottle', name: 'Message bottle', group: 'connect', does: 'Letters go out to sea and come back with replies.', because: 'Because you invited a friend to your door.' },

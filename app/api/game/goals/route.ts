@@ -54,6 +54,6 @@ export async function POST(req: NextRequest) {
   const r = completeGoal(user.id, body.goalId, source, refId);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
   // a goal can earn Orbit one of her planet items (a category, a streak, a total, the full day): written now, shown as a card
-  const earned = r.created ? awardPlanetItems(user.id).earned : [];
+  const earned = r.created ? awardPlanetItems(user.id, undefined, [body.goalId]).earned : [];
   return NextResponse.json({ created: r.created, gained: r.gained, energy: r.energy, goal: r.goal, earned });
 }

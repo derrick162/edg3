@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLANET_ITEMS, PLANET_GROUPS, planetItemById, planetItemPicture, townObjectById, ambientById } from './catalog';
-import { EARN_RULES, CALL_ITEMS, CALL_RULE_LINES, callSignals, callItemCandidates, pickCallItem, dueItems, hasRunOfDays, hasCountInWeek, THEMES_WITHOUT_ITEM, type PlayerSnapshot } from './items';
+import { EARN_RULES, CALL_ITEMS, CALL_RULE_LINES, callSignals, callItemCandidates, pickCallItem, dueItems, hasRunOfDays, hasCountInWeek, THEMES_WITHOUT_ITEM, evidenceFor, preferEarnedBy, type PlayerSnapshot } from './items';
 import { GOAL_CATALOG } from './onboarding';
 import { REFLECTIONS } from './reflections';
 
@@ -95,7 +95,7 @@ describe('goals, reflections, streaks and totals', () => {
     expect(dueItems(snap({ goalLog: [{ date: '2026-12-03', goal_id: 'bed' }] }), none)).toEqual(['collecting-satchel']);
     expect(dueItems(snap({ goalLog: [{ date: '2026-12-03', goal_id: 'sit_still' }] }), none)).toEqual(['breathing-stone']);
     expect(dueItems(snap({ goalLog: [{ date: '2026-12-03', goal_id: 'step_out' }] }), none)).toEqual(['sun-visor']);
-    expect(dueItems(snap({ goalLog: [{ date: '2026-12-03', goal_id: 'message' }] }), none)).toEqual(['signal-beacon']);
+    expect(dueItems(snap({ goalLog: [{ date: '2026-12-03', goal_id: 'message' }] }), none)).toEqual(['signal-beacon', 'two-cup-kettle']); // a loved-ones goal: the beacon first, the kettle comes next
   });
   it('move goals three days running give the boots; ten in total the band', () => {
     const three = ['2026-12-01', '2026-12-02', '2026-12-03'].map(date => ({ date, goal_id: 'squats' }));
@@ -133,5 +133,24 @@ describe('goals, reflections, streaks and totals', () => {
   });
   it('an owned item is never due again', () => {
     expect(dueItems(snap({ energy: 99, daysWith: 99 }), new Set(['wrist-gauge', 'rope-and-clip']))).toEqual([]);
+  });
+});
+
+describe('loved-ones goals, and what the player just did comes first (Derrick, 2026-12-03)', () => {
+  it('"Tell a parent I love them" or "Thank someone who helped me" earns the two-cup kettle, and the card names the goal', () => {
+    for (const g of ['tell_parent', 'thank_someone', 'hug']) {
+      expect(dueItems(snap({ goalLog: [{ date: '2026-12-03', goal_id: g }] }), new Set())).toEqual(['two-cup-kettle']);
+      expect(evidenceFor('two-cup-kettle', [{ date: '2026-12-03', goal_id: g }])).toEqual({ goalId: g, date: '2026-12-03' });
+    }
+    expect(planetItemById('two-cup-kettle')!.because).toBe('Because you thought of someone you love.');
+  });
+  it('the item the goal just ticked earned goes ahead of an older one owed from a reflection', () => {
+    const log = [{ date: '2026-12-02', goal_id: 'reflection:work_cooldown' }, { date: '2026-12-03', goal_id: 'tell_parent' }];
+    const due = dueItems(snap({ goalLog: log }), new Set());
+    expect(due).toEqual(['field-lantern', 'breathing-stone', 'two-cup-kettle']); // catalog order
+    expect(preferEarnedBy(due, ['tell_parent'])).toEqual(['two-cup-kettle', 'field-lantern', 'breathing-stone']);
+    expect(preferEarnedBy(due, ['reflection:work_cooldown'])).toEqual(['field-lantern', 'breathing-stone', 'two-cup-kettle']);
+    expect(preferEarnedBy(due, [])).toEqual(due);
+    expect(preferEarnedBy(due, ['bed'])).toEqual(due); // earned nothing new: the owed ones keep their order
   });
 });
