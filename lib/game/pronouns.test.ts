@@ -51,17 +51,19 @@ describe('each guide gets their own words (Orbit she, Vinyl he)', () => {
 });
 
 describe('room clips per guide', () => {
-  it("Orbit plays her own clips; Vinyl plays his chair loop and Orbit's for the rest until his land", () => {
+  it("Orbit plays her own clips; Vinyl plays his own chair and window clips, and Orbit's adventure walk until his lands", () => {
     expect(roomVideoFor('a04')).toEqual(ROOM_VIDEO);
     expect(roomVideoFor('a01').home).toBe('/game/room/vinyl/home.mp4');
     expect(roomVideoFor('a01').poster).toBe('/game/room/vinyl/home.jpg');
+    expect(roomVideoFor('a01').walk).toBe('/game/room/vinyl/window-walk.mp4');
+    expect(roomVideoFor('a01').window).toBe('/game/room/vinyl/window.mp4');
     expect(roomVideoFor('a01').adventure).toBe(ROOM_VIDEO.adventure);
     expect(roomVideoFor('nobody')).toEqual(ROOM_VIDEO);
   });
   it('sign-up offers only guides whose clips are all in, Orbit first', () => {
     expect(ROOM_GUIDE_IDS[0]).toBe(GUIDE_AVATAR_ID);
     expect(guideReady('a04')).toBe(true);
-    expect(guideReady('a01')).toBe(false);   // flip when his window walk, window loop and adventure walk are in
+    expect(guideReady('a01')).toBe(false);   // flip when his adventure walk is in
     expect(ROOM_GUIDE_IDS).not.toContain('a01');
   });
 });

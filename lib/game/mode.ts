@@ -37,11 +37,11 @@ export type RoomVideoSet = { home: string; poster: string; walk: string; window:
 /**
  * Each guide's own room clips (Derrick, 2026-12-03: players may pick Vinyl as their guide). A clip a guide does not have
  * yet falls back to Orbit's. `ready` means all of the guide's own clips are in: only then do new players see them at sign-up.
- * Vinyl: his chair loop is in; flip `ready` and add the paths when his window walk, window loop and adventure walk land.
+ * Vinyl: his chair loop, window walk and window loop are in; add `adventure` + `adventurePoster` and flip `ready` when his adventure walk lands.
  */
 const GUIDE_ROOMS: Record<string, { ready: boolean; clips: Partial<RoomVideoSet> }> = {
   a04: { ready: true, clips: ROOM_VIDEO },   // Orbit
-  a01: { ready: false, clips: { home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg' } },   // Vinyl
+  a01: { ready: false, clips: { home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg', walk: '/game/room/vinyl/window-walk.mp4', window: '/game/room/vinyl/window.mp4' } },   // Vinyl: adventure walk still to come
 };
 export function roomVideoFor(avatarId: string | null | undefined): RoomVideoSet {
   return { ...ROOM_VIDEO, ...((avatarId && GUIDE_ROOMS[avatarId]?.clips) || {}) };
