@@ -7,36 +7,42 @@
 import { gameQueries, userQueries, effectiveTimezone } from '../db';
 import { planetItemById } from './catalog';
 import { daysTogether } from './milestones';
-import { planGoalsFor } from './goals';
 import { POND_GOAL_ID } from './pond';
 import { WELCOME_GIFT_GOAL_ID } from './welcomeGift';
 import { LETTER_GOAL_PREFIX } from './mailbox';
 
-export interface RoomMilestone { id: string; title: string; /** how to get it, in plain words */ how: string; icon: string }
+export interface RoomMilestone { id: string; title: string; /** what it is, in one line */ about: string; /** how to get it, in plain words */ how: string; icon: string }
+
+/** The alien pet opens on day 5 or at 20 energy, whichever comes first. Energy is never spent on it (Derrick, 2026-12-03). */
+export const PET_DAYS = 5;
+export const PET_ENERGY = 20;
 
 const I = (k: string) => `/game/art/icons/${k}.png`;
 export const ROOM_MILESTONES: readonly RoomMilestone[] = [
-  { id: 'meet', title: 'Meet Orbit', how: 'Answer her welcome questions.', icon: I('armchair') },
-  { id: 'first_call', title: 'Your first call', how: 'Pick up when she calls, or tap Call me now.', icon: I('calls') },
-  { id: 'first_goal', title: 'Your first goal done', how: 'Tick off any goal on today\'s list.', icon: I('goal-all') },
-  { id: 'first_own_goal', title: 'A goal of your own', how: 'Add your own goal, in your own words.', icon: I('goal-one-line') },
-  { id: 'first_reflection', title: 'Your first reflection', how: 'Do any reflection with her, from the Reflections tab.', icon: I('microphone') },
-  { id: 'first_item', title: 'Your first gift to Orbit', how: 'Something you say or do gives her what she needs out there.', icon: I('gift') },
-  { id: 'first_adventure', title: 'Her first adventure', how: 'From day 2, send her out with Go on an adventure.', icon: I('goal-long-walk') },
-  { id: 'first_story', title: 'Her first story', how: 'Hear the story she brings back from an adventure.', icon: I('refl-big') },
-  { id: 'full_day', title: 'A full day', how: 'Finish every goal on your list in one day.', icon: I('goal-proud') },
-  { id: 'week', title: 'A week with Orbit', how: 'Seven days since you met.', icon: I('refl-morning') },
-  { id: 'ten_calls', title: 'Ten calls', how: 'Pick up ten of her calls, on any days.', icon: I('calls') },
-  { id: 'month', title: 'A month with Orbit', how: 'Thirty days since you met.', icon: I('goal-happy') },
+  { id: 'meet', title: 'Meet Orbit', about: 'Where it starts. Orbit asks a few questions to get to know you.', how: 'Answer her welcome questions.', icon: I('armchair') },
+  { id: 'pet', title: 'Hatch an alien pet', about: 'Orbit finds an egg on the shore. When it hatches, a small alien friend keeps her company.', how: `Reach day ${PET_DAYS} with Orbit, or ${PET_ENERGY} energy. Your energy is never spent.`, icon: I('gift') },
+  { id: 'first_call', title: 'Your first call', about: 'Orbit calls you once a day for a short chat.', how: 'Pick up when she calls, or tap Call me now.', icon: I('calls') },
+  { id: 'first_goal', title: 'Your first goal done', about: 'Goals are small things you do in real life. Each one gives Orbit energy.', how: "Tick off any goal on today's list.", icon: I('goal-all') },
+  { id: 'first_own_goal', title: 'A goal of your own', about: 'Your list can hold the things that matter to you, in your own words.', how: "Under today's goals, tap Add your own goal.", icon: I('goal-one-line') },
+  { id: 'first_reflection', title: 'Your first reflection', about: 'A reflection is a short guided call about one thing, like winding down after work.', how: 'Pick any reflection in the Reflections tab.', icon: I('microphone') },
+  { id: 'first_item', title: 'Your first gift to Orbit', about: 'What you say and do gives Orbit things she needs on her new planet.', how: 'Talk with her and do your goals. Her things live under her name, up top.', icon: I('gift') },
+  { id: 'first_adventure', title: 'Her first adventure', about: 'Orbit heads out along the coast for a few hours to explore.', how: 'From day 2, tap Go on an adventure in the room.', icon: I('goal-long-walk') },
+  { id: 'first_story', title: 'Her first story', about: 'When she gets back, she tells you what she found out there.', how: 'When she is home, tap Hear it.', icon: I('refl-big') },
+  { id: 'week', title: 'A week with Orbit', about: 'Seven days of getting to know each other.', how: 'Keep coming back. It ticks on its own on day 7.', icon: I('refl-morning') },
+  { id: 'ten_calls', title: 'Ten calls', about: 'Ten conversations with Orbit.', how: 'Pick up ten of her calls, on any days.', icon: I('calls') },
+  { id: 'month', title: 'A month with Orbit', about: 'Thirty days together.', how: 'Keep coming back. It ticks on its own on day 30.', icon: I('goal-happy') },
 ];
 
-export interface RoomMilestoneView extends RoomMilestone { done: boolean; /** YYYY-MM-DD it happened */ on: string | null }
+export interface RoomMilestoneView extends RoomMilestone {
+  done: boolean; /** YYYY-MM-DD it happened */ on: string | null;
+  /** the pet: reached day 5 or 20 energy, waiting to hatch */ ready?: boolean; /** where the player is on the way, when it helps */ progress?: string | null;
+}
 
 /** The facts the milestones read (pure evaluation, so tests can feed them). */
 export interface MilestoneFacts {
-  metOn: string | null; onboarded: boolean; days: number;
+  metOn: string | null; onboarded: boolean; days: number; energy: number;
   answeredCallDates: string[]; goalDates: Array<{ date: string; goal_id: string }>; ownGoalOn: string | null;
-  firstItemOn: string | null; adventureStartedOn: string | null; storyOn: string | null; planSize: number;
+  firstItemOn: string | null; adventureStartedOn: string | null; storyOn: string | null;
 }
 
 const day = (s: string | null | undefined): string | null => (s ? s.slice(0, 10) : null);
@@ -47,9 +53,6 @@ const isPlainGoal = (id: string) => !id.startsWith('reflection:') && !id.startsW
 export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
   const goals = f.goalDates.filter(g => isPlainGoal(g.goal_id)).map(g => g.date).sort();
   const reflections = f.goalDates.filter(g => g.goal_id.startsWith('reflection:')).map(g => g.date).sort();
-  const perDay = new Map<string, Set<string>>();
-  for (const g of f.goalDates) if (isPlainGoal(g.goal_id)) { const s = perDay.get(g.date) ?? new Set(); s.add(g.goal_id); perDay.set(g.date, s); }
-  const fullDay = [...perDay.entries()].filter(([, s]) => s.size >= Math.max(1, f.planSize)).map(([d]) => d).sort()[0] ?? null;
   const calls = [...f.answeredCallDates].sort();
   const met = day(f.metOn);
   const on: Record<string, string | null> = {
@@ -61,12 +64,14 @@ export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
     first_item: day(f.firstItemOn),
     first_adventure: day(f.adventureStartedOn),
     first_story: day(f.storyOn),
-    full_day: fullDay,
+    pet: null, // done once it has hatched (the hatching is the next piece of work)
     week: met && f.days >= 7 ? addDays(met, 6) : null,
     ten_calls: calls[9] ?? null,
     month: met && f.days >= 30 ? addDays(met, 29) : null,
   };
-  return ROOM_MILESTONES.map(m => ({ ...m, done: !!on[m.id], on: on[m.id] ?? null }));
+  const petReady = f.onboarded && (f.days >= PET_DAYS || f.energy >= PET_ENERGY);
+  const petProgress = petReady ? 'Your egg is ready. Orbit is keeping it warm.' : `Day ${Math.min(f.days, PET_DAYS)} of ${PET_DAYS}, or ${Math.min(f.energy, PET_ENERGY)} of ${PET_ENERGY} energy`;
+  return ROOM_MILESTONES.map(m => ({ ...m, done: !!on[m.id], on: on[m.id] ?? null, ...(m.id === 'pet' ? { ready: petReady, progress: petProgress } : {}) }));
 }
 
 export function roomMilestonesFor(userId: number): { done: number; total: number; milestones: RoomMilestoneView[] } {
@@ -82,13 +87,12 @@ export function roomMilestonesFor(userId: number): { done: number; total: number
   const items = gameQueries.listItems(userId).filter(i => !!planetItemById(i.item_id)).map(i => i.applied_at).sort();
   const own = gameQueries.listCustomGoals(userId, true).map(g => g.created_at).sort();
   const adv = gameQueries.adventureFirsts(userId);
-  const planSize = player ? planGoalsFor(userId).length : 7;
   const milestones = evaluateMilestones({
     metOn: local(player?.onboarded_at ?? player?.created_at), onboarded: !!player?.onboarded_at,
-    days: daysTogether(userId),
+    days: daysTogether(userId), energy: gameQueries.getEnergy(userId),
     answeredCallDates: gameQueries.recentCalls(userId, 500).filter(c => c.status === 'answered' && c.trigger !== 'door').map(c => c.call_date),
     goalDates: gameQueries.goalLogAll(userId, 5000).map(r => ({ date: r.date, goal_id: r.goal_id })),
-    ownGoalOn: local(own[0]), firstItemOn: local(items[0]), adventureStartedOn: local(adv.firstStarted), storyOn: local(adv.firstOpened), planSize,
+    ownGoalOn: local(own[0]), firstItemOn: local(items[0]), adventureStartedOn: local(adv.firstStarted), storyOn: local(adv.firstOpened),
   });
   return { done: milestones.filter(m => m.done).length, total: milestones.length, milestones };
 }

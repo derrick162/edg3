@@ -8,14 +8,14 @@ const { evaluateMilestones, roomMilestonesFor, ROOM_MILESTONES } = await import(
 const { existsSync } = await import('node:fs');
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; });
 
-const base = { metOn: '2026-12-01 10:00:00', onboarded: true, days: 3, answeredCallDates: [], goalDates: [], ownGoalOn: null, firstItemOn: null, adventureStartedOn: null, storyOn: null, planSize: 7 };
+const base = { metOn: '2026-12-01 10:00:00', onboarded: true, days: 3, energy: 0, answeredCallDates: [], goalDates: [], ownGoalOn: null, firstItemOn: null, adventureStartedOn: null, storyOn: null };
 const doneIds = (v: ReturnType<typeof evaluateMilestones>) => v.filter(m => m.done).map(m => m.id);
 
 describe('room milestones', () => {
   it('copy is plain, ids unique, every icon is a real file', () => {
     expect(new Set(ROOM_MILESTONES.map(m => m.id)).size).toBe(ROOM_MILESTONES.length);
     for (const m of ROOM_MILESTONES) {
-      for (const t of [m.title, m.how]) { expect(t).not.toMatch(/[—–;]/); expect(t).not.toMatch(/\b(avatar|town|unlock)\b/i); }
+      for (const t of [m.title, m.about, m.how]) { expect(t).not.toMatch(/[—–;]/); expect(t).not.toMatch(/\b(avatar|town|unlock)\b/i); }
       expect(existsSync(`public${m.icon}`), m.icon).toBe(true);
     }
   });
@@ -30,12 +30,20 @@ describe('room milestones', () => {
       goalDates: [{ date: '2026-12-01', goal_id: 'reflection:work_cooldown' }, { date: '2026-12-01', goal_id: 'adventure:3' }, { date: '2026-12-01', goal_id: 'welcome_gift' }, { date: '2026-12-02', goal_id: 'water' }],
       ownGoalOn: '2026-12-04 08:00:00', firstItemOn: '2026-12-02 09:00:00', adventureStartedOn: '2026-12-05T10:00:00Z', storyOn: '2026-12-05 19:00:00' });
     const on = Object.fromEntries(v.map(m => [m.id, m.on]));
-    expect(on).toMatchObject({ first_call: '2026-12-02', first_goal: '2026-12-02', first_reflection: '2026-12-01', first_own_goal: '2026-12-04', first_item: '2026-12-02', first_adventure: '2026-12-05', first_story: '2026-12-05', ten_calls: '2026-12-17', week: '2026-12-07', month: '2026-12-30', full_day: null });
+    expect(on).toMatchObject({ first_call: '2026-12-02', first_goal: '2026-12-02', first_reflection: '2026-12-01', first_own_goal: '2026-12-04', first_item: '2026-12-02', first_adventure: '2026-12-05', first_story: '2026-12-05', ten_calls: '2026-12-17', week: '2026-12-07', month: '2026-12-30' });
   });
-  it('a full day means every goal on the list in one day, own goals included', () => {
-    const day = (n: number) => Array.from({ length: n }, (_, i) => ({ date: '2026-12-02', goal_id: i === 0 ? 'custom:4' : `g${i}` }));
-    expect(evaluateMilestones({ ...base, goalDates: day(6) }).find(m => m.id === 'full_day')?.done).toBe(false);
-    expect(evaluateMilestones({ ...base, goalDates: day(7) }).find(m => m.id === 'full_day')?.on).toBe('2026-12-02');
+  it('no "full day" milestone (Derrick: unclear), and the alien pet sits second', () => {
+    expect(ROOM_MILESTONES.map(m => m.id)).not.toContain('full_day');
+    expect(ROOM_MILESTONES[1].id).toBe('pet');
+  });
+  it('the pet is ready on day 5 or at 20 energy, whichever comes first, and never spends energy', () => {
+    const pet = (o: Partial<typeof base>) => evaluateMilestones({ ...base, ...o }).find(m => m.id === 'pet')!;
+    expect(pet({ days: 2, energy: 3 })).toMatchObject({ ready: false, done: false, progress: 'Day 2 of 5, or 3 of 20 energy' });
+    expect(pet({ days: 5, energy: 0 })).toMatchObject({ ready: true, done: false });
+    expect(pet({ days: 1, energy: 20 }).ready).toBe(true);
+    expect(pet({ days: 9, energy: 40 }).progress).toBe('Your egg is ready. Orbit is keeping it warm.');
+    expect(pet({ days: 9, onboarded: false }).ready).toBe(false);
+    expect(ROOM_MILESTONES[1].how).toMatch(/never spent/);
   });
   it('reads a real player from the database', () => {
     getDb().prepare("INSERT OR IGNORE INTO users (id, email, password_hash, name, phone_number, timezone) VALUES (1, 'h@example.com', 'x', 'Derrick F', '+15550001111', 'America/Toronto')").run();

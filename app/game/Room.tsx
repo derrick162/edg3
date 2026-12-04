@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import HomePanel from './HomePanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
 import { RoomMilestones } from './RoomMilestones';
-import { Icon, Label, ICON, ALL_GOALS_ICON } from './GoalIcon';
+import { Icon, Label, ICON, ALL_GOALS_ICON, Bolt } from './GoalIcon';
 import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
@@ -95,12 +95,12 @@ export default function Room(p: RoomProps) {
   // a planet item earned by a goal, a reflection or a streak is not "from your call"
   const fromCall = !first || first.kind !== 'item' || first.fromCall !== false;
   const above = sheetH + 12;
-  // "Your 36 energy brings her home 6 hours sooner, and you keep it all." Energy is never spent (Derrick, 2026-12-03): the more you have, the sooner she is back
+  // "Your 36 (bolt) energy brings her home 6 hours sooner." Energy is never spent (Derrick, 2026-12-03): the more you have, the sooner she is back; the bolt ties it to the number up top
   const soonerLine = (min: number, energy: number) => {
-    if (min <= 0 || energy <= 0) return 'Every energy point you have brings her home 10 minutes sooner.';
+    if (min <= 0 || energy <= 0) return <>Every <Bolt size={12} /> energy point brings her home 10 minutes sooner.</>;
     const h = Math.floor(min / 60), m = min % 60;
     const t = h && m ? `${h} hour${h === 1 ? '' : 's'} ${m} minutes` : h ? `${h} hour${h === 1 ? '' : 's'}` : `${m} minutes`;
-    return `Your ${energy} energy brings her home ${t} sooner, and you keep it all.`;
+    return <>Your {energy}<Bolt size={12} /> energy brings her home {t} sooner.</>;
   };
   // Adventures: while she is out, the room shows her walking the shore instead of the chair, and the window stays shut
   const adv = p.adventure ?? null;
