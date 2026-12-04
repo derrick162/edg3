@@ -50,6 +50,19 @@ describe('the five adventures', () => {
     expect(pickAdventureType(['forest'], () => 0.999).id).toBe('ridge');
     expect(pickAdventureType([], () => 0).id).toBe('forest');
   });
+  it('never plays the same walk twice running: after a shore adventure comes the forest (Derrick, 2026-12-04)', () => {
+    const orbitClip = (id: string) => (id === 'forest' ? 'forest.mp4' : 'shore.mp4');
+    for (const last of ['garden', 'flora', 'tidepool', 'ridge']) for (let i = 0; i < 20; i++) expect(pickAdventureType([last, 'garden'], Math.random, orbitClip).id).toBe('forest');
+    // after the forest, a shore place not visited yet comes first
+    expect(pickAdventureType(['forest', 'ridge', 'garden'], () => 0, orbitClip).id).toBe('flora');
+    // the real start: Orbit back from the ridge goes to the forest next
+    tookCall('2026-12-03');
+    gameQueries.createAdventure(1, 'garden', '2026-12-02T15:00:00Z', '2026-12-02T16:00:00Z');
+    gameQueries.createAdventure(1, 'ridge', '2026-12-02T17:00:00Z', '2026-12-02T18:00:00Z');
+    getDb().prepare("UPDATE game_adventures SET opened_at = datetime('now')").run();
+    const r = startAdventure(1, Math.random, new Date('2026-12-03T15:00:00Z'), 60_000);
+    expect(r.ok && r.view.current?.typeId).toBe('forest');
+  });
 });
 
 describe('going out', () => {

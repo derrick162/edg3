@@ -14,6 +14,7 @@ import { briefingQueries } from '../db';
 import { todaysGoals, todayFor } from './goals';
 import { type Reflector } from './reflection';
 import { callReach, playerText } from './insights';
+import { adventureClipFor } from './mode';
 
 // Derrick, 2026-12-03: an adventure opens each day once the player has taken that day's call with their guide (the
 // scheduled call or Call me now). It replaced "from day 2".
@@ -71,10 +72,16 @@ export function daysTogetherFor(userId: number, now: Date = new Date()): number 
   return Number.isNaN(d.getTime()) ? 1 : Math.max(1, Math.floor((now.getTime() - d.getTime()) / 86_400_000) + 1);
 }
 
-/** Pick the next adventure type: random, never the one before. */
-export function pickAdventureType(previous: readonly string[], rand: () => number = Math.random): AdventureType {
+/**
+ * Pick the next adventure type: never the one before, and never the same walk on screen twice running when another
+ * exists (Derrick, 2026-12-04: his second adventure walked the shore again; the forest has its own clip). `clipOf`
+ * names the clip a type plays for this guide. Among what is left, places not visited yet come first, then random.
+ */
+export function pickAdventureType(previous: readonly string[], rand: () => number = Math.random, clipOf?: (typeId: string) => string): AdventureType {
   const last = previous[0];
-  const pool = ADVENTURE_TYPES.filter(t => t.id !== last);
+  let pool = ADVENTURE_TYPES.filter(t => t.id !== last);
+  if (clipOf && last) { const other = pool.filter(t => clipOf(t.id) !== clipOf(last)); if (other.length) pool = other; }
+  const fresh = pool.filter(t => !previous.includes(t.id)); if (fresh.length) pool = fresh;
   return pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))];
 }
 
@@ -146,7 +153,8 @@ export function startAdventure(userId: number, rand: () => number = Math.random,
   if (v.status === 'out') return { ok: false, error: 'Already out on an adventure' };
   if (v.status === 'back') return { ok: false, error: 'Open the story from the last one first' };
   if (v.status === 'done') return { ok: false, error: 'One adventure a day. Again tomorrow' };
-  const t = pickAdventureType(gameQueries.recentAdventureTypes(userId, 1), rand);
+  const guide = gameQueries.getPlayer(userId)?.avatar_id;
+  const t = pickAdventureType(gameQueries.recentAdventureTypes(userId, ADVENTURE_TYPES.length), rand, id => adventureClipFor(guide, id).src);
   gameQueries.createAdventure(userId, t.id, toIso(now), toIso(new Date(now.getTime() + durationMs)));
   gameQueries.recordEvent(userId, 'adventure_started', { type: t.id, minutes: Math.round(durationMs / 60_000) });
   return { ok: true, view: adventureStateFor(userId, now) };
