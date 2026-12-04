@@ -585,6 +585,16 @@ Derrick, comparing with Finch: the first open of each day gets its own screen be
 
 **Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).
 
+## 5bd. Adventures: the clip (2026-12-03, feature not built)
+
+Derrick's next core feature: from a milestone he will pick (for now, day 2), "Go on an adventure" sends the guide out
+into the real world of the planet for about 8 hours, and she comes back with something for the player: a story with an
+insight that ties what the player is going through to what the guide is going through (the day count, how long she
+has known them, that she landed on this planet alone too). Only the clip exists so far: `public/game/room/adventure.mp4`,
+Orbit walking away along the alien shore in her room clothes, 768 x 1344 like the chair clip, 9.3 s, silent, cut at the
+frame where her stride matches the opening (frame comparison) with a six-frame blend, so it loops with no jump; poster
+`adventure.jpg`. Nothing plays it yet.
+
 ## 5bc. Goals of your own, and Finch's categories (2026-12-03)
 
 Derrick, reading Finch reviews: a lot of people use it as a daily task list. The goals were good; the next feature is
