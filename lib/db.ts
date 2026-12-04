@@ -764,6 +764,18 @@ export function initSchema(db: Database.Database) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE(user_id, date, goal_id)
     );
+    -- Zone3 (2026-12-03): a player's own goals ("Add your own goal"). The goal id is custom:<id>; the text is their own
+    -- words (encrypted); icon is a key from the silver-and-copper set (lib/game/customGoalIcons.ts). Soft-deleted so
+    -- old goal-log rows and the energy breakdown keep their label.
+    CREATE TABLE IF NOT EXISTS game_custom_goals (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      text       TEXT NOT NULL,
+      icon       TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      deleted_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_custom_goals_user ON game_custom_goals(user_id);
     -- Edg3 Game photo → town item: one row per (player, capture); the generated cutout lives here
     -- encrypted; tile_x/tile_y is where the quest's stand shows it. status: pending → ready | failed.
     CREATE TABLE IF NOT EXISTS game_photo_items (
@@ -1957,6 +1969,7 @@ export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
   'game_door_invites',  // FK game_call_id → game_calls; delete before game_calls
   'game_milestones',
   'game_goal_log',
+  'game_custom_goals',
   'game_photo_items',  // FK capture_id → game_captures; delete first
   'game_captures',
   'game_events',
@@ -3789,6 +3802,9 @@ export const episodeQueries = {
 // ── Edg3 Game ────────────────────────────────────────────────────────────────────────────────
 // A browser town that changes after a daily one-question phone call. See specs/edg3-game.md.
 
+/** A player's own goal (Zone3). `text` is decrypted on read. */
+export interface GameCustomGoal { id: number; user_id: number; text: string; icon: string; created_at: string; deleted_at: string | null }
+
 export interface GamePlayer {
   user_id: number;
   avatar_id: string;
@@ -3889,6 +3905,18 @@ export const gameQueries = {
   /** True when this is the first completion of the goal today. */
   logGoal: (userId: number, date: string, goalId: string, source: string, refId: number | null): boolean =>
     getDb().prepare('INSERT OR IGNORE INTO game_goal_log (user_id, date, goal_id, source, ref_id) VALUES (?, ?, ?, ?, ?)').run(userId, date, goalId, source, refId).changes > 0,
+  // ── a player's own goals (Zone3, 2026-12-03): text in their own words, encrypted; icon is a key from the set ──
+  createCustomGoal: (userId: number, text: string, icon: string): number =>
+    Number(getDb().prepare('INSERT INTO game_custom_goals (user_id, text, icon) VALUES (?, ?, ?)').run(userId, encryptField(text), icon).lastInsertRowid),
+  /** Live goals (not deleted), oldest first; `includeDeleted` adds the deleted ones (for old log rows' labels). */
+  listCustomGoals: (userId: number, includeDeleted = false): GameCustomGoal[] =>
+    (getDb().prepare(`SELECT id, user_id, text, icon, created_at, deleted_at FROM game_custom_goals WHERE user_id = ?${includeDeleted ? '' : ' AND deleted_at IS NULL'} ORDER BY id ASC`).all(userId) as GameCustomGoal[])
+      .map(r => ({ ...r, text: safeDecryptField(r.text, 'game_custom_goals.text') })),
+  countCustomGoals: (userId: number): number =>
+    (getDb().prepare('SELECT COUNT(*) n FROM game_custom_goals WHERE user_id = ? AND deleted_at IS NULL').get(userId) as { n: number }).n,
+  /** Soft delete; true when a live goal of this player was deleted. */
+  deleteCustomGoal: (userId: number, id: number): boolean =>
+    getDb().prepare("UPDATE game_custom_goals SET deleted_at = datetime('now') WHERE id = ? AND user_id = ? AND deleted_at IS NULL").run(id, userId).changes > 0,
   /** For the companion card: calls answered, goals done, and when the companion was set up. */
   getGarden: (userId: number): { planted_at: string | null; note: string | null } | undefined => {
     const r = getDb().prepare('SELECT garden_planted_at, garden_note FROM game_players WHERE user_id = ?').get(userId) as { garden_planted_at: string | null; garden_note: string | null } | undefined;

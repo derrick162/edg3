@@ -7,8 +7,9 @@
  */
 import { gameQueries, userQueries, effectiveTimezone, type GameCall } from '../db';
 import { todayInTz } from '../time';
-import { buildStarterPlan, suggestedGoals, GOAL_CATALOG, GOAL_CATEGORIES, goalById, type Goal, type GoalKind } from './onboarding';
+import { buildStarterPlan, suggestedGoals, GOAL_CATALOG, GOAL_CATEGORIES, type Goal, type GoalKind } from './onboarding';
 import { reflectionById } from './reflections';
+import { resolveGoal, customGoalsFor, CUSTOM_GOAL_MAX } from './customGoals';
 
 export const ENERGY_BY_KIND: Record<GoalKind, number> = { call: 3, photo: 2, check: 1 };
 export const HOME_GOAL_MAX = 7;
@@ -19,12 +20,12 @@ export const BONUS_GOAL_MAX = 3;
 /** Goals whose completion tidies the living room today. */
 export const ROOM_CLEAN_GOALS = ['declutter', 'fold', 'bed', 'laundry', 'put_away'];
 
-/** The player's goal list: the starter plan from onboarding (ids re-resolved against the catalog), else the default plan. */
+/** The player's goal list: the starter plan from onboarding (ids re-resolved against the catalog and the player's own goals), else the default plan. */
 export function planGoalsFor(userId: number): Goal[] {
   const stored = gameQueries.getOnboarding(userId)?.plan ?? null;
   const ids = stored ? stored.map(g => g.id) : buildStarterPlan({}).map(g => g.id);
   const out: Goal[] = [];
-  for (const id of ids) { const g = goalById(id); if (g && !out.some(o => o.id === g.id)) out.push(g); }
+  for (const id of ids) { const g = resolveGoal(userId, id); if (g && !out.some(o => o.id === g.id)) out.push(g); }
   return out.slice(0, HOME_GOAL_MAX);
 }
 
@@ -39,7 +40,7 @@ export function bonusGoalsFor(userId: number, date = todayFor(userId)): Goal[] {
   if (!e?.meta || e.meta.date !== date || typeof e.meta.ids !== 'string') return [];
   const plan = new Set(planGoalsFor(userId).map(g => g.id));
   const out: Goal[] = [];
-  for (const id of e.meta.ids.split(',')) { const g = goalById(id); if (g && g.kind !== 'call' && !plan.has(g.id) && !out.some(o => o.id === g.id)) out.push(g); }
+  for (const id of e.meta.ids.split(',')) { const g = resolveGoal(userId, id); if (g && g.kind !== 'call' && !plan.has(g.id) && !out.some(o => o.id === g.id)) out.push(g); }
   return out.slice(0, BONUS_GOAL_MAX);
 }
 
@@ -53,7 +54,7 @@ export function recommendedGoals(userId: number, n = 3): Goal[] {
 /** "All done today. Up for one more?": add a today-only goal on top of the list. Only after a clean sweep. */
 export function addBonusGoal(userId: number, id: unknown): { ok: true } | { ok: false; error: string } {
   if (typeof id !== 'string') return { ok: false, error: 'goal id required' };
-  const g = goalById(id);
+  const g = resolveGoal(userId, id);
   if (!g || g.kind === 'call') return { ok: false, error: 'Pick a goal from the list' };
   const date = todayFor(userId);
   const plan = planGoalsFor(userId), bonus = bonusGoalsFor(userId, date);
@@ -65,11 +66,11 @@ export function addBonusGoal(userId: number, id: unknown): { ok: true } | { ok: 
   return { ok: true };
 }
 
-/** Replace the player's goal list with catalog ids (deduped, unknown ids dropped, 1…HOME_GOAL_MAX). Custom goals are not a thing yet. */
+/** Replace the player's goal list with catalog ids and their own goals' ids (deduped, unknown ids dropped, 1…HOME_GOAL_MAX). */
 export function setGoalPlan(userId: number, ids: unknown): { ok: true; goals: Goal[] } | { ok: false; error: string } {
   if (!Array.isArray(ids)) return { ok: false, error: 'ids must be a list' };
   const out: Goal[] = [];
-  for (const id of ids) { if (typeof id !== 'string') continue; const g = goalById(id); if (g && !out.some(o => o.id === g.id)) out.push(g); }
+  for (const id of ids) { if (typeof id !== 'string') continue; const g = resolveGoal(userId, id); if (g && !out.some(o => o.id === g.id)) out.push(g); }
   if (out.length === 0) return { ok: false, error: 'Keep at least one goal' };
   if (out.length > HOME_GOAL_MAX) return { ok: false, error: `Up to ${HOME_GOAL_MAX} goals a day` };
   const existing = gameQueries.getOnboarding(userId);
@@ -78,7 +79,7 @@ export function setGoalPlan(userId: number, ids: unknown): { ok: true; goals: Go
   return { ok: true, goals: out };
 }
 
-export interface GoalsView { date: string; energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; /** shown once every goal is done */ recommended: Goal[]; /** the whole catalog with what is on the list, for the inventory */ catalog: Array<Goal & { inPlan: boolean }>; max: number; /** the Suggested tab: ids from the onboarding answers (on-list ones included, the UI marks them) */ suggested: string[]; categories: typeof GOAL_CATEGORIES; /** reflections completed today */ reflectionsDone: string[] }
+export interface GoalsView { date: string; energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; /** shown once every goal is done */ recommended: Goal[]; /** the whole catalog with what is on the list, for the inventory */ catalog: Array<Goal & { inPlan: boolean }>; max: number; /** the Suggested tab: ids from the onboarding answers (on-list ones included, the UI marks them) */ suggested: string[]; categories: typeof GOAL_CATEGORIES; /** reflections completed today */ reflectionsDone: string[]; /** the player's own goals (the Mine tab), oldest first */ mine: Array<Goal & { inPlan: boolean }>; /** how many more of their own they can add */ mineLeft: number }
 
 export function todaysGoals(userId: number): GoalsView {
   const date = todayFor(userId);
@@ -93,14 +94,15 @@ export function todaysGoals(userId: number): GoalsView {
   return { date, energy: gameQueries.getEnergy(userId), goals, roomClean: ROOM_CLEAN_GOALS.some(id => log.has(id)), callingGoalId,
     recommended: allDone && goals.filter(g => g.bonus).length < BONUS_GOAL_MAX ? recommendedGoals(userId) : [], catalog: GOAL_CATALOG.map(g => ({ ...g, inPlan: goals.some(t => t.id === g.id && !t.bonus) })), max: HOME_GOAL_MAX,
     suggested: suggestedGoals(gameQueries.getOnboarding(userId)?.answers ?? {}).map(g => g.id), categories: GOAL_CATEGORIES,
-    reflectionsDone: [...log.keys()].filter(k => k.startsWith('reflection:')).map(k => k.slice('reflection:'.length)) };
+    reflectionsDone: [...log.keys()].filter(k => k.startsWith('reflection:')).map(k => k.slice('reflection:'.length)),
+    mine: customGoalsFor(userId).map(g => ({ ...g, inPlan: goals.some(t => t.id === g.id && !t.bonus) })), mineLeft: Math.max(0, CUSTOM_GOAL_MAX - gameQueries.countCustomGoals(userId)) };
 }
 
 export type CompleteResult = { ok: true; created: boolean; energy: number; gained: number; goal: Goal } | { ok: false; error: string };
 
 /** Mark a goal done for today (idempotent per day) and award its energy once. */
 export function completeGoal(userId: number, goalId: string, source: 'call' | 'photo' | 'check', refId: number | null = null): CompleteResult {
-  const goal = goalById(goalId);
+  const goal = resolveGoal(userId, goalId);
   if (!goal) return { ok: false, error: 'Unknown goal' };
   if (!planGoalsFor(userId).some(g => g.id === goalId) && !bonusGoalsFor(userId).some(g => g.id === goalId)) return { ok: false, error: 'That goal is not on your list today' };
   if (source === 'check' && goal.kind !== 'check') return { ok: false, error: goal.kind === 'photo' ? 'This one needs a photo' : 'This one is a call' };

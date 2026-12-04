@@ -55,6 +55,7 @@ function pickRenderer(): '3d' | '2d' {
 }
 import Room from './Room';
 import { GuideScreen } from './GuideCard';
+import { AddGoalScreen } from './AddGoalScreen';
 import { homeOnly, place, GUIDE_AVATAR_ID, roleWord } from '@/lib/game/mode';
 import { Bolt, Label, LedgerIcon, ICON } from './GoalIcon';
 /** The room is the experience (Derrick, 2026-12-03); the town comes back with NEXT_PUBLIC_ZONE3_TOWN=1. */
@@ -75,7 +76,7 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'guide' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'guide' | 'addGoal' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
   const [doorMode, setDoorMode] = useState<'mailbox' | 'invite'>('invite');   // the ✉️ panel: opened at the mailbox (read the newest letter) or from Milestones / Home (invites)
   // visiting another town (Milestones → Visit another town): the plaza's items stay home; residents' doors can be knocked
   const [visiting, setVisiting] = useState<TownDef | null>(() => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visit') === 'harbour' ? HARBOUR : null);   // dev: ?visit=harbour starts in the Harbour
@@ -98,7 +99,7 @@ export default function GamePage() {
   // tap ⚡: every way the energy was earned (and spent)
   const [energyOpen, setEnergyOpen] = useState(false);
   const [openerDone, setOpenerDone] = useState<string | null>(null);   // the daily opener's key once Start today was tapped
-  const [ledger, setLedger] = useState<{ balance: number; earned: number; spent: number; entries: Array<{ date: string; emoji: string; label: string; amount: number; kind?: string; goalId?: string }> } | { error: true } | null>(null);
+  const [ledger, setLedger] = useState<{ balance: number; earned: number; spent: number; entries: Array<{ date: string; emoji: string; label: string; amount: number; kind?: string; goalId?: string; icon?: string }> } | { error: true } | null>(null);
   const [roomClean, setRoomClean] = useState(true);
   // the first photos the player took, framed on the living-room wall (oldest first, up to 3)
   const [homePhotos, setHomePhotos] = useState<string[]>([]);
@@ -478,7 +479,7 @@ export default function GamePage() {
           pending={pending} onOpenItem={(it) => openCard(it)}
           view={homeView} windowLine={windowLine} onToggleWindow={toggleWindow}
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
-          onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onGuide={() => setPanel(p => p === 'guide' ? 'none' : 'guide')}
+          onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onGuide={() => setPanel(p => p === 'guide' ? 'none' : 'guide')} onAddGoal={() => setPanel('addGoal')}
           soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
           energy={state.player.energy} onEnergyTap={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }}
           quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none' || !!afterCall} foldKey={foldKey} />
@@ -645,6 +646,7 @@ export default function GamePage() {
       )}
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
       {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} items={state.items ?? []} onOpenItem={(it) => { setPanel('none'); openCard(it); }} onClose={() => setPanel('none')} />}
+      {panel === 'addGoal' && <AddGoalScreen onClose={() => setPanel('none')} onSaved={(added) => { setPanel('none'); setHomeKey(k => k + 1); if (soundOn) playUi('blip'); showToast(added ? 'Added to today\'s goals.' : 'Saved under All goals, Mine. Your list is full for today.'); }} />}
       {gardenCard === 'plant' && (
         <Modal onClose={() => setGardenCard(null)} title="🌱 Your garden">
           <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.5 }}>A raised bed, right by your door. Plant it and it grows a little every day for ten days, whether you come by or not.</p>
@@ -786,7 +788,7 @@ export default function GamePage() {
                         <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '4px 0 6px' }}>{dayLabel(d)}</div>
                         {list.map((e, i) => (
                           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                            <LedgerIcon kind={e.kind} goalId={e.goalId} emoji={e.emoji} size={24} />
+                            <LedgerIcon kind={e.kind} goalId={e.goalId} icon={e.icon} emoji={e.emoji} size={24} />
                             <span style={{ flex: 1, fontSize: 14 }}>{e.label}</span>
                             <b style={{ color: e.amount >= 0 ? 'var(--z3-energy)' : '#f87171', fontSize: 14 }}>{e.amount >= 0 ? '+' : ''}{e.amount}<Bolt /></b>
                           </div>

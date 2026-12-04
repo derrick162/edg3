@@ -19,6 +19,7 @@ export const WELCOME_GIFT_THEME = 'welcome';
 const AREA_WORDS: Record<GoalCategory, string> = {
   easy: 'small wins', sleep: 'sleep', move: 'moving your body', loved: 'the people you love',
   presence: 'being present', tidy: 'a tidy space', mind: 'your mind and heart',
+  gratitude: 'noticing the good things', hygiene: 'looking after yourself', nutrition: 'eating and drinking well', productivity: 'getting things done', mine: 'the goals you set yourself',
 };
 
 /** The companion's note on the box: the player's name, what they said matters (from the welcome questions), what is ahead. */

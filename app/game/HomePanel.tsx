@@ -10,10 +10,10 @@ import { playUi } from '@/lib/game/sfx';
 import { GoalIcon, InlineIcon, ALL_GOALS_ICON, ChipLabel, DoneMark, Label, Bolt, ICON } from './GoalIcon';
 import { GuideCardBody, fetchCompanion, type Companion } from './GuideCard';
 
-interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null; bonus?: boolean }
-interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean }
+interface TodayGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; done: boolean; doneAt: string | null; source: string | null; bonus?: boolean; /** a player's own goal: the icon they picked */ icon?: string; custom?: true }
+interface CatalogGoal { id: string; emoji: string; text: string; kind: 'call' | 'photo' | 'check'; energy: number; category: string; inPlan: boolean; icon?: string; custom?: true }
 interface GoalCategory { id: string; label: string; emoji: string }
-interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number; suggested: string[]; categories: GoalCategory[] }
+interface GoalsView { energy: number; goals: TodayGoal[]; roomClean: boolean; callingGoalId: string | null; recommended: CatalogGoal[]; catalog: CatalogGoal[]; max: number; suggested: string[]; categories: GoalCategory[]; /** the player's own goals (the Mine tab) */ mine?: CatalogGoal[]; mineLeft?: number }
 
 function Sheet({ children, onClose, title, docked, onInset, embedded }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode; docked?: boolean; onInset?: (bottomPx: number, rightPx: number) => void; /** inside the room's own sheet: no frame, no close, a small heading only when given */ embedded?: boolean }) {
   // docked = over the 3D living room: a column on the right (desktop) or a bottom sheet (phones); no dark backdrop.
@@ -56,9 +56,10 @@ function Sheet({ children, onClose, title, docked, onInset, embedded }: { childr
   );
 }
 
-export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, docked, onRoom, onInset, embedded, room }: {
+export default function HomePanel({ avatarId, avatarName, firstName, inFlight, busy, onClose, onCall, onPhoto, onCaptures, onStorage, storedCount, onReflections, onMailbox, unopenedLetters = 0, onEnergy, onAddGoal, docked, onRoom, onInset, embedded, room }: {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean;
   onClose: () => void; onCall: (goalId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onCaptures: () => void; onStorage: () => void; storedCount: number; onReflections: () => void; /** the mailbox (letters from friends + invite links); absent until its milestone opens */ onMailbox?: () => void; unopenedLetters?: number; onEnergy: () => void;
+  /** Add your own goal (2026-12-03): opens the page's screen for it; the panel reloads on its own when the page remounts it */ onAddGoal?: () => void;
   docked?: boolean; onRoom?: (clean: boolean) => void; /** px of the screen the panel covers (bottom on phones, right on desktop), so the room can frame around it */ onInset?: (bottomPx: number, rightPx: number) => void;
   /** rendered inside the room's sheet (no frame of its own) */ embedded?: boolean; /** the room (2026-12-03): goals only, the guide's row and ⚡ live in the room's top bar, no town activities, no town wording */ room?: boolean;
 }) {
@@ -83,13 +84,15 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const [tab, setTab] = useState<string>('suggested');  // inventory tab: 'suggested' or a category id
   const [suggested, setSuggested] = useState<string[]>([]);
   const [categories, setCategories] = useState<GoalCategory[]>([]);
+  const [mine, setMine] = useState<CatalogGoal[]>([]);   // the player's own goals
+  const [mineLeft, setMineLeft] = useState(0);
   const [profile, setProfile] = useState<Companion | null | 'loading'>(null);   // the companion card (tap the header)
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);   // Today's goals: reorder / remove
   const withAvatar = (t: string) => t.replace(/\{avatar\}/g, avatarName);
 
   const load = useCallback(async () => {
-    try { const res = await fetch('/api/game/goals', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); const j = (await res.json()) as GoalsView; setGoals(j.goals); setEnergy(j.energy); setCallingGoal(j.callingGoalId); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); setSuggested(j.suggested ?? []); setCategories(j.categories ?? []); onRoom?.(j.roomClean); }
+    try { const res = await fetch('/api/game/goals', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP'); const j = (await res.json()) as GoalsView; setGoals(j.goals); setEnergy(j.energy); setCallingGoal(j.callingGoalId); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); setSuggested(j.suggested ?? []); setCategories(j.categories ?? []); setMine(j.mine ?? []); setMineLeft(j.mineLeft ?? 0); onRoom?.(j.roomClean); }
     catch { setError('Could not load your goals.'); }
   }, [onRoom]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -116,7 +119,17 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       const res = await fetch('/api/game/goals', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
       const j = (await res.json().catch(() => ({}))) as GoalsView & { error?: string };
       if (!res.ok) { setError(j.error ?? 'Could not change your goals.'); return; }
-      setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); setSuggested(j.suggested ?? []); setCategories(j.categories ?? []); onRoom?.(j.roomClean);
+      setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMax(j.max ?? 7); setSuggested(j.suggested ?? []); setCategories(j.categories ?? []); setMine(j.mine ?? []); setMineLeft(j.mineLeft ?? 0); onRoom?.(j.roomClean);
+    } finally { setSaving(false); }
+  };
+  /** Delete one of the player's own goals (it leaves the list too). */
+  const deleteMine = async (id: string) => {
+    setSaving(true); setError(null);
+    try {
+      const res = await fetch('/api/game/goals/custom', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+      const j = (await res.json().catch(() => ({}))) as GoalsView & { error?: string };
+      if (!res.ok) { setError(j.error ?? 'Could not delete that goal.'); return; }
+      setGoals(j.goals); setEnergy(j.energy); setRecommended(j.recommended ?? []); setCatalog(j.catalog ?? []); setMine(j.mine ?? []); setMineLeft(j.mineLeft ?? 0);
     } finally { setSaving(false); }
   };
   // the town's Home sheet: the companion card opens inside the sheet (in the room it is a screen of its own: GuideScreen)
@@ -139,6 +152,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
   const addGoal = (id: string) => { if (planIds.length >= max || planIds.includes(id)) return; void savePlan([...planIds, id]); };
   const removeGoal = (id: string) => { if (planIds.length <= 1) return; void savePlan(planIds.filter(x => x !== id)); };
   const kindLabel = (k: CatalogGoal['kind']) => k === 'call' ? `${avatarName} calls and asks` : k === 'photo' ? 'take a photo' : 'tap when done';
+  const canAdd = !!onAddGoal && mineLeft > 0;
 
   const doneCount = goals?.filter(g => g.done).length ?? 0;
   const allDone = !!goals && goals.length > 0 && doneCount === goals.length;
@@ -156,13 +170,14 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Pick up to {max} for your day. {planIds.length} of {max} on your list.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 8 }}>
-        {[{ id: 'suggested', label: 'Suggested', emoji: '💡' }, ...categories].map(c => (
+        {[{ id: 'mine', label: 'Mine', emoji: '✦' }, { id: 'suggested', label: 'Suggested', emoji: '💡' }, ...categories].map(c => (
           <button key={c.id} type="button" className={tab === c.id ? 'btn-primary' : 'btn-secondary'} style={{ padding: '7px 12px', fontSize: 13, whiteSpace: 'nowrap', borderRadius: 999 }} onClick={() => setTab(c.id)}><ChipLabel id={c.id} emoji={c.emoji}>{c.label}</ChipLabel></button>
         ))}
       </div>
-      {(tab === 'suggested' ? suggested.map(id => catalog.find(g => g.id === id)).filter((g): g is CatalogGoal => !!g) : catalog.filter(g => g.category === tab)).map(g => (
+      {tab === 'mine' && canAdd && <button type="button" className="btn-primary" style={{ ...bigBtn, marginTop: 0, marginBottom: 10 }} onClick={onAddGoal}><span>+ Add your own goal</span><span style={{ fontSize: 13, opacity: 0.8 }}>any words, any icon ›</span></button>}
+      {(tab === 'mine' ? mine : tab === 'suggested' ? suggested.map(id => catalog.find(g => g.id === id)).filter((g): g is CatalogGoal => !!g) : catalog.filter(g => g.category === tab)).map(g => (
         <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8 }}>
-          <GoalIcon id={g.id} emoji={g.emoji} size={24} slot={30} emojiSize={22} />
+          <GoalIcon id={g.id} emoji={g.emoji} icon={g.icon} size={24} slot={30} emojiSize={22} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 14 }}>{withAvatar(g.text)}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>+{g.energy}<Bolt /> · {kindLabel(g.kind)}</div>
@@ -170,9 +185,11 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           {g.inPlan
             ? <button type="button" className="btn-secondary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>On my list ✓</button>
             : <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={saving || planIds.length >= max} onClick={() => addGoal(g.id)}>Add</button>}
+          {g.custom && <button type="button" className="btn-secondary" aria-label="Delete this goal" title="Delete this goal" style={{ padding: '8px 10px', fontSize: 13, color: 'var(--warning)' }} disabled={saving} onClick={() => { if (window.confirm('Delete this goal? Energy you earned from it stays.')) void deleteMine(g.id); }}>✕</button>}
         </div>
       ))}
       {tab === 'suggested' && suggested.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>Finish the welcome questions and suggestions will show up here.</p>}
+      {tab === 'mine' && mine.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>Goals you write yourself live here. Anything you want to do each day, with any icon from the set.</p>}
       <button type="button" className="btn-primary" style={bigBtn} onClick={() => setInventory(false)}><span>← Back to today</span></button>
     </Sheet>
   );
@@ -206,7 +223,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       {goals?.map(g => (
         <div key={g.id} className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 8, opacity: g.done ? 0.6 : 1 }}>
-          <GoalIcon id={g.id} emoji={g.emoji} size={24} slot={32} emojiSize={24} />
+          <GoalIcon id={g.id} emoji={g.emoji} icon={g.icon} size={24} slot={32} emojiSize={24} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 15, textDecoration: g.done ? 'line-through' : 'none' }}>{withAvatar(g.text)}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.bonus ? 'Extra for today · ' : ''}{g.done ? <>Done · +{g.energy}<Bolt /></> : <>+{g.energy}<Bolt /> · {g.kind === 'call' ? `${avatarName} calls and asks` : g.kind === 'photo' ? 'take a photo' : 'tap when done'}</>}</div>
@@ -240,6 +257,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
           <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 6px' }}>Extras are just for today. Your usual list stays the same.</p>
         </div>
       )}
+      {canAdd && <button type="button" className="btn-secondary" style={bigBtn} onClick={onAddGoal}><span>+ Add your own goal</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>any words, any icon ›</span></button>}
       <button type="button" className="btn-secondary" style={bigBtn} onClick={() => setInventory(true)}><span style={{ display: 'inline-flex', alignItems: 'center' }}><InlineIcon src={ALL_GOALS_ICON} />All goals</span><span style={{ color: 'var(--muted)', fontSize: 13 }}>{planIds.length} of {max} on your list ›</span></button>
       <p style={{ color: 'var(--muted)', fontSize: 12, margin: '12px 0 4px' }}>Goals reset every day. Energy stays with {avatarName}.</p>
       {!room && (<>

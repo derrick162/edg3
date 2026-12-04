@@ -85,9 +85,9 @@ export function goalIconSrc(id: string): string | undefined {
   return cat ? CATEGORY_ICON_BY_ID[cat] : undefined;
 }
 
-/** A custom icon, drawn in a size x size slot, or the goal's emoji when it has none. Decorative: screen readers skip it. */
-export function GoalIcon({ id, emoji, size = 24, slot = 32, emojiSize = 24 }: { id: string; emoji: string; size?: number; /** width of the column the icon sits in, so rows line up */ slot?: number; emojiSize?: number }) {
-  const src = goalIconSrc(id);
+/** A custom icon, drawn in a size x size slot, or the goal's emoji when it has none. Decorative: screen readers skip it. A player's own goal brings its `icon` (the one they picked). */
+export function GoalIcon({ id, emoji, icon, size = 24, slot = 32, emojiSize = 24 }: { id: string; emoji: string; /** a player's own goal: the icon's path */ icon?: string; size?: number; /** width of the column the icon sits in, so rows line up */ slot?: number; emojiSize?: number }) {
+  const src = icon || goalIconSrc(id);
   if (!src) return <span aria-hidden="true" style={{ fontSize: emojiSize, width: slot, textAlign: 'center', flex: 'none' }}>{emoji}</span>;
   return (
     <span aria-hidden="true" style={{ width: slot, display: 'grid', placeItems: 'center', flex: 'none' }}>
@@ -139,6 +139,12 @@ const CATEGORY_ICON_BY_ID: Record<string, string> = {
   presence: '/game/art/icons/cat-presence.png',    // the feather
   tidy: '/game/art/icons/cat-tidy.png',            // the broom
   mind: '/game/art/icons/cat-mind.png',            // the head with a spark
+  // the four from Finch's list (2026-12-03), on icons from the set until chips of their own are drawn
+  gratitude: '/game/art/icons/goal-grateful.png',  // the copper leaf
+  hygiene: '/game/art/icons/goal-teeth.png',       // the toothbrush
+  nutrition: '/game/art/icons/goal-dishes.png',    // fork and plate
+  productivity: '/game/art/icons/goal-focus.png',  // the hourglass
+  mine: '/game/art/icons/goal-one-line.png',       // the pen nib: the player's own goals
   night: '/game/art/icons/cat-sleep.png',          // reflections: the same moon
   calm: '/game/art/icons/refl-calm.png',           // three bubbles
   deep: '/game/art/icons/refl-deep.png',           // the wave
@@ -198,8 +204,8 @@ export function ChipLabel({ id, emoji, children }: { id: string; emoji: string; 
 }
 
 /** A row of the energy breakdown: the goal's icon, the gift, the microphone for a reflection; the emoji where no icon exists (pond, letters, milestones, adjustments). */
-export function LedgerIcon({ kind, goalId, emoji, size = 24 }: { kind?: string; goalId?: string; emoji: string; size?: number }) {
-  const src = kind === 'goal' && goalId ? goalIconSrc(goalId) : kind === 'gift' ? ICON.gift : kind === 'reflection' ? ICON.microphone : undefined;
+export function LedgerIcon({ kind, goalId, icon, emoji, size = 24 }: { kind?: string; goalId?: string; /** a player's own goal: the icon they picked */ icon?: string; emoji: string; size?: number }) {
+  const src = icon || (kind === 'goal' && goalId ? goalIconSrc(goalId) : kind === 'gift' ? ICON.gift : kind === 'reflection' ? ICON.microphone : undefined);
   if (!src) return <span aria-hidden="true" style={{ fontSize: size * 0.75, width: size, textAlign: 'center', flex: 'none' }}>{emoji}</span>;
   return <Icon src={src} size={size} />;
 }

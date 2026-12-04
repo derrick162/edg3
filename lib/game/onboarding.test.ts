@@ -57,8 +57,8 @@ describe('starter plan', () => {
   it('fills a sparse set of answers up to 7 with goals from the categories the answers point at', () => {
     const plan = buildStarterPlan(cleanAnswers({ used: 'first', age: '25', sleep: '7to9', active: 'high', bed: 'easy', routine: 'great', overwhelm: 'rarely', support: '3plus', areas: ['create'], stressors: ['money'] }));
     expect(plan.length).toBe(7);
-    // create → 'mind' check goals first (focus, good news, learn one), then the gentle defaults
-    expect(plan.map(g => g.id)).toEqual(['call', 'walk', 'create', 'focus', 'good_news', 'learn_one', 'teeth']);
+    // create → 'mind' check goals first (good news, learn one; the focus block moved to Productivity on 2026-12-03), then the gentle defaults
+    expect(plan.map(g => g.id)).toEqual(['call', 'walk', 'create', 'good_news', 'learn_one', 'teeth', 'water']);
   });
   it("Derrick's own answers (focus + gratitude, sometimes overwhelmed) give 7 goals, not 6", () => {
     const plan = buildStarterPlan(cleanAnswers({ used: 'first', age: '35', gender: 'm', sleep: '7to9', active: 'mid', bed: 'some', routine: 'ok', overwhelm: 'sometimes', support: '2', areas: ['focus', 'gratitude'], stressors: ['load'], challenges: ['none'] }));

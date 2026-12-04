@@ -6,7 +6,7 @@
  */
 import { gameQueries, doorQueries, type GamePlayer } from '../db';
 import { LETTER_ENERGY, LETTER_GOAL_PREFIX } from './mailbox';
-import { goalById } from './onboarding';
+import { resolveGoal } from './customGoals';
 import { reflectionById } from './reflections';
 import { milestoneById } from './milestones';
 import { avatarById } from './catalog';
@@ -15,7 +15,7 @@ import { WELCOME_GIFT_ENERGY, WELCOME_GIFT_GOAL_ID } from './welcomeGift';
 
 /** `kind` + `goalId` (2026-12-03) let the panel draw the silver-and-copper icon; `emoji` stays as the fallback. */
 export type LedgerKind = 'goal' | 'pond' | 'letter' | 'gift' | 'reflection' | 'milestone' | 'adjust';
-export interface LedgerEntry { date: string; emoji: string; label: string; amount: number; kind: LedgerKind; goalId?: string }
+export interface LedgerEntry { date: string; emoji: string; label: string; amount: number; kind: LedgerKind; goalId?: string; /** a player's own goal: the icon they picked */ icon?: string }
 export interface EnergyLedger { balance: number; earned: number; spent: number; entries: LedgerEntry[] }
 
 export function energyLedger(userId: number): EnergyLedger {
@@ -35,9 +35,9 @@ export function energyLedger(userId: number): EnergyLedger {
       const ref = reflectionById(r.goal_id.slice('reflection:'.length)); if (!ref) continue;
       entries.push({ kind: 'reflection', date: r.date, emoji: ref.emoji, label: `Reflection: ${ref.title}`, amount: ref.energy });
     } else {
-      const g = goalById(r.goal_id); if (!g) continue;
+      const g = resolveGoal(userId, r.goal_id, true); if (!g) continue;
       const how = r.source === 'photo' ? ' (photo)' : r.source === 'call' ? ' (on a call)' : '';
-      entries.push({ kind: 'goal', goalId: g.id, date: r.date, emoji: g.emoji, label: g.text.replace('{avatar}', companion) + how, amount: g.energy });
+      entries.push({ kind: 'goal', goalId: g.id, date: r.date, emoji: g.emoji, label: g.text.replace('{avatar}', companion) + how, amount: g.energy, ...(g.icon ? { icon: g.icon } : {}) });
     }
   }
   for (const m of gameQueries.milestonesUnlocked(userId)) {

@@ -585,6 +585,38 @@ Derrick, comparing with Finch: the first open of each day gets its own screen be
 
 **Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).
 
+## 5bc. Goals of your own, and Finch's categories (2026-12-03)
+
+Derrick, reading Finch reviews: a lot of people use it as a daily task list. The goals were good; the next feature is
+letting players add a goal of their own and pick any existing icon for it.
+
+**Add your own goal.** A button under today's list (and at the top of the Mine tab in All goals) opens a screen of
+its own over the room, in the guide card's look: "What do you want to do each day?", the words (2 to 60 characters,
+one line, their own spelling kept), a live preview of the picked icon in the box, "Pick an icon" (a grid of 60 icons
+from the silver-and-copper set, labelled for screen readers, copper ring on the picked one), Cancel / Save goal.
+Saved goals are tap goals worth 1 energy with no call and no photo. The goal joins today's list when there is room
+(a toast says so); with 7 of 7 on the list it waits under Mine, and the toast says where. Up to 30 of your own.
+
+**Mine.** The first tab of All goals: the player's own goals, oldest first, with Add / On my list like any goal and a
+✕ that deletes (a confirm first; "Energy you earned from it stays"). A deleted goal leaves today's list and the tab;
+its old rows in the energy breakdown keep their words and icon.
+
+**How it is stored.** `game_custom_goals` (id, user_id, text encrypted, icon key, created_at, deleted_at), in the
+account deletion order. The goal id is `custom:<n>`; `resolveGoal(userId, id)` in `lib/game/customGoals.ts` answers
+for catalog ids and the player's own, and is what the list, the plan, the bonus goals, completion and the energy
+breakdown read (the breakdown with deleted ones included). Another player's `custom:<n>` never resolves. Icon keys
+are validated against `lib/game/customGoalIcons.ts` (every key is a file in `public/game/art/icons`; a test checks).
+
+**Categories.** Finch's list is easy wins, cleaning, calm, connection, gratitude, hygiene, movement, nutrition,
+productivity, self-kindness, sleep. Zone 3 had seven (Easy wins, Sleep, Exercise, Loved ones, Presence, Tidy up,
+Mind & heart) that cover seven of them under other names. The four missing are added, each with its own goals:
+Gratitude (the gratitude call and the list before sleeping moved here; write down one thing, say thank you out loud,
+notice one good moment, thank my body, photo one thing), Hygiene (teeth, face, shower and clothes moved here; floss,
+hair, skincare, nails, hands when home), Nutrition (the healthy meal moved here; breakfast, fruit, vegetables, water
+before coffee, cook at home), Productivity (the focus block moved here; top three, the thing I keep putting off, one
+avoided message, a real break, a 15-minute timer). The welcome answers gratitude / focus / nourish now point at them.
+The four chips use icons from the set (leaf, toothbrush, plate, hourglass) until chips of their own are drawn.
+
 ## 5bb. Orbit's call, a ten out of ten pass (2026-12-03)
 
 Derrick, after removing the chat: the call with Orbit must be as close to ten out of ten as possible. The audit of his

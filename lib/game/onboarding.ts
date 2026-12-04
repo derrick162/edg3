@@ -125,14 +125,23 @@ export function missingAnswers(a: Answers): string[] {
 
 /** How a goal gets done: a call from the companion asking `question` (or today's question when none), a photo, or a tap. */
 export type GoalKind = 'call' | 'photo' | 'check';
-/** Inventory tabs (Finch-style). "Suggested" is derived from the onboarding answers, not a stored category. */
-export type GoalCategory = 'easy' | 'sleep' | 'move' | 'loved' | 'presence' | 'tidy' | 'mind';
+/**
+ * Inventory tabs (Finch-style). "Suggested" is derived from the onboarding answers, not a stored category; "Mine" (the
+ * player's own goals, `custom:<n>`) is a tab too, but no catalog goal carries it. Derrick (2026-12-03), from Finch's
+ * list: easy wins, cleaning (tidy), calm (presence), connection (loved), gratitude, hygiene, movement (move), nutrition,
+ * productivity, self-kindness (mind), sleep. The four that were missing are added with goals of their own.
+ */
+export type GoalCategory = 'easy' | 'sleep' | 'move' | 'loved' | 'presence' | 'tidy' | 'mind' | 'gratitude' | 'hygiene' | 'nutrition' | 'productivity' | 'mine';
 export const GOAL_CATEGORIES: Array<{ id: GoalCategory; label: string; emoji: string }> = [
-  { id: 'easy', label: 'Easy wins', emoji: '🐣' }, { id: 'sleep', label: 'Sleep', emoji: '🌙' }, { id: 'move', label: 'Exercise', emoji: '🏃' },
-  { id: 'loved', label: 'Loved ones', emoji: '💛' }, { id: 'presence', label: 'Presence', emoji: '🍃' }, { id: 'tidy', label: 'Tidy up', emoji: '🧹' }, { id: 'mind', label: 'Mind & heart', emoji: '🧠' },
+  { id: 'easy', label: 'Easy wins', emoji: '🐣' }, { id: 'hygiene', label: 'Hygiene', emoji: '🪥' }, { id: 'sleep', label: 'Sleep', emoji: '🌙' }, { id: 'move', label: 'Exercise', emoji: '🏃' },
+  { id: 'nutrition', label: 'Nutrition', emoji: '🥗' }, { id: 'gratitude', label: 'Gratitude', emoji: '🙏' }, { id: 'loved', label: 'Loved ones', emoji: '💛' }, { id: 'presence', label: 'Presence', emoji: '🍃' },
+  { id: 'tidy', label: 'Tidy up', emoji: '🧹' }, { id: 'productivity', label: 'Productivity', emoji: '🎯' }, { id: 'mind', label: 'Mind & heart', emoji: '🧠' },
 ];
-/** `text` may contain {avatar}, replaced with the companion's name in the UI. */
-export interface Goal { id: string; emoji: string; text: string; kind: GoalKind; energy: number; category: GoalCategory; question?: string }
+/**
+ * `text` may contain {avatar}, replaced with the companion's name in the UI. A player's own goal (lib/game/customGoals.ts)
+ * is the same shape with `custom: true`, category 'mine' and `icon` (the set's icon they picked) in place of a mapping by id.
+ */
+export interface Goal { id: string; emoji: string; text: string; kind: GoalKind; energy: number; category: GoalCategory; question?: string; /** the icon's path, for a player's own goal */ icon?: string; custom?: true }
 
 const G = {
   // ── easy wins ──
@@ -141,21 +150,27 @@ const G = {
   caresPerson: { id: 'cares_person', emoji: '🧑', text: 'Name one person who cares for me', kind: 'call', energy: 3, category: 'easy', question: 'Who is one person who cares about you, and how can you tell?' },
   water: { id: 'water', emoji: '💧', text: 'Drink a glass of water', kind: 'check', energy: 1, category: 'easy' },
   warmDrink: { id: 'warm_drink', emoji: '🍵', text: 'Drink something warm', kind: 'check', energy: 1, category: 'easy' },
-  teeth: { id: 'teeth', emoji: '🪥', text: 'Brush my teeth', kind: 'check', energy: 1, category: 'easy' },
-  face: { id: 'face', emoji: '🧼', text: 'Wash my face', kind: 'check', energy: 1, category: 'easy' },
+  teeth: { id: 'teeth', emoji: '🪥', text: 'Brush my teeth', kind: 'check', energy: 1, category: 'hygiene' },
+  face: { id: 'face', emoji: '🧼', text: 'Wash my face', kind: 'check', energy: 1, category: 'hygiene' },
   stand10: { id: 'stand10', emoji: '🧍', text: 'Stand up for 10 seconds', kind: 'check', energy: 1, category: 'easy' },
   justBe: { id: 'just_be', emoji: '🐣', text: 'Just be, for one minute', kind: 'check', energy: 1, category: 'easy' },
   mirror: { id: 'mirror', emoji: '🪞', text: 'Look in the mirror and say "I can do it"', kind: 'check', energy: 1, category: 'easy' },
   stepOut: { id: 'step_out', emoji: '🚪', text: 'Step outside once', kind: 'check', energy: 1, category: 'easy' },
   breaths: { id: 'breaths', emoji: '🍃', text: 'Take 3 deep breaths', kind: 'check', energy: 1, category: 'easy' },
   outOfBed: { id: 'out_of_bed', emoji: '🌅', text: 'Get out of bed (photo the view)', kind: 'photo', energy: 2, category: 'easy' },
-  shower: { id: 'shower', emoji: '🚿', text: 'Take a shower (photo the steam)', kind: 'photo', energy: 2, category: 'easy' },
-  clothes: { id: 'clothes', emoji: '🧥', text: 'Change clothes (photo the outfit)', kind: 'photo', energy: 2, category: 'easy' },
   photo: { id: 'photo', emoji: '📷', text: 'Take one photo of your day', kind: 'photo', energy: 2, category: 'easy' },
+  // ── hygiene (2026-12-03) ──
+  shower: { id: 'shower', emoji: '🚿', text: 'Take a shower (photo the steam)', kind: 'photo', energy: 2, category: 'hygiene' },
+  clothes: { id: 'clothes', emoji: '🧥', text: 'Change clothes (photo the outfit)', kind: 'photo', energy: 2, category: 'hygiene' },
+  floss: { id: 'floss', emoji: '🦷', text: 'Floss', kind: 'check', energy: 1, category: 'hygiene' },
+  hair: { id: 'hair', emoji: '💇', text: 'Brush my hair', kind: 'check', energy: 1, category: 'hygiene' },
+  skincare: { id: 'skincare', emoji: '🧴', text: 'Do my skincare', kind: 'check', energy: 1, category: 'hygiene' },
+  nails: { id: 'nails', emoji: '💅', text: 'Trim my nails', kind: 'check', energy: 1, category: 'hygiene' },
+  handsHome: { id: 'hands_home', emoji: '🫧', text: 'Wash my hands when I get home', kind: 'check', energy: 1, category: 'hygiene' },
   // ── sleep ──
   lightsOut: { id: 'lights_out', emoji: '🌙', text: 'Lights out 15 minutes earlier', kind: 'check', energy: 1, category: 'sleep' },
   getUp: { id: 'get_up', emoji: '🌅', text: 'Get out of bed and open a window', kind: 'check', energy: 1, category: 'sleep' },
-  gratitudeSleep: { id: 'gratitude_sleep', emoji: '😊', text: 'A gratitude list before sleeping', kind: 'check', energy: 1, category: 'sleep' },
+  gratitudeSleep: { id: 'gratitude_sleep', emoji: '😊', text: 'A gratitude list before sleeping', kind: 'check', energy: 1, category: 'gratitude' },
   darkRoom: { id: 'dark_room', emoji: '🛌', text: 'Darken the room before bed', kind: 'check', energy: 1, category: 'sleep' },
   phoneAwayBed: { id: 'phone_away_bed', emoji: '📵', text: 'Phone away an hour before bed', kind: 'check', energy: 1, category: 'sleep' },
   warmScreen: { id: 'warm_screen', emoji: '🔅', text: 'Warm screen colours after dark', kind: 'check', energy: 1, category: 'sleep' },
@@ -208,17 +223,35 @@ const G = {
   putAway: { id: 'put_away', emoji: '📦', text: 'Put away one thing that is out of place (photo it)', kind: 'photo', energy: 2, category: 'tidy' },
   closet: { id: 'closet', emoji: '✨', text: 'Organize my closet (photo the result)', kind: 'photo', energy: 2, category: 'tidy' },
   desk: { id: 'desk', emoji: '🖥️', text: 'Clear my desk (photo it)', kind: 'photo', energy: 2, category: 'tidy' },
+  // ── gratitude (2026-12-03) ──
+  grateful: { id: 'grateful', emoji: '🙏', text: "Name three things you're grateful for", kind: 'call', energy: 3, category: 'gratitude', question:'What are three things you are grateful for today, big or small?' },
+  gratefulOne: { id: 'grateful_one', emoji: '📝', text: "Write down one thing I'm grateful for", kind: 'check', energy: 1, category: 'gratitude' },
+  thankOutLoud: { id: 'thank_out_loud', emoji: '🗣️', text: 'Say thank you to someone out loud', kind: 'check', energy: 1, category: 'gratitude' },
+  goodMoment: { id: 'good_moment', emoji: '✨', text: 'Notice one good moment and hold it for ten seconds', kind: 'check', energy: 1, category: 'gratitude' },
+  thankBody: { id: 'thank_body', emoji: '🫀', text: 'Thank my body for one thing it did today', kind: 'check', energy: 1, category: 'gratitude' },
+  gratefulPhoto: { id: 'grateful_photo', emoji: '📸', text: "Photo one thing I'm grateful for today", kind: 'photo', energy: 2, category: 'gratitude' },
   // ── mind & heart ──
-  grateful: { id: 'grateful', emoji: '🙏', text: "Name three things you're grateful for", kind: 'call', energy: 3, category: 'mind', question: 'What are three things you are grateful for today, big or small?' },
   upbringing: { id: 'upbringing', emoji: '🌱', text: 'Share one thing about how you grew up', kind: 'call', energy: 3, category: 'mind', question: 'Tell me one thing about how you grew up that still shapes you today.' },
   proud: { id: 'proud', emoji: '🏅', text: 'One thing I did well today', kind: 'call', energy: 3, category: 'mind', question: 'What is one thing you did well today, even a small one, and what made it possible?' },
   monthChallenge: { id: 'month_challenge', emoji: '📐', text: 'Set a personal challenge for the month', kind: 'call', energy: 3, category: 'mind', question: 'What is one personal challenge you want to take on this month, and what would the first step be?' },
-  focus: { id: 'focus', emoji: '🎯', text: 'One 25-minute focus block', kind: 'check', energy: 1, category: 'mind' },
   goodNews: { id: 'good_news', emoji: '📚', text: 'Read some good news', kind: 'check', energy: 1, category: 'mind' },
   learnOne: { id: 'learn_one', emoji: '💡', text: 'Learn one new thing', kind: 'check', energy: 1, category: 'mind' },
-  meal: { id: 'meal', emoji: '🥗', text: 'Eat a healthy meal (photo it)', kind: 'photo', energy: 2, category: 'mind' },
   happy: { id: 'happy', emoji: '😊', text: 'Do one thing that makes me happy (photo it)', kind: 'photo', energy: 2, category: 'mind' },
   create: { id: 'create', emoji: '🎨', text: '10 minutes of making something (photo it)', kind: 'photo', energy: 2, category: 'mind' },
+  // ── productivity (2026-12-03) ──
+  focus: { id: 'focus', emoji: '🎯', text: 'One 25-minute focus block', kind: 'check', energy: 1, category: 'productivity' },
+  topThree: { id: 'top_three', emoji: '🗒️', text: 'Plan my top three for today', kind: 'check', energy: 1, category: 'productivity' },
+  putOff: { id: 'put_off', emoji: '🐸', text: "Do the one thing I keep putting off", kind: 'check', energy: 1, category: 'productivity' },
+  oneReply: { id: 'one_reply', emoji: '📨', text: "Answer one message I've been avoiding", kind: 'check', energy: 1, category: 'productivity' },
+  realBreak: { id: 'real_break', emoji: '☕', text: 'Take a real break away from the screen', kind: 'check', energy: 1, category: 'productivity' },
+  timer15: { id: 'timer_15', emoji: '⏱️', text: 'Set a timer and work for 15 minutes', kind: 'check', energy: 1, category: 'productivity' },
+  // ── nutrition (2026-12-03) ──
+  meal: { id: 'meal', emoji: '🥗', text: 'Eat a healthy meal (photo it)', kind: 'photo', energy: 2, category: 'nutrition' },
+  breakfast: { id: 'breakfast', emoji: '🍳', text: 'Eat breakfast', kind: 'check', energy: 1, category: 'nutrition' },
+  fruit: { id: 'fruit', emoji: '🍎', text: 'Eat a piece of fruit', kind: 'check', energy: 1, category: 'nutrition' },
+  veg: { id: 'veg', emoji: '🥦', text: 'Eat some vegetables', kind: 'check', energy: 1, category: 'nutrition' },
+  waterFirst: { id: 'water_first', emoji: '🚰', text: 'A glass of water before my first coffee', kind: 'check', energy: 1, category: 'nutrition' },
+  cookHome: { id: 'cook_home', emoji: '🍲', text: 'Cook one meal at home (photo it)', kind: 'photo', energy: 2, category: 'nutrition' },
 } as const satisfies Record<string, Goal>;
 
 export const GOAL_CATALOG: Goal[] = Object.values(G);
@@ -263,7 +296,10 @@ export function answerCategories(a: Answers): GoalCategory[] {
   if (has('support', 'me') || has('support', '1') || has('areas', 'connect')) cats.push('loved');
   if (has('overwhelm', 'often') || has('areas', 'stress') || has('stressors', 'screens')) cats.push('presence');
   if (has('routine', 'bad') || has('areas', 'home')) cats.push('tidy');
-  if (has('areas', 'gratitude') || has('areas', 'focus') || has('areas', 'create')) cats.push('mind');
+  if (has('areas', 'gratitude')) cats.push('gratitude');
+  if (has('areas', 'focus')) cats.push('productivity');
+  if (has('areas', 'nourish')) cats.push('nutrition');
+  if (has('areas', 'create')) cats.push('mind');
   if (cats.length === 0) cats.push('easy');
   return cats;
 }
