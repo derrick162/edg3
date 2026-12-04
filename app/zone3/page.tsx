@@ -10,13 +10,15 @@ import LazyVideo from './LazyVideo';
 // eyebrows, a floating white pill nav, a full-bleed looping video hero with the headline over it, gradient showcase
 // cards with video inside them, giant condensed headings, and a giant wordmark footer. Copy is for the new product
 // (the room by the sea): Orbit, the guide, calls once a day with one question; today's goals and reflections; energy;
-// "Look outside the window". Nothing paid, no waitlist, no companion of your own yet (not built, so not promised).
+// "Look outside the window". 2026-12-03 (later): voice first ("Just talk", real screens of Goals, Reflections, Insights
+// and an item card) and the alien pet in place of the town clip; pets do not grow yet, so the page never says they do.
+// Nothing paid, no waitlist, no companion of your own yet (not built, so not promised).
 //
 // Videos: each slot plays the clip at a fixed path under public/zone3/video once Derrick drops it there. Until then the
 // poster still (same folder) stands in, and under that a gradient in the page's palette. See VIDEOS below.
 export const metadata: Metadata = {
   title: 'Zone 3',
-  description: 'A quiet room by the sea, on your phone. Orbit, your guide, calls you once a day with one question. Goals, reflections and energy, in one calm place.',
+  description: 'A quiet room by the sea, on your phone. Orbit, your guide, calls you once a day with one question. No typing: goals, reflections, insights and an alien pet, all from one short call a day.',
   openGraph: { title: 'Zone 3', description: 'One call a day. A quiet room by the sea.', images: ['/zone3/video/hero-poster.jpg'] },
 };
 export const dynamic = 'force-dynamic';
@@ -33,11 +35,23 @@ export const dynamic = 'force-dynamic';
 const VIDEOS = {
   hero:   { file: 'hero.mp4',   poster: 'hero-poster.jpg',   alt: 'Orbit, in a leather chair by a wall of glass, the sea at sunset behind her and a phone on the table' },
   room:   { file: 'room.mp4',   poster: 'room-poster.jpg',   alt: 'The room in Zone 3: Orbit in her chair with today\u2019s goals below her' },
-  window: { file: 'window.mp4', poster: 'window-poster.jpg', alt: 'The view from the window: a calm sea at sunset' },
+  pet:    { file: 'pet.mp4',    poster: 'pet-poster.jpg',    alt: "A Mossling, a mossy pebble pet with a little sprout on top, on a table in Orbit's room by the sea" },
   call:   { file: 'call.mp4',   poster: 'call-poster.jpg',   alt: 'A phone on the side table lighting up with Orbit\u2019s name' },
   rebuild: { file: 'rebuild.mp4', poster: 'rebuild-poster.jpg', alt: 'A single glowing sprout coming up through grey ash on the shore at dusk' },
 } as const;
 type VideoKey = keyof typeof VIDEOS;
+
+// Real screens from the room (public/zone3/shots, 780x1688 phone captures from a test account).
+const SCREENS = [
+  { file: 'goals.webp', k: 'Goals', title: 'Small habits, one tap', alt: "Today's goals in the room: take Orbit's call, lights out earlier and a stretch break ticked off, a walk and a gratitude call still to do",
+    text: "A short list built from what you tell Orbit when you join: lights out earlier, a walk, a stretch. Tick one off, or let Orbit call you for it. Each one adds energy." },
+  { file: 'reflections.webp', k: 'Reflections', title: 'Talk it through', alt: 'The Reflections tab: themes like Night, Calm and Morning, with Work cooldown and Thoughts dump ready to call',
+    text: 'Pick a theme, like Work cooldown or Thoughts dump, and Orbit calls you with the question. A few minutes, out loud, whenever you want one.' },
+  { file: 'insights.webp', k: 'Insights', title: 'What Orbit noticed', alt: 'The Insights tab: energy call by call, what keeps coming up across calls, and a mood for the latest call in plain words',
+    text: 'After each call, your mood and energy in plain words. After a few calls, what keeps coming up and what lifts you. A friend noticing, never a score.' },
+  { file: 'item.webp', k: 'From your call', title: 'Your words, in her room', alt: 'A new item card: a canteen, because you talked about a long walk by the water, with your own words quoted',
+    text: "Talk about a long walk by the water and a canteen can turn up in Orbit's room, with what you said written on the card." },
+];
 
 function publicFile(rel: string): string | null {
   return existsSync(path.join(process.cwd(), 'public', 'zone3', ...rel.split('/'))) ? `/zone3/${rel}` : null;
@@ -69,8 +83,8 @@ export default function Zone3Landing() {
           <Link href="/zone3" className="z3-logo" aria-label="Zone 3 home"><Logo dark /></Link>
           <div className="z3-navlinks">
             <a className="z3-hide-m" href="#how">How it works</a>
-            <a className="z3-hide-m" href="#room">The room</a>
-            <a className="z3-hide-m" href="#window">The window</a>
+            <a className="z3-hide-m" href="#voice">Just talk</a>
+            <a className="z3-hide-m" href="#pet">Your pet</a>
             <a className="z3-hide-m" href="#rebuild">Starting again</a>
             <Link href="/game/join?mode=signin" className="z3-pill z3-pill-ink">Sign in</Link>
           </div>
@@ -83,7 +97,7 @@ export default function Zone3Landing() {
         <div className="z3-inner z3-hero-inner">
           <span className="z3-kicker">A room you keep on your phone</span>
           <h1>One call a day.<br />A quiet room by the sea.</h1>
-          <p className="z3-sub">Orbit is your guide. She calls you once a day with one question, and you answer in your own words. The rest of the room is yours: today&rsquo;s goals, a reflection when you want one, and a window you can look out of any time.</p>
+          <p className="z3-sub">Orbit is your guide. She calls you once a day with one question, and you answer in your own words. The rest of the room is yours: today&rsquo;s goals, a reflection when you want one, insights from your calls, and an alien pet of your own to look after.</p>
           <div className="z3-ctas">
             <Link href="/game/join" className="z3-pill z3-pill-white">Create your account</Link>
             <a href="#how" className="z3-pill z3-pill-ghost">See how it works</a>
@@ -91,8 +105,8 @@ export default function Zone3Landing() {
           <div className="z3-chips" aria-hidden="true">
             <span className="z3-chip">Today&rsquo;s goals</span>
             <span className="z3-chip">Reflections</span>
-            <span className="z3-chip">Energy <b>&#9889;</b></span>
-            <span className="z3-chip">Look outside</span>
+            <span className="z3-chip">Insights</span>
+            <span className="z3-chip">Your alien pet</span>
           </div>
           <div className="z3-status">
             <div className="z3-status-icon" aria-hidden="true">
@@ -108,7 +122,7 @@ export default function Zone3Landing() {
         <div className="z3-ticker-track">
           {[0, 1].map(i => (
             <span key={i} className="z3-ticker-run">
-              <span>One question a day</span><span>Today&rsquo;s goals</span><span>Reflections</span><span>Energy &#9889;</span><span>Look outside the window</span><span>Orbit, your guide</span><span>Free</span>
+              <span>One question a day</span><span>No typing</span><span>Today&rsquo;s goals</span><span>Reflections</span><span>Insights</span><span>Energy &#9889;</span><span>Your alien pet</span><span>Orbit, your guide</span><span>Free</span>
             </span>
           ))}
         </div>
@@ -162,26 +176,43 @@ export default function Zone3Landing() {
             <p className="z3-lead">Orbit sits in a leather chair by a wall of glass, with the sea behind her. Below her is today&rsquo;s list. Every goal you tick and every reflection you talk through adds to your energy. Nothing to buy and nothing to unlock with money.</p>
             <div className="z3-pillrow"><Link href="/game/join" className="z3-pill z3-pill-accent">Create your account</Link></div>
           </div>
-          <div className="z3-steps">
-            <div className="z3-step"><span className="z3-k">Goals</span><h3>A short list for today</h3><p>Built from what you tell Orbit when you join, and yours to change. Tick them off as you go.</p></div>
-            <div className="z3-step"><span className="z3-k">Reflections</span><h3>Short calls on one theme</h3><p>Pick one and Orbit calls you to talk it through. Gratitude, people, work, rest. Your choice, your pace.</p></div>
-            <div className="z3-step"><span className="z3-k">Energy</span><h3>Goes up when you do things</h3><p>Every goal and every reflection adds to it. Tap it to see where it came from.</p></div>
-            <div className="z3-step"><span className="z3-k">The window</span><h3>Look outside any time</h3><p>Orbit gets up, walks to the glass and looks out over the sea with you.</p></div>
+        </div>
+      </section>
+
+      {/* 4. Just talk: everything comes from the call, shown with real screens from the room */}
+      <section className="z3-band" id="voice">
+        <div className="z3-inner">
+          <span className="z3-eyebrow">No typing</span>
+          <h2 className="z3-giant">Just talk.<br /><span className="z3-accent">Orbit does the rest.</span></h2>
+          <p className="z3-lead z3-voice-lead">No forms, no journaling, no tapping out notes on a tiny keyboard. Everything in Zone 3 comes from a short phone call. Every call you take gives Orbit energy, and what you say becomes your insights, your mood over time and the things that turn up in her room.</p>
+          <div className="z3-phones">
+            {SCREENS.map(sc => (
+              <figure className="z3-phone" key={sc.file}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/zone3/shots/${sc.file}`} alt={sc.alt} width={390} height={844} loading="lazy" decoding="async" />
+                <figcaption><span className="z3-k">{sc.k}</span><h3>{sc.title}</h3><p>{sc.text}</p></figcaption>
+              </figure>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 4. The window: second showcase, lighter gradient */}
-      <section className="z3-band" id="window">
-        <div className="z3-showcase z3-showcase-alt z3-bleed" role="img" aria-label={VIDEOS.window.alt}>
-          <Clip k="window" className="z3-show-vid" />
-          <div className="z3-look" aria-hidden="true"><span className="z3-look-btn">Look outside</span></div>
+      {/* 5. Your alien pet: full-bleed band lit by a blurred still of the pet, its clip in a square card */}
+      <section className="z3-band z3-pet" id="pet">
+        <div className="z3-inner z3-pet-inner">
+          <div className="z3-pet-card" role="img" aria-label={VIDEOS.pet.alt}><Clip k="pet" className="z3-show-vid" /></div>
+          <div className="z3-pet-copy">
+            <span className="z3-eyebrow">Your alien pet</span>
+            <h2 className="z3-giant">Hatch it.<br />Name it.<br /><span className="z3-accent">Keep it happy.</span></h2>
+            <p className="z3-lead">By day five, or sooner once you have 20 energy, Orbit finds an egg on the shore. Hatch it and choose one of ten little creatures from the planet, like a mossy pebble with a sprout on top or a crystal crown on lilac legs. Give it a name, and check in on it from the room any time.</p>
+          </div>
         </div>
-        <div className="z3-inner">
-          <div className="z3-show-after">
-            <span className="z3-eyebrow">Look outside the window</span>
-            <h2>Some days you just want to look at the sea.</h2>
-            <p className="z3-lead">Tap <b>Look outside</b> and Orbit gets up from her chair, walks to the window and looks out over the water with you. She says a line about what you two have been talking about lately. Then she sits back down.</p>
+        <div className="z3-inner z3-pet-steps">
+          <div className="z3-steps">
+            <div className="z3-step"><span className="z3-k">Choose</span><h3>Ten to pick from</h3><p>Each one has its own look and its own little voice.</p></div>
+            <div className="z3-step"><span className="z3-k">Feed</span><h3>Energy buys the snacks</h3><p>A meal costs a little energy, and you earn energy from calls, goals and reflections.</p></div>
+            <div className="z3-step"><span className="z3-k">Pet</span><h3>Tap it and it chirps</h3><p>It chirps back in its own voice and a little heart floats up.</p></div>
+            <div className="z3-step"><span className="z3-k">Relax</span><h3>It never runs away</h3><p>Hungry only means a bit sleepy. Miss a day and it is still there, waiting for you.</p></div>
           </div>
         </div>
       </section>
@@ -360,8 +391,6 @@ const CSS = `
 .z3-mock-row.done i{background:var(--accent);border-color:var(--accent)}
 .z3-mock-row.done span{color:#5D6170;text-decoration:line-through}
 .z3-mock-foot{font-size:.8rem;color:#5D6170;padding-top:.2rem}
-.z3-look{display:flex}
-.z3-look-btn{display:inline-flex;align-items:center;background:#fff;color:var(--ink-lt);font-weight:600;font-size:.95rem;border-radius:999px;padding:.7rem 1.3rem;box-shadow:0 12px 34px rgba(0,0,0,.35)}
 .z3-show-after{display:flex;flex-direction:column;gap:.9rem;margin-top:2rem;max-width:62ch}
 .z3-show-after h2{color:var(--ink)}
 .z3-pillrow{margin-top:.5rem}
@@ -378,6 +407,24 @@ const CSS = `
 .z3-rebuild-copy{display:flex;flex-direction:column;gap:.9rem;max-width:min(100%,600px)}
 .z3-rebuild-copy .z3-lead{color:rgba(255,255,255,.86);max-width:36ch}
 .z3-rebuild-lead-m{display:none;margin-top:1.6rem;max-width:62ch}
+
+/* just talk: four real phone screens in a row */
+.z3-voice-lead{margin-top:1rem}
+.z3-phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4rem;margin-top:2.6rem}
+.z3-phone{margin:0;display:flex;flex-direction:column;gap:1rem}
+.z3-phone img{display:block;width:100%;height:auto;border-radius:26px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.4);background:#14151C}
+.z3-phone figcaption{display:flex;flex-direction:column;gap:.4rem;border-top:3px solid var(--accent);padding-top:1rem}
+.z3-phone p{color:var(--muted);font-size:.97rem}
+
+/* your alien pet: dark full-bleed band lit by a blurred still of the pet; the clip sits in a square card */
+.z3-pet{position:relative;overflow:hidden;isolation:isolate;background:#1A1D2B}
+.z3-pet::before{content:"";position:absolute;inset:-60px;z-index:-1;background:url(/zone3/video/pet-poster.jpg) center/cover no-repeat;filter:blur(40px) brightness(.42) saturate(1.2)}
+.z3-pet .z3-pet-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(1.6rem,4vw,3.6rem);align-items:center;padding-block:clamp(3rem,6.5vw,5.5rem) 0}
+.z3-pet-card{position:relative;overflow:hidden;isolation:isolate;border-radius:var(--r);aspect-ratio:1/1;background:var(--grad);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.z3-pet-copy{display:flex;flex-direction:column;gap:.9rem}
+.z3-pet-copy .z3-lead{color:rgba(255,255,255,.86)}
+.z3-pet .z3-pet-steps{padding-block:0 clamp(3rem,6.5vw,5.5rem)}
+.z3-pet .z3-step p{color:rgba(255,255,255,.78)}
 
 /* steps row */
 .z3-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:1.4rem 1.6rem;margin-top:2.4rem}
@@ -400,10 +447,11 @@ const CSS = `
 .z3 .z3-foot-links a:hover{color:#fff}
 .z3-foot-mark{font-family:var(--font-display);font-weight:800;font-stretch:condensed;text-transform:uppercase;color:var(--accent);font-size:clamp(5rem,22vw,17rem);line-height:.8;text-align:center;letter-spacing:.01em;transform:translateY(18%);user-select:none}
 
-@media (max-width:900px){.z3-ways{grid-template-columns:1fr}.z3-steps{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:900px){.z3-phones{grid-template-columns:repeat(2,minmax(0,1fr))}.z3-ways{grid-template-columns:1fr}.z3-steps{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.z3-hide-m{display:none}.z3-showcase{min-height:0;aspect-ratio:4/5;padding:1.1rem}.z3-mock{width:100%}
-  .z3-bleed,.z3-rebuild.z3-bleed{min-height:0;aspect-ratio:4/5;padding:1.3rem 16px}.z3-rebuild-lead{display:none}.z3-rebuild-lead-m{display:block}}
-@media (max-width:560px){.z3-steps{grid-template-columns:1fr}.z3-status{align-items:flex-start}.z3-cta .z3-pill{width:100%}}
+  .z3-bleed,.z3-rebuild.z3-bleed{min-height:0;aspect-ratio:4/5;padding:1.3rem 16px}.z3-rebuild-lead{display:none}.z3-rebuild-lead-m{display:block}
+  .z3-pet .z3-pet-inner{grid-template-columns:1fr}}
+@media (max-width:560px){.z3-phones{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:1rem;margin-inline:-16px;padding-inline:16px;padding-bottom:.6rem;scrollbar-width:none}.z3-phone{flex:0 0 78%;scroll-snap-align:center}.z3-steps{grid-template-columns:1fr}.z3-status{align-items:flex-start}.z3-cta .z3-pill{width:100%}}
 @media (prefers-reduced-motion:reduce){
   .z3-hero-vid,.z3-show-vid,.z3-cta-vid{display:none}
   .z3-hero::before,.z3-ticker-track{animation:none}
