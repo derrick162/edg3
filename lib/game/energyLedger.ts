@@ -4,7 +4,9 @@
  * with energy. Values come from today's catalog; if the stored balance differs (an older value, a manual change),
  * the difference shows as one honest "earlier adjustments" line so the list always adds up.
  */
-import { gameQueries, doorQueries, type GamePlayer } from '../db';
+import { gameQueries, doorQueries, userQueries, effectiveTimezone, type GamePlayer } from '../db';
+import { todayInTz } from '../time';
+import { petSpeciesById, petImage } from './pets';
 import { LETTER_ENERGY, LETTER_GOAL_PREFIX } from './mailbox';
 import { resolveGoal } from './customGoals';
 import { reflectionById } from './reflections';
@@ -15,7 +17,7 @@ import { WELCOME_GIFT_ENERGY, WELCOME_GIFT_GOAL_ID } from './welcomeGift';
 import { ADVENTURE_ENERGY, ADVENTURE_GOAL_PREFIX, adventureTypeById } from './adventure';
 
 /** `kind` + `goalId` (2026-12-03) let the panel draw the silver-and-copper icon; `emoji` stays as the fallback. */
-export type LedgerKind = 'goal' | 'pond' | 'letter' | 'gift' | 'reflection' | 'adventure' | 'milestone' | 'adjust';
+export type LedgerKind = 'goal' | 'pond' | 'letter' | 'gift' | 'reflection' | 'adventure' | 'milestone' | 'pet' | 'adjust';
 export interface LedgerEntry { date: string; emoji: string; label: string; amount: number; kind: LedgerKind; goalId?: string; /** a player's own goal: the icon they picked */ icon?: string }
 export interface EnergyLedger { balance: number; earned: number; spent: number; entries: LedgerEntry[] }
 
@@ -49,6 +51,17 @@ export function energyLedger(userId: number): EnergyLedger {
     if (m.via !== 'energy') continue;
     const ms = milestoneById(m.milestone_id); if (!ms || !ms.cost) continue;
     entries.push({ kind: 'milestone', date: m.unlocked_at.slice(0, 10), emoji: ms.emoji, label: `Opened early: ${ms.title}`, amount: -ms.cost });
+  }
+  // pet meals spend energy (Derrick, 2026-12-03), dated on the player's own day
+  const pet = gameQueries.getPet(userId);
+  if (pet) {
+    const u = userQueries.findById(userId); const tz = u ? effectiveTimezone(u) : 'UTC';
+    const sp = petSpeciesById(pet.species);
+    for (const m of gameQueries.petMeals(userId)) {
+      const at = new Date(m.fed_at.includes('T') ? m.fed_at : m.fed_at.replace(' ', 'T') + 'Z');
+      let date = m.fed_at.slice(0, 10); try { date = todayInTz(tz, at); } catch { /* keep the UTC day */ }
+      entries.push({ kind: 'pet', date, emoji: '🍎', label: `A meal for ${pet.name}`, amount: -m.energy, ...(sp ? { icon: petImage(sp.id) } : {}) });
+    }
   }
   entries.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const balance = gameQueries.getEnergy(userId);

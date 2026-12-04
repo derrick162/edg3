@@ -17,6 +17,8 @@ import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
 import type { AdventureView } from '@/lib/game/adventure';
+import type { PetView } from '@/lib/game/petCatalog';
+import { PetPicture } from './HatchScreen';
 
 export interface RoomProps {
   avatarId: string; avatarName: string; firstName: string; inFlight: boolean; busy: boolean; active: boolean; callTime: string;
@@ -30,6 +32,7 @@ export interface RoomProps {
   /** each increment folds the sheet to its title bar (back from a call: the room, and what arrived, come first) */ foldKey?: number;
   /** Adventures (Derrick, 2026-12-03): where the guide is; Go sends her out, Story opens what she brought back */
   adventure?: AdventureView | null; onAdventure: () => void; onAdventureStory: () => void;
+  /** the alien pet (Derrick, 2026-12-03): an egg card once it is ready, then "Check in on {name}" */ pet?: PetView | null; onHatch: () => void; onPet: () => void;
 }
 
 const glass: React.CSSProperties = { background: 'rgba(12,14,24,0.72)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.12)', color: '#f3ecdf' };
@@ -212,16 +215,31 @@ export default function Room(p: RoomProps) {
             <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => p.onOpenItem(first)}>Open</button>
           </div>
         )}
-        {!away && (
+        {p.pet?.ready && !p.pet.pet && p.view === 'room' && (
+          <div style={{ ...glass, padding: '10px 12px', borderRadius: 14, display: 'flex', alignItems: 'center', gap: 10, borderColor: 'var(--z3-energy-border)' }}>
+            <span aria-hidden style={{ fontSize: 26, width: 30, textAlign: 'center' }}>🥚</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{p.avatarName} found an egg on the shore.</div>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>It is warm, and ready to hatch.</div>
+            </div>
+            <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={p.onHatch}>Hatch it</button>
+          </div>
+        )}
+        {(!away || p.pet?.pet) && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            {!away && <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
               {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
-            </button>
-            {adv && p.view === 'room' && adv.status !== 'back' && (
+            </button>}
+            {!away && adv && p.view === 'room' && adv.status !== 'back' && (
               <button type="button" disabled={adv.status === 'locked'} onClick={adv.status === 'done' ? p.onAdventureStory : p.onAdventure}
                 title={adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : undefined}
                 style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: adv.status === 'locked' ? 'default' : 'pointer', opacity: adv.status === 'locked' ? 0.55 : 1 }}>
                 <Label icon={ICON.adventure} size={20}>{adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
+              </button>
+            )}
+            {p.pet?.pet && p.view === 'room' && (
+              <button type="button" onClick={p.onPet} style={{ ...glass, padding: '7px 14px 7px 8px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <PetPicture species={p.pet.pet.species} size={26} />Check in on {p.pet.pet.name}
               </button>
             )}
           </div>

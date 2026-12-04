@@ -8,7 +8,7 @@ const { evaluateMilestones, roomMilestonesFor, ROOM_MILESTONES } = await import(
 const { existsSync } = await import('node:fs');
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; });
 
-const base = { metOn: '2026-12-01 10:00:00', onboarded: true, days: 3, energy: 0, answeredCallDates: [], goalDates: [], ownGoalOn: null, firstItemOn: null, adventureStartedOn: null, storyOn: null };
+const base: Parameters<typeof evaluateMilestones>[0] = { metOn: '2026-12-01 10:00:00', onboarded: true, days: 3, energy: 0, answeredCallDates: [], goalDates: [], ownGoalOn: null, firstItemOn: null, adventureStartedOn: null, storyOn: null };
 const doneIds = (v: ReturnType<typeof evaluateMilestones>) => v.filter(m => m.done).map(m => m.id);
 
 describe('room milestones', () => {
@@ -41,9 +41,10 @@ describe('room milestones', () => {
     expect(pet({ days: 2, energy: 3 })).toMatchObject({ ready: false, done: false, progress: 'Day 2 of 5, or 3 of 20 energy' });
     expect(pet({ days: 5, energy: 0 })).toMatchObject({ ready: true, done: false });
     expect(pet({ days: 1, energy: 20 }).ready).toBe(true);
-    expect(pet({ days: 9, energy: 40 }).progress).toBe('Your egg is ready. Orbit is keeping it warm.');
+    expect(pet({ days: 9, energy: 40 }).progress).toBe('Your egg is ready. Tap Hatch it in the room.');
+    expect(pet({ days: 9, petHatchedOn: '2026-12-09 10:00:00' })).toMatchObject({ done: true, on: '2026-12-09', progress: null });
     expect(pet({ days: 9, onboarded: false }).ready).toBe(false);
-    expect(ROOM_MILESTONES[1].how).toMatch(/never spent/);
+    expect(ROOM_MILESTONES[1].how).toMatch(/costs nothing/);
   });
   it('reads a real player from the database', () => {
     getDb().prepare("INSERT OR IGNORE INTO users (id, email, password_hash, name, phone_number, timezone) VALUES (1, 'h@example.com', 'x', 'Derrick F', '+15550001111', 'America/Toronto')").run();

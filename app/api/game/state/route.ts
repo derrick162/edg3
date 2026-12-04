@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { buildWorldState } from '@/lib/game/engine';
 import { adventureStateFor } from '@/lib/game/adventure';
+import { petStateFor } from '@/lib/game/pets';
 
 // GET /api/game/state — the player's world: avatar + items + undiscovered count + call history.
 // ?visit=1 marks a real visit (page load): touches last_seen_at and records the return analytics
@@ -24,5 +25,6 @@ export async function GET(req: NextRequest) {
     timezone: user.timezone,
     // Zone3 Adventures (2026-12-03): the guide's day out, additive, room only
     adventure: state.player ? adventureStateFor(user.id) : null,
+    pet: state.player ? petStateFor(user.id) : null,
   });
 }

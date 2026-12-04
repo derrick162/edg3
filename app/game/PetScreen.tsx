@@ -1,0 +1,99 @@
+'use client';
+
+/**
+ * Zone3 alien pets (Derrick, 2026-12-03): "Check in on {name}". The pet's own screen over the room: its clip (or its
+ * picture until Derrick's clip is in), its name (tap to rename), how full it is, and a meal for a little energy.
+ * Never a punishment: hungry only means a little sleepy, and the pet never leaves.
+ */
+import { useState } from 'react';
+import { Bolt } from './GoalIcon';
+import { PetPicture } from './HatchScreen';
+import { PET_NAME_MAX, cleanPetName, type PetView } from '@/lib/game/petCatalog';
+
+const fmtDay = (ts: string) => { const d = new Date(ts.includes('T') ? ts : ts.replace(' ', 'T') + 'Z'); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+const fmtTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+
+function PetClip({ species, src, name }: { species: string; src: string; name: string }) {
+  const [noClip, setNoClip] = useState(false);
+  if (noClip) return <PetPicture species={species} size="100%" alt={name} />;
+  return <video src={src} autoPlay muted loop playsInline preload="auto" aria-label={name} onError={() => setNoClip(true)}
+    style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: '22%', display: 'block', background: '#262a38' }} />;
+}
+
+export default function PetScreen({ view, onChange, onClose, onFed }: {
+  view: PetView; onChange: (v: PetView) => void; onClose: () => void; /** a meal went down: the energy chime */ onFed?: () => void;
+}) {
+  const pet = view.pet!;
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(pet.name);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [munch, setMunch] = useState(0);
+
+  const post = async (url: string, body?: unknown) => {
+    setBusy(true); setNote(null);
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+      const j = await res.json().catch(() => ({})) as PetView & { error?: string };
+      if (!res.ok) { setNote(j.error || 'That did not work. Try again.'); return null; }
+      onChange(j); return j;
+    } catch { setNote('Check your connection and try again.'); return null; } finally { setBusy(false); }
+  };
+  const feed = async () => { const j = await post('/api/game/pet/feed'); if (j?.pet) { setMunch(m => m + 1); setNote(`${j.pet.name} ate every bite.`); onFed?.(); } };
+  const rename = async () => {
+    const clean = cleanPetName(draft);
+    if (!clean) { setNote(`Up to ${PET_NAME_MAX} letters, please.`); return; }
+    if (clean === pet.name) { setRenaming(false); return; }
+    const j = await post('/api/game/pet/name', { name: clean }); if (j) setRenaming(false);
+  };
+  const bars = pet.fullness === 'full' ? 3 : pet.fullness === 'peckish' ? 2 : 1;
+  const enough = view.energy >= view.mealEnergy;
+
+  return (
+    <div role="dialog" aria-label={pet.name} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'radial-gradient(ellipse at 50% 30%, #1b2236, #05070f 70%)', color: '#f3ecdf', display: 'flex', justifyContent: 'center', animation: 'zo-opener-in .35s ease' }}>
+      <style>{`@keyframes zo-opener-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes zo-munch { 0%,100% { transform: scale(1); } 30% { transform: scale(1.06, 0.94); } 60% { transform: scale(0.97, 1.04); } }
+        .zo-pet { position: relative; width: 100%; max-width: 480px; height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: calc(22px + env(safe-area-inset-top)) 20px calc(18px + env(safe-area-inset-bottom)); box-sizing: border-box; overflow-y: auto; }
+        .zo-pet-btn { width: 100%; max-width: 340px; padding: 15px; border-radius: 18px; border: none; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; flex: none; background: #f3ecdf; color: #0b1020; }
+        .zo-pet-btn:disabled { opacity: 0.5; cursor: default; }
+        .zo-pet-quiet { width: 100%; max-width: 340px; padding: 13px; border-radius: 18px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; background: rgba(255,255,255,0.08); color: #f3ecdf; border: 1px solid rgba(255,255,255,0.14); flex: none; }`}</style>
+      <div className="zo-pet">
+        <div style={{ alignSelf: 'stretch', display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" aria-label="Close" onClick={onClose} style={{ all: 'unset', cursor: 'pointer', width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,0.08)', fontSize: 18 }}>×</button>
+        </div>
+        <div key={munch} style={{ width: 'min(280px, 72vw)', animation: munch ? 'zo-munch .7s ease' : undefined }}>
+          <PetClip species={pet.species} src={pet.video} name={pet.name} />
+        </div>
+        {renaming ? (
+          <div style={{ display: 'flex', gap: 8, width: '100%', maxWidth: 340 }}>
+            <input className="input" value={draft} maxLength={PET_NAME_MAX} autoFocus aria-label="New name" onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void rename(); if (e.key === 'Escape') setRenaming(false); }} style={{ flex: 1, fontSize: 17, textAlign: 'center' }} />
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => { void rename(); }} style={{ padding: '8px 14px' }}>Save</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => { setDraft(pet.name); setRenaming(true); setNote(null); }} aria-label={`Rename ${pet.name}`} style={{ all: 'unset', cursor: 'pointer', fontSize: 28, fontWeight: 800 }}>
+            {pet.name} <span aria-hidden style={{ fontSize: 15, opacity: 0.55, fontWeight: 600 }}>✎</span>
+          </button>
+        )}
+        <div style={{ fontSize: 14, opacity: 0.75 }}>{pet.speciesName}{fmtDay(pet.hatchedAt) ? `, hatched ${fmtDay(pet.hatchedAt)}` : ''}</div>
+        <p style={{ margin: 0, fontSize: 15, opacity: 0.8, maxWidth: 340 }}>{pet.look}</p>
+        <div style={{ marginTop: 6, display: 'grid', gap: 6, justifyItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 6 }} aria-label={`Fullness: ${pet.fullness}`}>
+            {[0, 1, 2].map(i => <span key={i} style={{ width: 46, height: 10, borderRadius: 6, background: i < bars ? 'var(--z3-energy)' : 'rgba(255,255,255,0.12)' }} />)}
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 600 }} aria-live="polite">{pet.mood}</div>
+        </div>
+        <div style={{ flex: 1 }} />
+        {note && <p style={{ margin: 0, fontSize: 15, opacity: 0.9 }} role="status">{note}</p>}
+        {pet.canFeed ? (
+          <button type="button" className="zo-pet-btn" disabled={busy || !enough} onClick={() => { void feed(); }}>
+            Feed {pet.name} <span style={{ fontWeight: 600, opacity: 0.75 }}>· {view.mealEnergy}<Bolt size={15} /></span>
+          </button>
+        ) : (
+          <button type="button" className="zo-pet-btn" disabled>Full{pet.nextMealAt ? `. Next meal from ${fmtTime(pet.nextMealAt)}` : ' for now'}</button>
+        )}
+        {pet.canFeed && !enough && <p style={{ margin: 0, fontSize: 14, opacity: 0.75 }}>A meal takes {view.mealEnergy} energy. You have {view.energy}. Tick off a goal to earn some.</p>}
+        <button type="button" className="zo-pet-quiet" onClick={onClose}>Go back home</button>
+      </div>
+    </div>
+  );
+}

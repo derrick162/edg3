@@ -58,12 +58,15 @@ import { GuideScreen } from './GuideCard';
 import { AddGoalScreen } from './AddGoalScreen';
 import AdventureScreen from './AdventureScreen';
 import type { AdventureView } from '@/lib/game/adventure';
+import HatchScreen from './HatchScreen';
+import PetScreen from './PetScreen';
+import type { PetView } from '@/lib/game/petCatalog';
 import { homeOnly, place, GUIDE_AVATAR_ID, roleWord } from '@/lib/game/mode';
 import { Bolt, Label, LedgerIcon, ICON } from './GoalIcon';
 /** The room is the experience (Derrick, 2026-12-03); the town comes back with NEXT_PUBLIC_ZONE3_TOWN=1. */
 const ROOM_MODE = homeOnly();
 
-type State = WorldState & { hasPhone: boolean; firstName: string; timezone: string; /** Adventures (room only) */ adventure?: AdventureView | null };
+type State = WorldState & { hasPhone: boolean; firstName: string; timezone: string; /** Adventures (room only) */ adventure?: AdventureView | null; /** the alien pet (room only) */ pet?: PetView | null };
 
 function fmtTime(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
@@ -78,7 +81,7 @@ export default function GamePage() {
   const [soundOn, setSoundOn] = useState(false);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
-  const [panel, setPanel] = useState<'none' | 'new' | 'guide' | 'addGoal' | 'adventure' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
+  const [panel, setPanel] = useState<'none' | 'new' | 'guide' | 'addGoal' | 'adventure' | 'hatch' | 'pet' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
   const [doorMode, setDoorMode] = useState<'mailbox' | 'invite'>('invite');   // the ✉️ panel: opened at the mailbox (read the newest letter) or from Milestones / Home (invites)
   // visiting another town (Milestones → Visit another town): the plaza's items stay home; residents' doors can be knocked
   const [visiting, setVisiting] = useState<TownDef | null>(() => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visit') === 'harbour' ? HARBOUR : null);   // dev: ?visit=harbour starts in the Harbour
@@ -509,6 +512,7 @@ export default function GamePage() {
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
           onCallNow={() => { if (state.inFlight) { showToast(`${avatarName} is already calling you.`); return; } if (busy) return; void callNow(); }} onHistory={() => setPanel('calls')} onGuide={() => setPanel(p => p === 'guide' ? 'none' : 'guide')} onAddGoal={() => setPanel('addGoal')}
           adventure={state.adventure ?? null} onAdventure={() => { void startAdventure(); }} onAdventureStory={() => { if (soundOn) playUi('open'); setPanel('adventure'); }}
+          pet={state.pet ?? null} onHatch={() => { if (soundOn) playUi('open'); setPanel('hatch'); }} onPet={() => { if (soundOn) playUi('open'); setPanel('pet'); }}
           soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
           energy={state.player.energy} onEnergyTap={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }}
           quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none' || !!afterCall} foldKey={foldKey} />
@@ -681,6 +685,17 @@ export default function GamePage() {
       {panel === 'adventure' && state.adventure?.current && (
         <AdventureScreen name={avatarName} title={state.adventure.current.title} soundOn={soundOn}
           onEnergy={(gained) => { if (gained > 0 && soundOn) playUi('energy'); }}
+          onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
+      )}
+      {panel === 'hatch' && (
+        <HatchScreen guideName={avatarName}
+          onHatched={(v) => { setState(s => (s ? { ...s, pet: v } : s)); setHomeKey(k => k + 1); if (soundOn) playUi('discover'); }}
+          onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
+      )}
+      {panel === 'pet' && state.pet?.pet && (
+        <PetScreen view={state.pet}
+          onChange={(v) => setState(s => (s && s.player ? { ...s, pet: v, player: { ...s.player, energy: v.energy } } : s))}
+          onFed={() => { if (soundOn) playUi('energy'); }}
           onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
       )}
       {itemsHint && ROOM_MODE && panel === 'none' && !card && (

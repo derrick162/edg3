@@ -776,6 +776,23 @@ export function initSchema(db: Database.Database) {
       deleted_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_game_custom_goals_user ON game_custom_goals(user_id);
+    -- Zone3 alien pets (2026-12-03): one pet per player, hatched once the pet milestone is ready (day 5 or 20 energy).
+    -- species is an id from lib/game/pets.ts; name is the player's own word (encrypted). Meals spend energy: each one
+    -- is a row in game_pet_meals so the energy breakdown can show it.
+    CREATE TABLE IF NOT EXISTS game_pets (
+      user_id     INTEGER PRIMARY KEY REFERENCES users(id),
+      species     TEXT NOT NULL,
+      name        TEXT NOT NULL,
+      hatched_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      last_fed_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS game_pet_meals (
+      id      INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      energy  INTEGER NOT NULL,
+      fed_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_pet_meals_user ON game_pet_meals(user_id);
     -- Zone3 Adventures (2026-12-03): the guide goes out for hours and comes back with a story. One row per adventure;
     -- story is encrypted JSON { full, short, insight } written once she is back and the player opens it; the two voice
     -- clips are cached per length. opened_at = the player has heard it (energy awarded once, via game_goal_log).
@@ -1986,6 +2003,8 @@ export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
   'game_milestones',
   'game_goal_log',
   'game_custom_goals',
+  'game_pet_meals',
+  'game_pets',
   'game_adventures',
   'game_photo_items',  // FK capture_id → game_captures; delete first
   'game_captures',
@@ -3822,6 +3841,8 @@ export const episodeQueries = {
 /** A player's own goal (Zone3). `text` is decrypted on read. */
 export interface GameCustomGoal { id: number; user_id: number; text: string; icon: string; created_at: string; deleted_at: string | null }
 /** One of the guide's adventures (Zone3). The story and the voice clips are read by their own queries. */
+export interface GamePet { user_id: number; species: string; name: string; hatched_at: string; last_fed_at: string | null }
+
 export interface GameAdventure { id: number; user_id: number; type_id: string; started_at: string; ends_at: string; has_story: 0 | 1; opened_at: string | null; created_at: string }
 const ADVENTURE_COLS = 'id, user_id, type_id, started_at, ends_at, (story IS NOT NULL) AS has_story, opened_at, created_at';
 
@@ -3925,6 +3946,25 @@ export const gameQueries = {
   /** True when this is the first completion of the goal today. */
   logGoal: (userId: number, date: string, goalId: string, source: string, refId: number | null): boolean =>
     getDb().prepare('INSERT OR IGNORE INTO game_goal_log (user_id, date, goal_id, source, ref_id) VALUES (?, ?, ?, ?, ?)').run(userId, date, goalId, source, refId).changes > 0,
+  // ── alien pets (Zone3, 2026-12-03): one per player; the name is encrypted; a meal spends energy, never below zero ──
+  getPet: (userId: number): GamePet | undefined => {
+    const r = getDb().prepare('SELECT user_id, species, name, hatched_at, last_fed_at FROM game_pets WHERE user_id = ?').get(userId) as GamePet | undefined;
+    return r ? { ...r, name: safeDecryptField(r.name, 'game_pets.name') } : undefined;
+  },
+  /** false when the player already has a pet */
+  hatchPet: (userId: number, species: string, name: string): boolean =>
+    getDb().prepare("INSERT OR IGNORE INTO game_pets (user_id, species, name, last_fed_at) VALUES (?, ?, ?, datetime('now'))").run(userId, species, encryptField(name)).changes > 0,
+  renamePet: (userId: number, name: string): boolean =>
+    getDb().prepare('UPDATE game_pets SET name = ? WHERE user_id = ?').run(encryptField(name), userId).changes > 0,
+  /** Spend `cost` energy on a meal; false (and nothing spent) when the player has less than that. */
+  feedPet: (userId: number, cost: number): boolean => getDb().transaction(() => {
+    if (getDb().prepare('UPDATE game_players SET energy = energy - ? WHERE user_id = ? AND energy >= ?').run(cost, userId, cost).changes === 0) return false;
+    getDb().prepare("UPDATE game_pets SET last_fed_at = datetime('now') WHERE user_id = ?").run(userId);
+    getDb().prepare('INSERT INTO game_pet_meals (user_id, energy) VALUES (?, ?)').run(userId, cost);
+    return true;
+  })(),
+  petMeals: (userId: number): Array<{ energy: number; fed_at: string }> =>
+    getDb().prepare('SELECT energy, fed_at FROM game_pet_meals WHERE user_id = ? ORDER BY id DESC').all(userId) as Array<{ energy: number; fed_at: string }>,
   // ── a player's own goals (Zone3, 2026-12-03): text in their own words, encrypted; icon is a key from the set ──
   createCustomGoal: (userId: number, text: string, icon: string): number =>
     Number(getDb().prepare('INSERT INTO game_custom_goals (user_id, text, icon) VALUES (?, ?, ?)').run(userId, encryptField(text), icon).lastInsertRowid),
