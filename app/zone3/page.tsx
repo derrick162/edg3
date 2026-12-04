@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import LazyVideo from './LazyVideo';
+import { REFLECTIONS, REFLECTION_CATEGORIES } from '@/lib/game/reflections';
 
 // Zone 3 landing page. Served at the root of zone3.ai (proxy.ts rewrites "/" there to /zone3) and at /zone3 anywhere else.
 //
@@ -41,16 +42,19 @@ const VIDEOS = {
 } as const;
 type VideoKey = keyof typeof VIDEOS;
 
-// Real screens from the room (public/zone3/shots, 780x1688 phone captures from a test account).
-const SCREENS = [
-  { file: 'goals.webp', k: 'Goals', title: 'Small habits, one tap', alt: "Today's goals in the room: take Orbit's call, lights out earlier and a stretch break ticked off, a walk and a gratitude call still to do",
-    text: "A short list built from what you tell Orbit when you join: lights out earlier, a walk, a stretch. Tick one off, or let Orbit call you for it. Each one adds energy." },
-  { file: 'reflections.webp', k: 'Reflections', title: 'Talk it through', alt: 'The Reflections tab: themes like Night, Calm and Morning, with Work cooldown and Thoughts dump ready to call',
-    text: 'Pick a theme, like Work cooldown or Thoughts dump, and Orbit calls you with the question. A few minutes, out loud, whenever you want one.' },
-  { file: 'insights.webp', k: 'Insights', title: 'What Orbit noticed', alt: 'The Insights tab: energy call by call, what keeps coming up across calls, and a mood for the latest call in plain words',
-    text: 'After each call, your mood and energy in plain words. After a few calls, what keeps coming up and what lifts you. A friend noticing, never a score.' },
-  { file: 'item.webp', k: 'From your call', title: 'Your words, in her room', alt: 'A new item card: a canteen, because you talked about a long walk by the water, with your own words quoted',
-    text: "Talk about a long walk by the water and a canteen can turn up in Orbit's room, with what you said written on the card." },
+// Close-ups of the room's features (public/zone3/shots: crops of 2x phone captures from a local test account, the
+// panel only, never the whole screen, so Orbit is not repeated down the page).
+const FEATURES = [
+  { k: 'Goals', title: 'Small habits, one tap', shots: [{ file: 'goals.webp', w: 780, h: 1185, alt: "Today's goals: take Orbit's call, lights out 15 minutes earlier and a stretch break ticked off; a walk, a gratitude call and stepping outside still to do" }],
+    text: 'A short list built from what you tell Orbit when you join: lights out earlier, a walk, a stretch. Tick one off, snap a photo, or let Orbit call you for it. Each one adds energy.' },
+  { k: 'Reflections', title: 'Talk it through', shots: [{ file: 'reflections.webp', w: 780, h: 1114, alt: 'Reflections: six themes (Night, Calm, Deep dives, Energize, Morning, Big picture) and calls like Work cooldown, Thoughts dump, Mood check and Feel better' }],
+    text: 'Pick one and Orbit phones you with the question, then takes it from there. A few minutes, out loud, whenever you want one.', all: true },
+  { k: 'Insights', title: 'What Orbit noticed', shots: [
+      { file: 'insights-call.webp', w: 780, h: 895, alt: "Insights: energy call by call, and one call's reading: mixed, medium energy, what was on your mind, what went well, what gave and took your energy, each in your own words" },
+      { file: 'insights-patterns.webp', w: 780, h: 487, alt: 'Across calls: what keeps coming up, and a gentle note that the work launch has come up on four calls and never yet as something going well' }],
+    text: 'After each call, your mood and energy in plain words, with what you actually said. After a few calls, what keeps giving you energy, what keeps taking it, and what keeps coming up. A friend noticing, never a score.' },
+  { k: 'From your call', title: 'Your words, in her room', shots: [{ file: 'item.webp', w: 716, h: 1094, alt: 'A new item card: a canteen, because you talked about a long walk by the water, with your own words quoted and a note from Orbit' }],
+    text: "Talk about a long walk by the water and a canteen can turn up in Orbit's room, with what you said written on the card and a note from her about it." },
 ];
 
 function publicFile(rel: string): string | null {
@@ -185,13 +189,27 @@ export default function Zone3Landing() {
           <span className="z3-eyebrow">No typing</span>
           <h2 className="z3-giant">Just talk.<br /><span className="z3-accent">Orbit does the rest.</span></h2>
           <p className="z3-lead z3-voice-lead">No forms, no journaling, no tapping out notes on a tiny keyboard. Everything in Zone 3 comes from a short phone call. Every call you take gives Orbit energy, and what you say becomes your insights, your mood over time and the things that turn up in her room.</p>
-          <div className="z3-phones">
-            {SCREENS.map(sc => (
-              <figure className="z3-phone" key={sc.file}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/zone3/shots/${sc.file}`} alt={sc.alt} width={390} height={844} loading="lazy" decoding="async" />
-                <figcaption><span className="z3-k">{sc.k}</span><h3>{sc.title}</h3><p>{sc.text}</p></figcaption>
-              </figure>
+          <div className="z3-feats">
+            {FEATURES.map((f, i) => (
+              <div className={i % 2 ? 'z3-feat z3-feat-flip' : 'z3-feat'} key={f.k}>
+                <div className="z3-feat-copy">
+                  <span className="z3-k">{f.k}</span>
+                  <h3>{f.title}</h3>
+                  <p>{f.text}</p>
+                  {f.all && (
+                    <div className="z3-refl-all">
+                      <p className="z3-refl-k">All {REFLECTIONS.length}, in six themes: {REFLECTION_CATEGORIES.map(c => c.label).join(', ')}</p>
+                      <ul>{REFLECTIONS.map(r => <li key={r.id}>{r.title}</li>)}</ul>
+                    </div>
+                  )}
+                </div>
+                <div className="z3-feat-media">
+                  {f.shots.map(sh => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={sh.file} src={`/zone3/shots/${sh.file}`} alt={sh.alt} width={sh.w / 2} height={sh.h / 2} loading="lazy" decoding="async" />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </div>
@@ -408,13 +426,20 @@ const CSS = `
 .z3-rebuild-copy .z3-lead{color:rgba(255,255,255,.86);max-width:36ch}
 .z3-rebuild-lead-m{display:none;margin-top:1.6rem;max-width:62ch}
 
-/* just talk: four real phone screens in a row */
+/* just talk: alternating rows, a close-up of each feature beside its words */
 .z3-voice-lead{margin-top:1rem}
-.z3-phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4rem;margin-top:2.6rem}
-.z3-phone{margin:0;display:flex;flex-direction:column;gap:1rem}
-.z3-phone img{display:block;width:100%;height:auto;border-radius:26px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.4);background:#14151C}
-.z3-phone figcaption{display:flex;flex-direction:column;gap:.4rem;border-top:3px solid var(--accent);padding-top:1rem}
-.z3-phone p{color:var(--muted);font-size:.97rem}
+.z3-feats{display:flex;flex-direction:column;gap:clamp(3rem,7vw,5.5rem);margin-top:clamp(2.4rem,5vw,4rem)}
+.z3-feat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(1.6rem,5vw,4.5rem);align-items:center}
+.z3-feat-flip .z3-feat-copy{order:2}
+.z3-feat-copy{display:flex;flex-direction:column;gap:.6rem;border-top:3px solid var(--accent);padding-top:1.1rem}
+.z3-feat-copy h3{font-size:clamp(1.5rem,2.6vw,2rem);line-height:1.15}
+.z3-feat-copy>p{color:var(--muted);font-size:1.05rem;max-width:44ch}
+.z3-feat-media{position:relative;display:flex;flex-direction:column;align-items:center;gap:1rem;padding:clamp(1.2rem,3vw,2.4rem);border-radius:var(--r);background:radial-gradient(120% 90% at 50% 0%,rgba(224,155,106,.22),rgba(224,155,106,0) 60%),var(--card);border:1px solid var(--line)}
+.z3-feat-media img{display:block;width:100%;max-width:400px;height:auto;border-radius:20px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.z3-refl-all{margin-top:.8rem}
+.z3-refl-k{font-family:var(--font-mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 .7rem}
+.z3-refl-all ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
+.z3-refl-all li{font-size:.84rem;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:.28rem .7rem}
 
 /* your alien pet: dark full-bleed band lit by a blurred still of the pet; the clip sits in a square card */
 .z3-pet{position:relative;overflow:hidden;isolation:isolate;background:#1A1D2B}
@@ -447,11 +472,11 @@ const CSS = `
 .z3 .z3-foot-links a:hover{color:#fff}
 .z3-foot-mark{font-family:var(--font-display);font-weight:800;font-stretch:condensed;text-transform:uppercase;color:var(--accent);font-size:clamp(5rem,22vw,17rem);line-height:.8;text-align:center;letter-spacing:.01em;transform:translateY(18%);user-select:none}
 
-@media (max-width:900px){.z3-phones{grid-template-columns:repeat(2,minmax(0,1fr))}.z3-ways{grid-template-columns:1fr}.z3-steps{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:900px){.z3-ways{grid-template-columns:1fr}.z3-steps{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.z3-hide-m{display:none}.z3-showcase{min-height:0;aspect-ratio:4/5;padding:1.1rem}.z3-mock{width:100%}
   .z3-bleed,.z3-rebuild.z3-bleed{min-height:0;aspect-ratio:4/5;padding:1.3rem 16px}.z3-rebuild-lead{display:none}.z3-rebuild-lead-m{display:block}
-  .z3-pet .z3-pet-inner{grid-template-columns:1fr}}
-@media (max-width:560px){.z3-phones{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:1rem;margin-inline:-16px;padding-inline:16px;padding-bottom:.6rem;scrollbar-width:none}.z3-phone{flex:0 0 78%;scroll-snap-align:center}.z3-steps{grid-template-columns:1fr}.z3-status{align-items:flex-start}.z3-cta .z3-pill{width:100%}}
+  .z3-pet .z3-pet-inner{grid-template-columns:1fr}.z3-feat{grid-template-columns:1fr}.z3-feat-flip .z3-feat-copy{order:0}}
+@media (max-width:560px){.z3-steps{grid-template-columns:1fr}.z3-status{align-items:flex-start}.z3-cta .z3-pill{width:100%}}
 @media (prefers-reduced-motion:reduce){
   .z3-hero-vid,.z3-show-vid,.z3-cta-vid{display:none}
   .z3-hero::before,.z3-ticker-track{animation:none}
