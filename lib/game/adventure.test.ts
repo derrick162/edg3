@@ -12,7 +12,7 @@ delete process.env.ANTHROPIC_API_KEY;
 const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
 const { encryptField } = await import('../crypto');
 const adv = await import('./adventure');
-const { ADVENTURE_TYPES, ADVENTURE_ENERGY, ADVENTURE_OPENS_ON_DAY, adventureStateFor, startAdventure, pickAdventureType, adventureStoryFor, buildAdventureStoryPrompt, storyContextFor, fallbackStory, parseStory, cleanStoryText, daysTogetherFor } = adv;
+const { ADVENTURE_TYPES, ADVENTURE_ENERGY, ADVENTURE_OPENS_ON_DAY, adventureStateFor, startAdventure, pickAdventureType, adventureStoryFor, buildAdventureStoryPrompt, storyContextFor, fallbackStory, parseStory, cleanStoryText, daysTogetherFor, adventureArchiveFor, archiveAdventureStory } = adv;
 const { energyLedger } = await import('./energyLedger');
 
 const DAY = 86_400_000;
@@ -175,4 +175,28 @@ describe('the story', () => {
     }
   });
   it('is in the account deletion order', () => { expect(USER_SCOPED_DELETE_ORDER).toContain('game_adventures'); });
+});
+
+describe("the archive (Adventures on the guide's screen)", () => {
+  it("lists every heard story, newest first; Archive story puts today's away once, and the room says next adventure tomorrow", async () => {
+    getDb().prepare('DELETE FROM game_adventures').run(); getDb().prepare('DELETE FROM game_goal_log').run();
+    createdAt('2026-12-01 10:00:00');
+    const a1 = gameQueries.createAdventure(1, 'garden', '2026-12-02T06:00:00Z', '2026-12-02T14:00:00Z');
+    expect(adventureArchiveFor(1)).toMatchObject({ count: 1, stories: [] });            // not heard yet: not listed
+    expect(archiveAdventureStory(1, a1)).toBe(false);                                  // and cannot be archived
+    await adventureStoryFor(1, undefined, new Date('2026-12-02T15:00:00Z'));
+    const a2 = gameQueries.createAdventure(1, 'forest', new Date(Date.now() - 9 * 3_600_000).toISOString(), new Date(Date.now() - 3_600_000).toISOString());
+    await adventureStoryFor(1);
+    const list = adventureArchiveFor(1);
+    expect(list.count).toBe(2);
+    expect(list.stories.map(s => s.id)).toEqual([a2, a1]);
+    expect(list.stories[0]).toMatchObject({ typeId: 'forest', title: 'Exploring a glowing forest', voice: { short: false, full: false } });
+    expect(list.stories[0].full.length).toBeGreaterThan(list.stories[0].short.length);
+    expect(adventureStateFor(1).current?.archived).toBe(false);
+    expect(archiveAdventureStory(1, a2)).toBe(true);
+    expect(archiveAdventureStory(1, a2)).toBe(false);
+    expect(adventureStateFor(1).current?.archived).toBe(true);
+    expect(adventureArchiveFor(1).stories).toHaveLength(2);                            // still listed
+    expect(archiveAdventureStory(2, a1)).toBe(false);                                  // never someone else's
+  });
 });

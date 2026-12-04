@@ -12,5 +12,5 @@ export async function GET() {
   if (!gameQueries.getPlayer(user.id)) return NextResponse.json({ error: 'Set up the game first' }, { status: 400 });
   const rl = checkRateLimit('gameWrite', user.id.toString());
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);
-  return NextResponse.json(await insightsFor(user.id));
+  return NextResponse.json(await insightsFor(user.id, { background: true }));
 }

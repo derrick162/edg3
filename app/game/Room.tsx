@@ -16,6 +16,7 @@ import { RoomInsights } from './RoomInsights';
 import { Icon, Label, ICON, ALL_GOALS_ICON, Bolt } from './GoalIcon';
 import { pronounsFor } from '@/lib/game/pronouns';
 import { roomVideoFor, adventureClipFor, ROOM_MUSIC } from '@/lib/game/mode';
+import { ensureAudio } from '@/lib/game/sfx';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
 import type { AdventureView } from '@/lib/game/adventure';
@@ -89,6 +90,13 @@ export default function Room(p: RoomProps) {
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [p.soundOn, p.quiet, musicMissing]);
+  // sound starts on (2026-12-03), but a browser plays nothing before the first tap: that tap starts the music and the sound effects
+  useEffect(() => {
+    if (!p.soundOn) return;
+    const kick = () => { ensureAudio(); const a = musicRef.current; if (a && a.paused && !musicMissing && p.soundOn) a.play().catch(() => {}); };
+    window.addEventListener('pointerdown', kick, { once: true });
+    return () => window.removeEventListener('pointerdown', kick);
+  }, [p.soundOn, musicMissing]);
   useEffect(() => {
     const el = sheetRef.current; if (!el) return;
     const report = () => setSheetH(el.offsetHeight);
@@ -112,6 +120,7 @@ export default function Room(p: RoomProps) {
   // Adventures: while she is out, the room shows her walking the shore instead of the chair, and the window stays shut
   const adv = p.adventure ?? null;
   const away = adv?.status === 'out';
+  const advPutAway = adv?.status === 'done' && !!adv.current?.archived;   // today's story archived: it lives on the guide's screen now
   const advClip = adventureClipFor(p.avatarId, adv?.current?.typeId);   // the forest has its own walk; the rest walk the shore
   const backAt = adv?.current ? new Date(adv.current.endsAt) : null;
   const backLabel = backAt && !Number.isNaN(backAt.getTime())
@@ -236,10 +245,10 @@ export default function Room(p: RoomProps) {
               {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
             </button>}
             {!away && adv && p.view === 'room' && adv.status !== 'back' && (
-              <button type="button" disabled={adv.status === 'locked'} onClick={adv.status === 'done' ? p.onAdventureStory : p.onAdventure}
+              <button type="button" disabled={adv.status === 'locked' || advPutAway} onClick={adv.status === 'done' ? p.onAdventureStory : p.onAdventure}
                 title={adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : undefined}
-                style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: adv.status === 'locked' ? 'default' : 'pointer', opacity: adv.status === 'locked' ? 0.55 : 1 }}>
-                <Label icon={ICON.adventure} size={20}>{adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
+                style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: adv.status === 'locked' || advPutAway ? 'default' : 'pointer', opacity: adv.status === 'locked' || advPutAway ? 0.55 : 1 }}>
+                <Label icon={ICON.adventure} size={20}>{adv.status === 'locked' ? `Adventures open on day ${adv.opensOnDay}` : advPutAway ? 'Next adventure tomorrow' : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
               </button>
             )}
             {p.pet?.pet && p.view === 'room' && (

@@ -12,9 +12,10 @@ import { adventureClipFor } from '@/lib/game/mode';
 
 type Story = { id: number; title: string; label: string; length: 'short' | 'full'; text: string; insight: string; voiceUrl: string | null; gained: number; energy: number };
 
-export default function AdventureScreen({ name, avatarId, typeId, title, soundOn, onEnergy, onClose }: {
+export default function AdventureScreen({ name, avatarId, typeId, title, soundOn, onEnergy, onClose, onArchived }: {
   name: string; avatarId?: string; typeId?: string; /** "Exploring a glowing forest" */ title: string; soundOn: boolean;
   /** called once with what the first opening earned (0 on a replay) */ onEnergy: (gained: number) => void; onClose: () => void;
+  /** "Archive story": the story is put away (it stays on the guide's screen under Adventures) */ onArchived: () => void;
 }) {
   const [length, setLength] = useState<'short' | 'full' | null>(null);
   const [story, setStory] = useState<Story | null>(null);
@@ -32,17 +33,38 @@ export default function AdventureScreen({ name, avatarId, typeId, title, soundOn
         const j = await res.json() as Story;
         if (gone) return;
         setStory(j); onEnergy(j.gained);
-        if (j.voiceUrl && soundOn) {
-          const a = new Audio(j.voiceUrl); audioRef.current = a; a.onplaying = () => setSpeaking(true); a.onended = () => setSpeaking(false); a.onpause = () => setSpeaking(false);
-          a.play().catch(() => { /* needs a tap: the Play button below */ });
-        }
+        if (j.voiceUrl && soundOn) voice(j.voiceUrl).play().catch(() => { /* needs a tap: the button below */ });
       } catch (e) { if (!gone) setError(e instanceof Error ? e.message : 'Could not load the story'); }
     })();
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [length]);
-  const replay = () => { const a = audioRef.current; if (!a) return; a.currentTime = 0; a.play().catch(() => {}); };
+  // the story's voice, made on first need: tapping "Hear it" always plays, even with the sound switch off (that tap asks for it)
+  function voice(url: string): HTMLAudioElement {
+    if (audioRef.current) return audioRef.current;
+    const a = new Audio(url); audioRef.current = a;
+    a.onplaying = () => setSpeaking(true); a.onended = () => setSpeaking(false); a.onpause = () => setSpeaking(false);
+    return a;
+  }
+  const replay = () => {
+    if (!story?.voiceUrl) return;
+    const a = voice(story.voiceUrl);
+    if (speaking) { a.pause(); a.currentTime = 0; return; }
+    if (a.ended) a.currentTime = 0;
+    a.play().catch(() => {});
+  };
+  // the walking clip behind the words stops once the story is up: a still frame is enough, and a blurred video playing
+  // under three minutes of audio is heavy for a phone (Derrick's app closed when the full story ended, 2026-12-03)
+  const bgRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => { if (story) bgRef.current?.pause(); }, [story]);
   const paras = story ? story.text.split(/\n{2,}/) : [];
+  const [archiving, setArchiving] = useState(false);
+  const archive = async () => {
+    if (!story || archiving) return;
+    setArchiving(true); audioRef.current?.pause();
+    try { await fetch('/api/game/adventure/archive', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: story.id }) }); } catch { /* the room refreshes anyway */ }
+    onArchived();
+  };
 
   return (
     <div role="dialog" aria-label={`${name} is back`} style={{ position: 'fixed', inset: 0, zIndex: 70, background: '#05070f', color: '#f3ecdf', display: 'flex', justifyContent: 'center', animation: 'zo-opener-in .4s ease' }}>
@@ -55,8 +77,8 @@ export default function AdventureScreen({ name, avatarId, typeId, title, soundOn
         .zo-adv-btn small { display: block; font-size: 13px; font-weight: 500; opacity: 0.7; margin-top: 2px; }
         .zo-adv-story { flex: 1; min-height: 0; overflow-y: auto; width: 100%; text-align: left; font-size: 17px; line-height: 1.55; padding: 4px 2px; }
         .zo-adv-story p { margin: 0 0 14px; }`}</style>
-      <video src={adventureClipFor(avatarId, typeId).src} poster={adventureClipFor(avatarId, typeId).poster} autoPlay muted loop playsInline preload="auto" aria-hidden
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: story ? 0.22 : 0.5, transition: 'opacity .6s', filter: story ? 'blur(2px)' : 'none' }} />
+      <video ref={bgRef} src={adventureClipFor(avatarId, typeId).src} poster={adventureClipFor(avatarId, typeId).poster} autoPlay muted loop playsInline preload="auto" aria-hidden
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: story ? 0.22 : 0.5, transition: 'opacity .6s' }} />
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(5,7,15,0.75), rgba(5,7,15,0.35) 40%, rgba(5,7,15,0.9))', pointerEvents: 'none' }} />
       <div className="zo-adv">
         <div style={{ fontSize: 13, letterSpacing: '0.18em', textTransform: 'uppercase', opacity: 0.7, fontWeight: 600 }}>{name} is back</div>
@@ -88,8 +110,9 @@ export default function AdventureScreen({ name, avatarId, typeId, title, soundOn
           <div className="zo-adv-story" aria-live="polite">
             {paras.map((t, i) => <p key={i}>{t}</p>)}
           </div>
-          {story.voiceUrl && <button type="button" className="zo-adv-btn quiet" style={{ padding: 12, fontSize: 15 }} onClick={replay}>{speaking ? `${name} is telling it...` : `Hear it in ${name}'s voice`}</button>}
+          {story.voiceUrl && <button type="button" className="zo-adv-btn quiet" style={{ padding: 12, fontSize: 15 }} onClick={replay}>{speaking ? 'Stop audio' : `Hear it in ${name}'s voice`}</button>}
           <button type="button" className="zo-adv-btn main" onClick={onClose}>Go back home</button>
+          <button type="button" className="zo-adv-btn quiet" disabled={archiving} style={{ background: 'none', border: 'none', padding: '4px 12px', fontSize: 14, fontWeight: 600, opacity: 0.7 }} onClick={() => { void archive(); }}>{archiving ? 'Archiving...' : 'Archive story'}</button>
         </>)}
       </div>
     </div>

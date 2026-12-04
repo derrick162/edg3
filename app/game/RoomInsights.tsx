@@ -9,6 +9,10 @@
 import { useEffect, useState } from 'react';
 import type { InsightsView, InsightCallView, PatternItem, Mention } from '@/lib/game/insights';
 
+// the last view, kept while the app is open (in memory only: these are the player's own words), so going back to the
+// tab shows it at once and only a new call is read (Derrick, 2026-12-03: "it should be cached")
+let lastView: InsightsView | null = null;
+
 const fmt = (d: string) => { const t = new Date(d + 'T12:00:00'); return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const ENERGY_WORD = ['', 'Low energy', 'Medium energy', 'High energy'];
@@ -91,13 +95,13 @@ function CallCard({ c, open, onToggle }: { c: InsightCallView; open: boolean; on
 }
 
 export function RoomInsights({ avatarName, refreshKey }: { avatarName: string; refreshKey?: number }) {
-  const [data, setData] = useState<InsightsView | null>(null);
+  const [data, setData] = useState<InsightsView | null>(lastView);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     let on = true; let rounds = 0;
     const load = () => fetch('/api/game/insights', { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j: InsightsView) => { if (!on) return; setData(j); if (j.pending > 0 && ++rounds < 12) setTimeout(() => { if (on) load(); }, 1200); })
+      .then((j: InsightsView) => { lastView = j; if (!on) return; setData(j); if (j.pending > 0 && ++rounds < 40) setTimeout(() => { if (on) load(); }, 2000); })
       .catch(() => { if (on) setFailed(true); });
     load();
     return () => { on = false; };
@@ -117,7 +121,6 @@ export function RoomInsights({ avatarName, refreshKey }: { avatarName: string; r
   return (
     <div style={{ display: 'grid', gap: 10 }}>
       <div style={{ ...head, padding: '2px 2px 0' }}>What {avatarName} noticed</div>
-      {data.pending > 0 && <div style={{ fontSize: 13, opacity: 0.7 }}>{avatarName} is still reading {data.pending} more call{data.pending === 1 ? '' : 's'}…</div>}
 
       {strip.length >= 2 && (
         <div style={{ padding: '10px 12px', borderRadius: 14, background: 'var(--z3-energy-tint)', border: '1px solid var(--z3-energy-border)' }}>
@@ -133,6 +136,7 @@ export function RoomInsights({ avatarName, refreshKey }: { avatarName: string; r
         (p.lifts.length + p.drains.length + p.wins.length + p.worries.length > 0 || p.blindSpot) ? (
           <div style={{ display: 'grid', gap: 10, padding: '10px 12px', borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
             <div style={{ fontSize: 13, fontWeight: 700 }}>Across your calls</div>
+            {data.pending > 0 && <div style={{ fontSize: 12.5, opacity: 0.7, marginTop: -6 }}>Updating with your newest {data.pending === 1 ? 'call' : `${data.pending} calls`}…</div>}
             <PatternList title="Gives you energy" items={p.lifts} tone="good" />
             <PatternList title="Takes your energy" items={p.drains} tone="heavy" />
             <PatternList title="Keeps going well" items={p.wins} tone="good" />
@@ -144,7 +148,7 @@ export function RoomInsights({ avatarName, refreshKey }: { avatarName: string; r
               </div>
             )}
           </div>
-        ) : <div style={{ fontSize: 13, opacity: 0.7 }}>No patterns yet. They show up when the same things come up on more than one call.</div>
+        ) : <div style={{ fontSize: 13, opacity: 0.7 }}>{data.pending > 0 ? `Updating with your newest ${data.pending === 1 ? 'call' : `${data.pending} calls`}…` : 'No patterns yet. They show up when the same things come up on more than one call.'}</div>
       ) : (
         <div style={{ fontSize: 13, opacity: 0.7 }}>Patterns show up after {data.patternsIn} more call{data.patternsIn === 1 ? '' : 's'}: what gives you energy, what takes it, and what keeps coming up.</div>
       )}

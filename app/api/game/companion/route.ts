@@ -19,7 +19,7 @@ export async function GET() {
   const ownVoice = player.avatar_id in COMPANION_VOICES;
   return NextResponse.json({
     id: av.id, name: av.name, tagline: av.tagline, age: av.age, traits: av.traits,
-    daysTogether, answeredCalls: stats.answeredCalls, goalsDone: stats.goalsDone, energy: gameQueries.getEnergy(user.id),
+    daysTogether, answeredCalls: stats.answeredCalls, goalsDone: stats.goalsDone, energy: gameQueries.getEnergy(user.id), adventures: gameQueries.countAdventures(user.id),
     voice: { own: ownVoice, label: ownVoice ? `${av.name}'s own voice` : "Borrowing Vinyl's voice for now", id: companionVoice(player.avatar_id).voiceId },
     renameable: false,
   });

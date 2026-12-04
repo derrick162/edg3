@@ -988,6 +988,7 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   "ALTER TABLE game_players ADD COLUMN seen_energy INTEGER",      // energy shown on that card (the next card counts up from here)
   "ALTER TABLE game_players ADD COLUMN window_lines TEXT",       // Zone3 Home: encrypted JSON { lines, angles } of the last lines said at the window (never repeat)
   "ALTER TABLE game_players ADD COLUMN window_voice BLOB",       // the newest window line's mp3 (overwritten each press; served once by /api/game/window-line/voice)
+  "ALTER TABLE game_adventures ADD COLUMN archived_at TEXT",     // Zone3 Adventures: the player put the story away (it moves to the guide's Adventures list)
   "ALTER TABLE game_calls ADD COLUMN goal_id TEXT",
   "ALTER TABLE game_calls ADD COLUMN reflection_id TEXT",   // Home → Reflections: the guided reflection this call was placed for
   // the avatar's spoken reflection on an item (encrypted text) and its cached mp3
@@ -3855,8 +3856,10 @@ export interface GameCustomGoal { id: number; user_id: number; text: string; ico
 /** One of the guide's adventures (Zone3). The story and the voice clips are read by their own queries. */
 export interface GamePet { user_id: number; species: string; name: string; hatched_at: string; last_fed_at: string | null }
 
-export interface GameAdventure { id: number; user_id: number; type_id: string; started_at: string; ends_at: string; has_story: 0 | 1; opened_at: string | null; created_at: string }
-const ADVENTURE_COLS = 'id, user_id, type_id, started_at, ends_at, (story IS NOT NULL) AS has_story, opened_at, created_at';
+export interface GameAdventure { id: number; user_id: number; type_id: string; started_at: string; ends_at: string; has_story: 0 | 1; opened_at: string | null; archived_at: string | null; created_at: string }
+const ADVENTURE_COLS = 'id, user_id, type_id, started_at, ends_at, (story IS NOT NULL) AS has_story, opened_at, archived_at, created_at';
+/** A heard adventure story, for the guide's Adventures list (story = decrypted JSON text). */
+export interface GameAdventureStoryRow { id: number; type_id: string; started_at: string; opened_at: string; archived_at: string | null; story: string | null; has_voice_short: 0 | 1; has_voice_full: 0 | 1 }
 
 export interface GamePlayer {
   user_id: number;
@@ -4012,6 +4015,14 @@ export const gameQueries = {
   adventureFirsts: (userId: number): { firstStarted: string | null; firstOpened: string | null } =>
     getDb().prepare('SELECT MIN(started_at) AS firstStarted, MIN(opened_at) AS firstOpened FROM game_adventures WHERE user_id = ?').get(userId) as { firstStarted: string | null; firstOpened: string | null },
   countAdventures: (userId: number): number => (getDb().prepare('SELECT COUNT(*) n FROM game_adventures WHERE user_id = ?').get(userId) as { n: number }).n,
+  /** Every story the player has heard, newest first (the guide's Adventures list). */
+  heardAdventureStories: (userId: number): GameAdventureStoryRow[] =>
+    (getDb().prepare(`SELECT id, type_id, started_at, opened_at, archived_at, story, (voice_short IS NOT NULL) AS has_voice_short, (voice_full IS NOT NULL) AS has_voice_full
+      FROM game_adventures WHERE user_id = ? AND opened_at IS NOT NULL AND story IS NOT NULL ORDER BY id DESC`).all(userId) as GameAdventureStoryRow[])
+      .map(r => ({ ...r, story: r.story ? safeDecryptField(r.story, 'game_adventures.story') : null })),
+  /** "Archive story": only a heard story, once. */
+  archiveAdventure: (userId: number, id: number): boolean =>
+    getDb().prepare("UPDATE game_adventures SET archived_at = datetime('now') WHERE id = ? AND user_id = ? AND opened_at IS NOT NULL AND archived_at IS NULL").run(id, userId).changes > 0,
   /** The story, decrypted JSON text, or null before it is written. */
   getAdventureStory: (userId: number, id: number): string | null => {
     const r = getDb().prepare('SELECT story FROM game_adventures WHERE id = ? AND user_id = ?').get(id, userId) as { story: string | null } | undefined;

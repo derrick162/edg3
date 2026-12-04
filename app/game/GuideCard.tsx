@@ -13,10 +13,11 @@ import { ItemIcon } from './ItemIcon';
 import { playUi } from '@/lib/game/sfx';
 import { PLANET_GROUPS, PLANET_ITEMS } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
+import { AdventureArchive } from './AdventureArchive';
 
 export interface Companion {
   id: string; name: string; tagline: string; age: number; traits: string[]; daysTogether: number;
-  answeredCalls: number; goalsDone: number; energy: number; voice: { own: boolean; label: string }; renameable: boolean;
+  answeredCalls: number; goalsDone: number; energy: number; /** adventures the guide has gone on (room) */ adventures?: number; voice: { own: boolean; label: string }; renameable: boolean;
 }
 
 export async function fetchCompanion(): Promise<Companion> {
@@ -72,7 +73,9 @@ function YourItems({ items, onOpen, avatarName }: { items: WorldStateItem[]; onO
 }
 
 /** The card itself: who the guide is, how long they have been together, the counts, and (the room) what the player has. No frame, no buttons. */
-export function GuideCardBody({ profile, firstName, items, onOpenItem }: { profile: Companion; firstName: string; /** the room: everything the player has, for "Your items"; absent in the town's sheet */ items?: WorldStateItem[]; onOpenItem?: (item: WorldStateItem) => void }) {
+export function GuideCardBody({ profile, firstName, items, onOpenItem, onAdventures }: { profile: Companion; firstName: string; /** the room: everything the player has, for "Your items"; absent in the town's sheet */ items?: WorldStateItem[]; onOpenItem?: (item: WorldStateItem) => void; /** the room: the Adventures tile opens every story heard */ onAdventures?: () => void }) {
+  const tile: React.CSSProperties = { padding: '10px 4px', textAlign: 'center' };
+  const tileLabel: React.CSSProperties = { fontSize: 10.5, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.4, lineHeight: 1.25 };
   return (
     <>
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
@@ -87,10 +90,16 @@ export function GuideCardBody({ profile, firstName, items, onOpenItem }: { profi
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         {profile.traits.map(t => <span key={t} className="glass-card" style={{ padding: '6px 12px', fontSize: 13, borderRadius: 999, textTransform: 'capitalize' }}>{t}</span>)}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${onAdventures ? 4 : 3}, 1fr)`, gap: 6, marginBottom: 14 }}>
         {[[<Bolt key="b" size={18} />, `${profile.energy}`, 'energy'] as const, [null, `${profile.answeredCalls}`, profile.answeredCalls === 1 ? 'call answered' : 'calls answered'] as const, [null, `${profile.goalsDone}`, profile.goalsDone === 1 ? 'goal done' : 'goals done'] as const].map(([ic, v, l]) => (
-          <div key={l} className="glass-card" style={{ padding: 10, textAlign: 'center' }}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{ic}{ic ? ' ' : ''}{v}</div><div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>{l}</div></div>
+          <div key={l} className="glass-card" style={tile}><div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{ic}{ic ? ' ' : ''}{v}</div><div style={tileLabel}>{l}</div></div>
         ))}
+        {onAdventures && (
+          <button type="button" className="glass-card" onClick={() => { playUi('open'); onAdventures(); }} aria-label={`Adventures: ${profile.adventures ?? 0}. Open the stories`}
+            style={{ ...tile, font: 'inherit', color: 'inherit', cursor: 'pointer', border: '1px solid var(--z3-energy-border)' }}>
+            <div style={{ fontWeight: 800, fontSize: 20, lineHeight: 1 }}>{profile.adventures ?? 0}</div><div style={tileLabel}>{(profile.adventures ?? 0) === 1 ? 'adventure' : 'adventures'} ›</div>
+          </button>
+        )}
       </div>
       {items && <YourItems items={items} onOpen={onOpenItem} avatarName={profile.name} />}
     </>
@@ -101,6 +110,7 @@ export function GuideCardBody({ profile, firstName, items, onOpenItem }: { profi
 export function GuideScreen({ firstName, avatarName, items, onOpenItem, onClose }: { firstName: string; avatarName: string; items: WorldStateItem[]; onOpenItem: (item: WorldStateItem) => void; onClose: () => void }) {
   const [profile, setProfile] = useState<Companion | null>(null);
   const [failed, setFailed] = useState(false);
+  const [adventures, setAdventures] = useState(false);
   useEffect(() => {
     let on = true;
     fetchCompanion().then(p => { if (on) setProfile(p); }).catch(() => { if (on) setFailed(true); });
@@ -115,7 +125,8 @@ export function GuideScreen({ firstName, avatarName, items, onOpenItem, onClose 
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 16px', minHeight: 0 }}>
         {failed ? <p style={{ margin: 0 }}>Could not load {avatarName}&apos;s card right now. Try again in a moment.</p>
           : !profile ? <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>Loading…</p>
-          : <GuideCardBody profile={profile} firstName={firstName} items={items} onOpenItem={onOpenItem} />}
+          : adventures ? <AdventureArchive name={avatarName} onBack={() => setAdventures(false)} />
+          : <GuideCardBody profile={profile} firstName={firstName} items={items} onOpenItem={onOpenItem} onAdventures={() => setAdventures(true)} />}
       </div>
       <div style={{ padding: '8px 16px 16px' }}>
         <button type="button" className="btn-primary" style={{ width: '100%', padding: '12px 14px', fontSize: 15, fontWeight: 600 }} onClick={onClose}>Go back home</button>

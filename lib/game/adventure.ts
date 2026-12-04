@@ -79,7 +79,7 @@ export interface AdventureView {
   /** today's date in the player's zone */ day: number; opensOnDay: number;
   /** the button: 'go' (can start now), 'locked' (before day 2), 'out' (she is out), 'back' (back, story not opened), 'done' (opened today; again tomorrow) */
   status: 'go' | 'locked' | 'out' | 'back' | 'done';
-  current: { id: number; typeId: string; title: string; label: string; away: string; startedAt: string; /** when she is back, energy counted */ endsAt: string; /** minutes the player's energy takes off the trip */ soonerMinutes: number; back: boolean; opened: boolean } | null;
+  current: { id: number; typeId: string; title: string; label: string; away: string; startedAt: string; /** when she is back, energy counted */ endsAt: string; /** minutes the player's energy takes off the trip */ soonerMinutes: number; back: boolean; opened: boolean; /** the player put the story away ("Archive story"); it lives in the guide's Adventures list */ archived: boolean } | null;
   energy: number;
 }
 
@@ -87,7 +87,7 @@ function viewOf(a: GameAdventure, now: Date, energy: number) {
   const t = adventureTypeById(a.type_id);
   const end = effectiveEndsAt(a.started_at, a.ends_at, energy);
   const sooner = Math.round((parseIso(a.ends_at).getTime() - end.getTime()) / 60_000);
-  return { id: a.id, typeId: a.type_id, title: t?.title ?? 'An adventure', label: t?.label ?? 'the planet', away: t?.away ?? 'somewhere along the coast', startedAt: a.started_at, endsAt: toIso(end), soonerMinutes: sooner, back: end.getTime() <= now.getTime(), opened: !!a.opened_at };
+  return { id: a.id, typeId: a.type_id, title: t?.title ?? 'An adventure', label: t?.label ?? 'the planet', away: t?.away ?? 'somewhere along the coast', startedAt: a.started_at, endsAt: toIso(end), soonerMinutes: sooner, back: end.getTime() <= now.getTime(), opened: !!a.opened_at, archived: !!a.archived_at };
 }
 
 export function adventureStateFor(userId: number, now: Date = new Date()): AdventureView {
@@ -122,6 +122,28 @@ export function startAdventure(userId: number, rand: () => number = Math.random,
   gameQueries.createAdventure(userId, t.id, toIso(now), toIso(new Date(now.getTime() + durationMs)));
   gameQueries.recordEvent(userId, 'adventure_started', { type: t.id, minutes: Math.round(durationMs / 60_000) });
   return { ok: true, view: adventureStateFor(userId, now) };
+}
+
+// ── the archive (Derrick, 2026-12-03): every story heard, listed on the guide's screen under Adventures ──
+
+export interface ArchivedStory { id: number; typeId: string; title: string; startedAt: string; short: string; full: string; voice: { short: boolean; full: boolean } }
+
+export function adventureArchiveFor(userId: number): { count: number; stories: ArchivedStory[] } {
+  const stories: ArchivedStory[] = [];
+  for (const r of gameQueries.heardAdventureStories(userId)) {
+    let s: Partial<AdventureStory> = {};
+    try { s = JSON.parse(r.story ?? '{}') as Partial<AdventureStory>; } catch { continue; }
+    if (!s.full || !s.short) continue;
+    stories.push({ id: r.id, typeId: r.type_id, title: adventureTypeById(r.type_id)?.title ?? 'An adventure', startedAt: r.started_at, short: s.short, full: s.full, voice: { short: !!r.has_voice_short, full: !!r.has_voice_full } });
+  }
+  return { count: gameQueries.countAdventures(userId), stories };
+}
+
+/** "Archive story": the story leaves the room (it stays in the guide's Adventures list). */
+export function archiveAdventureStory(userId: number, id: number): boolean {
+  const ok = gameQueries.archiveAdventure(userId, id);
+  if (ok) gameQueries.recordEvent(userId, 'adventure_archived', { id });
+  return ok;
 }
 
 // ── the story ──

@@ -79,7 +79,8 @@ export default function GamePage() {
   const router = useRouter();
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [soundOn, setSoundOn] = useState(false);
+  // sound is on whenever the app opens (Derrick, 2026-12-03); browsers start it on the first tap (Room listens for it)
+  const [soundOn, setSoundOn] = useState(true);
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
   const [panel, setPanel] = useState<'none' | 'new' | 'guide' | 'addGoal' | 'adventure' | 'hatch' | 'pet' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
@@ -686,7 +687,8 @@ export default function GamePage() {
       {panel === 'adventure' && state.adventure?.current && (
         <AdventureScreen name={avatarName} avatarId={state.player.avatarId} typeId={state.adventure.current.typeId} title={state.adventure.current.title} soundOn={soundOn}
           onEnergy={(gained) => { if (gained > 0 && soundOn) playUi('energy'); }}
-          onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
+          onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }}
+          onArchived={() => { setPanel('none'); void load(false); showToast(`Story archived. Tap ${avatarName}, then Adventures, to read it again.`); }} />
       )}
       {panel === 'hatch' && (
         <HatchScreen guideName={avatarName}

@@ -11,11 +11,12 @@ delete process.env.ANTHROPIC_API_KEY;
 
 const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
 const { encryptField } = await import('../crypto');
-const { voiceSignals, voiceNote, usualVoice, parseReading, timingReading, patternsFrom, buildInsightPrompt, insightsFor, callReach, PATTERN_MIN_CALLS, READING_VERSION } = await import('./insights');
+const { voiceSignals, voiceNote, usualVoice, parseReading, timingReading, patternsFrom, buildInsightPrompt, insightsFor, callReach, PATTERN_MIN_CALLS, READING_VERSION, forgetFailedReads, RETRY_FAILED_MS } = await import('./insights');
 type CallReading = import('./insights').CallReading;
 
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; });
 beforeEach(() => {
+  forgetFailedReads();
   const db = getDb();
   for (const t of ['game_call_insights', 'game_goal_log', 'game_events', 'game_calls', 'game_players', 'briefings']) db.prepare(`DELETE FROM ${t}`).run();
   db.prepare("INSERT OR IGNORE INTO users (id, email, password_hash, name, phone_number, timezone) VALUES (1, 'h@example.com', 'x', 'Derrick F', '+15550001111', 'America/Toronto')").run();
@@ -168,13 +169,36 @@ describe('the Insights tab', () => {
     expect(second.pending).toBe(0);
     expect(second.patterns).not.toBeNull();
   });
-  it('a failed read is shown from the timing and read again next time, never saved', async () => {
+  it('a failed read is shown from the timing, never saved, and rests an hour before it is tried again', async () => {
     answeredCall('2026-12-01', 'Work was a lot this week, honestly.');
     const v = await insightsFor(1, { reader: async () => { throw new Error('down'); } });
     expect(v.calls[0].reading?.source).toBe('timing');
     expect(gameQueries.callInsights(1)).toHaveLength(0);
+    let asks = 0;
+    const soon = await insightsFor(1, { reader: async () => { asks++; return reply(); } });
+    expect(asks).toBe(0);                                  // not retried on every open
+    expect(soon.calls[0].reading?.source).toBe('timing'); expect(soon.pending).toBe(0);
+    expect(RETRY_FAILED_MS).toBe(60 * 60_000);
+    forgetFailedReads();                                   // an hour later
     const again = await insightsFor(1, { reader: async () => reply() });
     expect(again.calls[0].reading?.source).toBe('model');
+  });
+  it('the tab answers at once from what is saved and reads new calls behind it', async () => {
+    answeredCall('2026-12-01', 'My sister came over for dinner, that was great.');
+    await insightsFor(1, { reader: async () => reply() });
+    answeredCall('2026-12-02', 'Work was a lot and I was up past one again.');
+    let release!: () => void; const gate = new Promise<void>(r => { release = r; });
+    let asks = 0;
+    const reader = async () => { asks++; await gate; return reply(); };
+    const quick = await insightsFor(1, { reader, background: true });
+    expect(quick.pending).toBe(1);                         // the new call, being read
+    expect(quick.calls.filter(c => c.reading).length).toBe(1);
+    const meanwhile = await insightsFor(1, { reader, background: true });
+    expect(meanwhile.pending).toBe(1); expect(asks).toBe(1);   // never read twice at once
+    release(); await new Promise(r => setTimeout(r, 20));
+    const after = await insightsFor(1, { reader, background: true });
+    expect(after.pending).toBe(0); expect(asks).toBe(1);
+    expect(after.calls.every(c => c.reading?.source === 'model')).toBe(true);
   });
   it('voicemail and very short calls are shown as not counted, saved, and left out of the patterns', async () => {
     answeredCall('2026-12-03', 'At the tone, please record your message. When you have finished recording, you may hang up or press 1 for more options.', { raw: true });

@@ -271,6 +271,13 @@ export function patternsFrom(readings: CallReading[], goalTexts: string[] = []):
 const inFlight = new Set<number>();
 
 /** Read one call: its words (Haiku) and its timing (Vapi). Saved when the model wrote it. */
+/** A call whose read failed waits this long before it is tried again (it used to be retried on every open). */
+export const RETRY_FAILED_MS = 60 * 60_000;
+const failedAt = new Map<number, number>();
+const failed = (callId: number, r: CallReading) => { failedAt.set(callId, Date.now()); return r; };
+/** tests: forget failed reads (call ids repeat between test databases) */
+export function forgetFailedReads(): void { failedAt.clear(); }
+
 async function readOne(userId: number, call: GameCall, prior: CallReading[], reader: InsightReader, fetchMessages: MessageFetcher, useModel: boolean): Promise<CallReading> {
   const b = call.briefing_id ? briefingQueries.getByIdForUser(call.briefing_id, userId) : undefined;
   const voice = b?.vapi_call_id ? voiceSignals(await fetchMessages(b.vapi_call_id)) : null;
@@ -286,12 +293,13 @@ async function readOne(userId: number, call: GameCall, prior: CallReading[], rea
     const known = [...new Set(prior.filter(counts).flatMap(r => [...r.worries, ...r.wins, ...r.lifts, ...r.drains].map(x => x.topic)))].slice(0, 30);
     const { system, user: u } = buildInsightPrompt(firstName, avatarName, transcript, voice, usualVoice(prior.filter(counts)), known);
     const reading = parseReading(await reader(system, u), voice);
-    if (!reading) { console.warn(`[insights] unreadable reply for game call ${call.id}`); return timingReading(voice); }
+    if (!reading) { console.warn(`[insights] unreadable reply for game call ${call.id}`); return failed(call.id, timingReading(voice)); }
     gameQueries.saveCallInsight(userId, call.id, JSON.stringify(reading));
+    failedAt.delete(call.id);
     return reading;
   } catch (err) {
     console.warn(`[insights] could not read game call ${call.id}: ${(err as Error)?.message ?? err}`);
-    return timingReading(voice);
+    return failed(call.id, timingReading(voice));
   }
 }
 
@@ -299,7 +307,11 @@ async function readOne(userId: number, call: GameCall, prior: CallReading[], rea
  * The Insights tab: every answered call (newest first) with its reading, and the patterns once three are read.
  * Reads at most `max` new calls per ask (in parallel) so the tab answers quickly; `pending` says how many are left.
  */
-export async function insightsFor(userId: number, opts: { max?: number; reader?: InsightReader; fetchMessages?: MessageFetcher } = {}): Promise<InsightsView> {
+export async function insightsFor(userId: number, opts: {
+  max?: number; reader?: InsightReader; fetchMessages?: MessageFetcher;
+  /** the tab (Derrick, 2026-12-03: "it should be cached"): answer at once with the saved readings and read new calls behind it; the tab asks again while `pending` is above zero */
+  background?: boolean;
+} = {}): Promise<InsightsView> {
   const reader = opts.reader ?? defaultReader;
   const fetchMessages = opts.fetchMessages ?? defaultFetcher;
   const useModel = !!opts.reader || !!process.env.ANTHROPIC_API_KEY;
@@ -309,21 +321,29 @@ export async function insightsFor(userId: number, opts: { max?: number; reader?:
   for (const r of gameQueries.callInsights(userId)) {
     try { const x = JSON.parse(r.data) as CallReading; if (x.v === READING_VERSION) saved.set(r.game_call_id, x); } catch { /* an unreadable row is read again */ }
   }
-  const unread = calls.filter(c => !saved.has(c.id));
+  // a call whose read failed in the last hour is left alone (it shows a plain timing line until then)
+  const resting = (id: number) => { const t = failedAt.get(id); return t !== undefined && Date.now() - t < RETRY_FAILED_MS; };
+  const unread = calls.filter(c => !saved.has(c.id) && !resting(c.id));
   // a call another request is reading right now waits for the next ask (two opens at once must not both give up)
   const now = unread.filter(c => !inFlight.has(c.id)).slice(0, max);
   const prior = calls.map(c => saved.get(c.id)).filter((r): r is CallReading => !!r);
   if (useModel) now.forEach(c => inFlight.add(c.id));
-  const fresh = await Promise.all(now.map(c => readOne(userId, c, prior, reader, fetchMessages, useModel).finally(() => inFlight.delete(c.id))));
+  const reading = Promise.all(now.map(c => readOne(userId, c, prior, reader, fetchMessages, useModel).finally(() => inFlight.delete(c.id))));
   const shown = new Map<number, CallReading>(saved);
-  now.forEach((c, i) => shown.set(c.id, fresh[i]));
+  for (const c of calls) if (!shown.has(c.id) && resting(c.id)) shown.set(c.id, timingReading(null));
+  if (opts.background) {
+    reading.catch(err => console.warn(`[insights] background read failed: ${(err as Error)?.message ?? err}`));
+  } else {
+    const fresh = await reading;
+    now.forEach((c, i) => shown.set(c.id, fresh[i]));
+  }
   const readings = calls.map(c => shown.get(c.id)).filter(counts);
   const usual = usualVoice(readings);
   let goalTexts: string[] = [];
   try { goalTexts = todaysGoals(userId).goals.map(g => g.text); } catch { /* no plan yet */ }
   return {
     calls: calls.map(c => { const r = shown.get(c.id) ?? null; return { id: c.id, date: c.call_date, question: c.question_text, reading: r, moodLabel: r && !r.skip ? MOOD_LABEL[r.mood] : null, voiceNote: r?.skip ? null : voiceNote(r?.voice ?? null, usual) }; }),
-    pending: Math.max(0, unread.length - now.length),
+    pending: opts.background ? unread.length : Math.max(0, unread.length - now.length),
     read: readings.length,
     patterns: readings.length >= PATTERN_MIN_CALLS ? patternsFrom(readings, goalTexts) : null,
     patternsIn: Math.max(0, PATTERN_MIN_CALLS - readings.length),
