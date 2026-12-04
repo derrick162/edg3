@@ -13,7 +13,9 @@ export async function GET() {
   const done = gameQueries.goalLogFor(user.id, todayFor(user.id)).map(r => r.goal_id).filter(id => id.startsWith('reflection:')).map(id => id.slice('reflection:'.length));
   return NextResponse.json({
     categories: REFLECTION_CATEGORIES,
-    reflections: REFLECTIONS.filter(r => !r.opensOnDay || daysTogether(user.id) >= r.opensOnDay).map(r => ({ id: r.id, emoji: r.emoji, title: r.title, opener: r.opener, categories: r.categories, energy: r.energy, deep: !!r.deep })),
+    // a reflection that opens later is listed (locked) rather than hidden, so a milestone that names it can be found (Derrick, 2026-12-03)
+    reflections: REFLECTIONS.map(r => ({ id: r.id, emoji: r.emoji, title: r.title, opener: r.opener, categories: r.categories, energy: r.energy, deep: !!r.deep,
+      ...(r.opensOnDay && daysTogether(user.id) < r.opensOnDay ? { opensOnDay: r.opensOnDay, day: daysTogether(user.id) } : {}) })),
     doneToday: done,
     inFlight: !!gameQueries.inFlightCall(user.id),
   });

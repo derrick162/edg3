@@ -110,6 +110,9 @@ describe('the 25 milestones (Derrick, 2026-12-03)', () => {
     const r = REFLECTIONS.find(x => x.id === GROWN_REFLECTION_ID)!;
     expect(r).toBeTruthy(); expect(r.opensOnDay).toBe(GROWN_OPENS_ON_DAY); expect(r.categories).toContain('big');
     expect(find(evaluateMilestones(base), 'grown').how).toContain(`day ${GROWN_OPENS_ON_DAY}`);
+    // the row shows the way there, so the player knows why it is not in the list yet (Derrick, 2026-12-03)
+    expect(find(evaluateMilestones({ ...base, days: 3 }), 'grown').progress).toBe(`Day 3 of ${GROWN_OPENS_ON_DAY}. Then it is waiting in Reflections, Big picture.`);
+    expect(find(evaluateMilestones({ ...base, days: GROWN_OPENS_ON_DAY }), 'grown').progress).toBe('Open now: Reflections, Big picture tab.');
     for (const t of [r.opener, ...r.beats, r.close]) expect(t).not.toMatch(/[—–]/);
   });
 });
