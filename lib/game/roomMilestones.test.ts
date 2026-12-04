@@ -4,7 +4,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 const ORIGINAL_DB_PATH = process.env.DB_PATH;
 process.env.DB_PATH = ':memory:';
 const { getDb, gameQueries } = await import('../db');
-const { evaluateMilestones, roomMilestonesFor, ROOM_MILESTONES } = await import('./roomMilestones');
+const { evaluateMilestones, roomMilestonesFor, ROOM_MILESTONES, musicUnlockedAt } = await import('./roomMilestones');
 const { existsSync } = await import('node:fs');
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; });
 
@@ -15,7 +15,7 @@ describe('room milestones', () => {
   it('copy is plain, ids unique, every icon is a real file', () => {
     expect(new Set(ROOM_MILESTONES.map(m => m.id)).size).toBe(ROOM_MILESTONES.length);
     for (const m of ROOM_MILESTONES) {
-      for (const t of [m.title, m.about, m.how]) { expect(t).not.toMatch(/[—–;]/); expect(t).not.toMatch(/\b(avatar|town|unlock)\b/i); }
+      for (const t of [m.title, m.about, m.how]) { expect(t).not.toMatch(/[—–;]/); expect(t).not.toMatch(/\b(avatar|town)\b/i); }
       expect(existsSync(`public${m.icon}`), m.icon).toBe(true);
     }
   });
@@ -36,6 +36,12 @@ describe('room milestones', () => {
     expect(ROOM_MILESTONES.map(m => m.id)).not.toContain('full_day');
     expect(ROOM_MILESTONES[1].id).toBe('pet');
   });
+  it('new music unlocks at 15 energy, sits third, and stays unlocked once reached', () => {
+    expect(ROOM_MILESTONES[2].id).toBe('music');
+    const music = (o: Partial<typeof base>) => evaluateMilestones({ ...base, ...o }).find(m => m.id === 'music')!;
+    expect(music({ energy: 8 })).toMatchObject({ done: false, progress: '8 of 15 energy' });
+    expect(music({ energy: 3, musicOn: '2026-12-02 20:00:00' })).toMatchObject({ done: true, on: '2026-12-02', progress: 'The new tracks are on the way.' });
+  });
   it('the pet is ready on day 5 or at 20 energy, whichever comes first, and never spends energy', () => {
     const pet = (o: Partial<typeof base>) => evaluateMilestones({ ...base, ...o }).find(m => m.id === 'pet')!;
     expect(pet({ days: 2, energy: 3 })).toMatchObject({ ready: false, done: false, progress: 'Day 2 of 5, or 3 of 20 energy' });
@@ -52,5 +58,12 @@ describe('room milestones', () => {
     const r = roomMilestonesFor(1);
     expect(r.total).toBe(ROOM_MILESTONES.length);
     expect(r.done).toBe(0); // welcome questions not answered yet
+    // music: reaching 15 energy records the unlock, and a later drop (a pet's meal) keeps it
+    expect(musicUnlockedAt(1)).toBeNull();
+    gameQueries.addEnergy(1, 15);
+    expect(musicUnlockedAt(1)).not.toBeNull();
+    gameQueries.addEnergy(1, -10);
+    expect(musicUnlockedAt(1)).not.toBeNull();
+    expect(roomMilestonesFor(1).milestones.find(m => m.id === 'music')?.done).toBe(true);
   });
 });

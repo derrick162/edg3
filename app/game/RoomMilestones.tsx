@@ -2,10 +2,11 @@
 
 /**
  * Zone3 room — the Milestones tab (Derrick, 2026-12-03): the big firsts with the guide and a few longer ones, each ticked
- * automatically with the day it happened. Tap one for what it is and how to get it. Read only; lib/game/roomMilestones.ts
+ * automatically with the day it happened. Still to do comes first; finished ones sit under Done at the bottom
+ * (Derrick, 2026-12-03). Tap one for what it is and how to get it. Read only; lib/game/roomMilestones.ts
  * decides what is done.
  */
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Icon, DoneMark } from './GoalIcon';
 import type { RoomMilestoneView } from '@/lib/game/roomMilestones';
 
@@ -30,12 +31,15 @@ export function RoomMilestones({ avatarName, refreshKey }: { avatarName: string;
         <span style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.65, fontWeight: 600 }}>Milestones with {avatarName}</span>
         <span style={{ fontSize: 13, color: 'var(--z3-energy)', fontWeight: 700 }}>{data.done} of {data.total}</span>
       </div>
-      {data.milestones.map(m => {
+      {[...data.milestones.filter(m => !m.done), ...data.milestones.filter(m => m.done)].map((m, i, all) => {
         const isOpen = open === m.id;
         const lit = m.done || !!m.ready;
-        const line = m.done && m.on ? `Done ${fmt(m.on)}` : m.progress ? m.progress : name(m.how);
+        const line = m.done && m.on ? `Done ${fmt(m.on)}${m.progress ? `. ${m.progress}` : ''}` : m.progress ? m.progress : name(m.how);
+        const firstDone = m.done && (i === 0 || !all[i - 1].done);
         return (
-          <button key={m.id} type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : m.id)}
+          <Fragment key={m.id}>
+          {firstDone && <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.55, fontWeight: 600, padding: '10px 2px 0' }}>Done</div>}
+          <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : m.id)}
             style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'block', padding: '9px 10px', borderRadius: 14, background: lit ? 'var(--z3-energy-tint)' : 'rgba(255,255,255,0.04)', border: `1px solid ${lit ? 'var(--z3-energy-border)' : 'rgba(255,255,255,0.08)'}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{ opacity: lit ? 1 : 0.45, flex: 'none', display: 'grid', placeItems: 'center' }}><Icon src={m.icon} size={30} /></span>
@@ -52,6 +56,7 @@ export function RoomMilestones({ avatarName, refreshKey }: { avatarName: string;
               </div>
             )}
           </button>
+          </Fragment>
         );
       })}
     </div>
