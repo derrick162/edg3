@@ -3948,6 +3948,9 @@ export const gameQueries = {
   /** Type ids of the last `n` adventures, newest first (so the next one is never the same as the last). */
   recentAdventureTypes: (userId: number, n = 1): string[] =>
     (getDb().prepare('SELECT type_id FROM game_adventures WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, n) as Array<{ type_id: string }>).map(r => r.type_id),
+  /** The first adventure sent out and the first story heard (Milestones). */
+  adventureFirsts: (userId: number): { firstStarted: string | null; firstOpened: string | null } =>
+    getDb().prepare('SELECT MIN(started_at) AS firstStarted, MIN(opened_at) AS firstOpened FROM game_adventures WHERE user_id = ?').get(userId) as { firstStarted: string | null; firstOpened: string | null },
   countAdventures: (userId: number): number => (getDb().prepare('SELECT COUNT(*) n FROM game_adventures WHERE user_id = ?').get(userId) as { n: number }).n,
   /** The story, decrypted JSON text, or null before it is written. */
   getAdventureStory: (userId: number, id: number): string | null => {

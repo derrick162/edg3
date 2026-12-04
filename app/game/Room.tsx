@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import HomePanel from './HomePanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
+import { RoomMilestones } from './RoomMilestones';
 import { Icon, Label, ICON, ALL_GOALS_ICON } from './GoalIcon';
 import { ROOM_VIDEO, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
@@ -39,7 +40,7 @@ const backdropStyle: React.CSSProperties = { position: 'absolute', inset: -40, w
 const iconBtn: React.CSSProperties = { ...glass, width: 40, height: 40, borderRadius: 20, display: 'grid', placeItems: 'center', fontSize: 17, cursor: 'pointer', padding: 0 };
 
 export default function Room(p: RoomProps) {
-  const [tab, setTab] = useState<'goals' | 'reflections'>('goals');
+  const [tab, setTab] = useState<'goals' | 'reflections' | 'milestones'>('goals');
   const [min, setMin] = useState(false);          // the sheet folded to its title bar, to see the room
   useEffect(() => { if (p.foldKey) setMin(true); }, [p.foldKey]);
   const [sheetH, setSheetH] = useState(0);        // px the sheet covers, so the window button and cards sit above it
@@ -94,12 +95,12 @@ export default function Room(p: RoomProps) {
   // a planet item earned by a goal, a reflection or a streak is not "from your call"
   const fromCall = !first || first.kind !== 'item' || first.fromCall !== false;
   const above = sheetH + 12;
-  // "Your 36 energy brings her home 6 hours sooner." / "Every energy point brings her home 10 minutes sooner."
+  // "Your 36 energy brings her home 6 hours sooner, and you keep it all." Energy is never spent (Derrick, 2026-12-03): the more you have, the sooner she is back
   const soonerLine = (min: number, energy: number) => {
-    if (min <= 0 || energy <= 0) return 'Every energy point brings her home 10 minutes sooner.';
+    if (min <= 0 || energy <= 0) return 'Every energy point you have brings her home 10 minutes sooner.';
     const h = Math.floor(min / 60), m = min % 60;
     const t = h && m ? `${h} hour${h === 1 ? '' : 's'} ${m} minutes` : h ? `${h} hour${h === 1 ? '' : 's'}` : `${m} minutes`;
-    return `Your ${energy} energy brings her home ${t} sooner.`;
+    return `Your ${energy} energy brings her home ${t} sooner, and you keep it all.`;
   };
   // Adventures: while she is out, the room shows her walking the shore instead of the chair, and the window stays shut
   const adv = p.adventure ?? null;
@@ -230,8 +231,9 @@ export default function Room(p: RoomProps) {
       {/* the sheet: goals and reflections. A fixed height (Derrick, 2026-12-03): switching tabs must not shrink and regrow it while a tab loads */}
       <div ref={sheetRef} style={{ ...glass, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 6, borderRadius: '20px 20px 0 0', borderBottom: 'none', background: 'rgba(12,14,24,0.86)', height: min ? 'auto' : 'min(54%, 560px)', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 8px' }}>
-          {([['goals', ALL_GOALS_ICON, 'Goals'], ['reflections', ICON.microphone, 'Reflections']] as const).map(([id, icon, label]) => (
-            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 14px', fontSize: 14, borderRadius: 999, flex: 1 }} onClick={() => { setTab(id); setMin(false); }}><Label icon={icon} size={20}>{label}</Label></button>
+          {/* three pills and the fold arrow on one row at phone width (Derrick, 2026-12-03: Milestones back as the third tab) */}
+          {([['goals', ALL_GOALS_ICON, 'Goals'], ['reflections', ICON.microphone, 'Reflections'], ['milestones', '/game/art/icons/goal-proud.png', 'Milestones']] as const).map(([id, icon, label]) => (
+            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 6px', fontSize: 13, borderRadius: 999, flex: 1, minWidth: 0, whiteSpace: 'nowrap' }} onClick={() => { setTab(id); setMin(false); }}><Label icon={icon} size={17} gap={5}>{label}</Label></button>
           ))}
           <button type="button" aria-label={min ? 'Show' : 'Fold away'} title={min ? 'Show' : 'Fold away to see the room'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, width: 38, height: 38, fontSize: 18 }}>{min ? '▴' : '▾'}</button>
         </div>
@@ -241,8 +243,10 @@ export default function Room(p: RoomProps) {
               <HomePanel key={p.homeKey} embedded room avatarId={p.avatarId} avatarName={p.avatarName} firstName={p.firstName} inFlight={p.inFlight} busy={p.busy}
                 onClose={() => setMin(true)} onCall={p.onCall} onPhoto={p.onPhoto} onCaptures={() => {}} onStorage={() => {}} storedCount={0}
                 onReflections={() => setTab('reflections')} onEnergy={p.onEnergy} onAddGoal={p.onAddGoal} />
-            ) : (
+            ) : tab === 'reflections' ? (
               <ReflectionsPanel embedded onClose={() => setTab('goals')} avatarName={p.avatarName} inFlight={p.inFlight} busy={p.busy} onCall={p.onReflectionCall} />
+            ) : (
+              <RoomMilestones avatarName={p.avatarName} refreshKey={p.homeKey + p.energy} />
             )}
           </div>
         )}
