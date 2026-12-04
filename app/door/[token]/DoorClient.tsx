@@ -115,7 +115,7 @@ export default function DoorClient({ token }: { token: string }) {
                 <div className="glass-card" style={{ padding: 14, marginBottom: 12 }}>
                   <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>How this works</div>
                   <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.55, color: 'var(--muted)' }}>
-                    <li>{companion} calls the number you type, right now, from {player}&apos;s Edg3 app.</li>
+                    <li>{companion} calls the number you type, right now, from {player}&apos;s Zone 3 app.</li>
                     <li>The call takes about two minutes and is recorded, so your answer can be turned into a short letter for {player}.</li>
                     <li>Your number is used for this one call. It is not saved, and {player} never sees it.</li>
                     <li>Not a good time? Just close this page. {view.attemptsLeft < 3 ? `This link has ${view.attemptsLeft} ${view.attemptsLeft === 1 ? 'try' : 'tries'} left.` : 'The link stays good for a few days.'}</li>

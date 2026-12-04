@@ -125,7 +125,7 @@ export default function Onboarding({ avatarId, avatarName, firstName, onDone }: 
             <div style={{ fontWeight: 700, fontSize: 17 }}>How Zone3 works</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginTop: 12, fontSize: 13, color: 'var(--edg-fg-soft)' }}>
               <div><div style={{ fontSize: 24 }}>📞</div>{avatarName} calls you once a day with one question</div>
-              <div><div style={{ fontSize: 24 }}>{place('🏘️', '🛋️')}</div>{place('Your answer builds something new in your town', 'Your answer changes something in your room')}</div>
+              <div><div style={{ fontSize: 24 }}>{place('🏘️', '🛋️')}</div>{place('Your answer builds something new in your town', `Your answer can bring ${avatarName} something new`)}</div>
               <div><div style={{ fontSize: 24 }}>🧠</div>{avatarName} remembers, so {place('the town', 'the place')} becomes yours</div>
             </div>
           </div>

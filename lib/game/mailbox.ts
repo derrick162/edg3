@@ -112,7 +112,7 @@ THE SHAPE OF THE CALL (about two minutes; ${friend} does most of the talking):
 
 CLOSING: once they have answered and one or two follow-ups are done, or at about two minutes, thank ${friend} warmly in your own words, tell them you will carry this to ${player}'s door, say goodbye, and end the call. Don't re-ask and don't summarise their answer back.
 
-If ${friend} would rather not, or it is a bad time: say that's completely fine, thank them, say goodbye and end the call. If a voicemail or a machine answers: say in one line that ${companion}, ${player}'s companion, will try another time, say goodbye and end the call.`;
+If ${friend} would rather not, or it is a bad time: say that's completely fine, thank them, say goodbye and end the call. If a voicemail or a machine answers: say in one line that ${companion}, ${player}'s companion, called to say hello, say goodbye and end the call.`;
 }
 
 /** The companion's one spoken line when the player opens the mailbox. */

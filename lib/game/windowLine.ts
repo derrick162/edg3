@@ -12,7 +12,8 @@
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone } from '../db';
 import { place, homeOnly } from './mode';
 import { avatarById, companionPersona, planetItemById } from './catalog';
-import { todaysGoals } from './goals';
+import { todaysGoals, todayFor } from './goals';
+import { whenSaid, dayAwareRule } from './dayAware';
 import { proFor } from './pronouns';
 
 /** How many past lines are kept and passed to the model as "never say these again". */
@@ -29,7 +30,7 @@ export const WINDOW_ANGLES: readonly string[] = [
   'a pattern you have noticed across your recent talks, said kindly',
   'a person they mentioned, and what that person would say to them right now',
   'how far they have come since one of your earlier talks',
-  'a question you have been wondering about since they said something',
+  'a question you have been wondering about since they said something, left for them to think over (they cannot answer at the window)',
   'a plain thank you for something they shared with you',
 ];
 
@@ -41,7 +42,7 @@ export const FRESH_WINDOW_ANGLES: readonly string[] = [
   'how glad you are to be here, and what you are looking forward to about your first call',
   'what you hope the two of you will make of this place together',
   'one thing about the view that feels like a good start',
-  'a warm welcome and one small question about how their day has been so far',
+  'a warm welcome and a kind word about their day, whatever it has been (no question: they cannot answer at the window)',
   'what you are curious to learn about them on your first call',
   'an invitation to take the first days slowly, one call at a time',
 ];
@@ -76,6 +77,8 @@ export interface WindowLineContext {
   angle: string;
   /** 'morning' | 'afternoon' | 'evening' | 'night' in the player's own time */
   timeOfDay: string;
+  /** the player's local date, YYYY-MM-DD (so "tomorrow" from yesterday's call reads as today) */
+  today?: string;
 }
 
 export function timeOfDayFor(now: Date, timeZone: string): string {
@@ -88,7 +91,7 @@ export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx
   const system = `You are ${avatarName}, ${firstName}'s ${place('companion who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you. You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
   const fresh = ctx.calls.length === 0;
   const calls = !fresh
-    ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
+    ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${ctx.today ? whenSaid(c.date, ctx.today) : c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
     : `You have not had a real phone call with ${firstName} yet. This is a brand-new start: you have no shared past, no earlier talks, nothing they "said before". Never refer to anything they told you or that you noticed earlier. Look forward instead: being glad they are here, your first call, what is ahead.`;
   const goals = ctx.goals.length ? `Today's list: ${ctx.goals.map(g => `${g.text}${g.done ? ' (done)' : ''}`).join('; ')}.` : '';
   const has = ctx.has?.length
@@ -96,11 +99,12 @@ export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx
     : '';
   const never = ctx.recentLines.length ? `You have already said these at this window; do not repeat them or their idea:\n${ctx.recentLines.map(l => `- "${l}"`).join('\n')}` : '';
   const user = [
-    `It is ${ctx.timeOfDay}. You and ${firstName} are looking out of the window together.`,
+    `It is ${ctx.timeOfDay}${ctx.today ? ` on ${whenSaid(ctx.today, ctx.today).replace(/^today \((.*)\)$/, '$1')}` : ''}. You and ${firstName} are looking out of the window together.`,
+    !fresh && ctx.today ? dayAwareRule(firstName, ctx.today) : '',
     calls, goals, has, never,
     fresh
       ? `Say one thing, from this angle: ${ctx.angle}. Warm, in your own voice, about what is ahead rather than anything past. It may be simple ("I am glad you are here") or a little deeper, as long as it is forward-looking. Only the spoken words.`
-      : `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and ask one small question about their day. Only the spoken words.`,
+      : `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and something kind about their day. They cannot answer you at the window, so never ask them to tell you anything. Only the spoken words.`,
   ].filter(Boolean).join('\n\n');
   return { system, user };
 }
@@ -119,7 +123,7 @@ export const FALLBACK_WINDOW_LINES: readonly string[] = [
   'I like standing here with you. Whatever today asked of you, you are still here, and that counts for more than you think.',
   'You know what I notice from this window? Nothing out there is in a hurry, and it all still arrives. Give yourself that same patience today.',
   'The light changes a little every time we come to this window. So do you, {name}. Mostly for the better, from where I stand.',
-  'Tell me one thing that went right today, however small. I will keep it here with the view.',
+  'Think of one thing that went right today, however small. Hold on to it while we look at the view.',
   'The tide goes out so it can come back in. If today felt like going out, that is not the end of the story.',
   'Every road down there starts at somebody\'s front door. Yours too, {name}. One step is still a start.',
   'I was thinking about what you have been carrying lately. Set it on the sill for a minute. The view will hold it.',
@@ -129,9 +133,9 @@ export const FRESH_FALLBACK_WINDOW_LINES: readonly string[] = [
   'I am really glad you are here, {name}. This is the start of something, and I get to be part of it.',
   'It is good to see you. I am looking forward to our first call more than you might think.',
   'Look at that coast. We have the whole thing ahead of us, {name}. One call at a time.',
-  'I do not know your stories yet. I cannot wait to. Tomorrow we start.',
-  'Welcome home, {name}. Take it slowly. This place fills in as we go.',
-  'How has your day been so far? I am all ears, whenever you are ready.',
+  'I do not know your stories yet. I cannot wait to hear them on our first call.',
+  'Welcome home, {name}. Take it slowly. We have all the time we need.',
+  'Whatever your day has been so far, I am glad it brought you here.',
 ];
 export function fallbackWindowLine(firstName: string, recentLines: readonly string[], rand: () => number = Math.random, hasCalls = true): string {
   const fill = (s: string) => s.replace(/\{name\}/g, firstName);
@@ -169,7 +173,7 @@ export function windowContextFor(userId: number, angle: string, now: Date = new 
   const has = homeOnly()
     ? gameQueries.listItems(userId).flatMap(row => { const p = planetItemById(row.item_id); return p ? [{ name: p.name, does: proFor(p.does, gameQueries.getPlayer(userId)?.avatar_id) }] : []; })
     : [];
-  return { calls, goals, recentLines: mem.lines, has, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC') };
+  return { calls, goals, recentLines: mem.lines, has, angle, timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC'), today: todayFor(userId) };
 }
 
 /** One new spoken line for the window, remembered so the next press gets a different one. */

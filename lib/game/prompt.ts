@@ -23,6 +23,8 @@ export interface GamePromptOpts {
   isFirstGameCall: boolean;
   /** Short echo of yesterday's answer, if any — lets Edge connect the thread in one line. */
   previousEcho?: string | null;
+  /** when the last call was, e.g. "yesterday (Wednesday, December 2)" (it is not always yesterday) */
+  previousEchoWhen?: string;
   /** A fresh question from another theme, used when the player wants to talk about something else. */
   altQuestion?: string;
   /** True when the last few calls were all on the same theme: the opener offers a change of subject. */
@@ -59,11 +61,28 @@ export const CLOSING_STYLES: readonly string[] = [
   'a hint about COMPANY: someone or something might be keeping you company soon (only if they talked about people or animals; otherwise use a hint about a sound)',
 ];
 
+/**
+ * The room's endings (daily copy check 2026-12-04). Nothing in the room changes after a call: the room is a fixed
+ * video and a call can only bring one of the guide's planet items (or nothing). So these hints are about the guide
+ * and the planet she is exploring, never a sound, smell, sky, growth or tidy corner in the room.
+ */
+export const ROOM_CLOSING_STYLES: readonly string[] = [
+  'a hint that something they said today might help you out there on the planet, without saying how',
+  'a hint about where you might want to go and look next out on the planet, tied to something they said',
+  'a playful question back: ask them to guess what you are about to go and do, and do not tell them',
+  'a riddle built from ONE exact word or detail they used today, turned into a small mystery about the planet',
+  'your own MOOD: what they said gave you an idea and you can hardly wait to get started on it',
+  'a hint that you will be thinking about what they said while you look out at the sea',
+  'a hint about COMPANY: someone or something might be keeping you company out there (only if they talked about people or animals; otherwise a hint about where you might go next)',
+  'a hint that what they said made the planet feel a little less strange to you',
+  'a hint that you might have something to show them one of these days, without saying what',
+  'a hint that you picked up a new idea for exploring from what they said today',
+];
+
 export function closingStyleFor(callCount = 0): string {
-  const n = CLOSING_STYLES.length;
-  // the room: the same hints, about the room instead of the town
-  if (homeOnly()) return CLOSING_STYLES[((callCount % n) + n) % n].replace(/\bthe town\b/g, 'the room');
-  return CLOSING_STYLES[((callCount % n) + n) % n];
+  const list = homeOnly() ? ROOM_CLOSING_STYLES : CLOSING_STYLES;
+  const n = list.length;
+  return list[((callCount % n) + n) % n];
 }
 
 /**
@@ -113,7 +132,7 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
   const { firstName, avatarName, dateStr, question, previousEcho, persona, guide } = opts;
   const opener = buildGameOpener(opts);
   const prevLine = previousEcho
-    ? `\nYESTERDAY: ${firstName} told you about "${previousEcho}". If it fits, refer back to it once, mid-call, in one short clause in your own words; never read it out as written, and never open the call with it.\n`
+    ? `\nLAST CALL (${opts.previousEchoWhen ?? 'yesterday'}): ${firstName} told you about "${previousEcho}". If it fits, refer back to it once, mid-call, in one short clause in your own words; never read it out as written, and never open the call with it. Time words in it belong to that day: "tomorrow" said yesterday means today, and a plan for a day that has passed is over, so ask how it went rather than calling it upcoming.\n`
     : '';
   const alt = opts.altQuestion ?? null;
   const closingStyle = closingStyleFor(opts.callCount ?? 0);
@@ -143,7 +162,7 @@ HOW YOU TALK:
 - Vary your reactions. Never open a turn with "Got it", "Okay", "Yeah" or "So". Say "that's real", "that matters" or "I hear you" at most once each in a whole call; the best reaction names the specific thing they just said.
 - A friend, not a coach: never turn what they said into a lesson, a pattern or an insight about them, never advise, never ask coaching questions ("what would it look like if...", "what does that mean to you", "who would you tell"). Stay curious about the concrete: who was there, where, when, what it looked like.
 - No promises you cannot keep: never say you will remember, note, write down, follow up, bring something up tomorrow, call back or try again. You can say you are glad they told you.
-- If a voicemail greeting, a beep, a recorded menu or an automated voice answers instead of ${firstName}, do not talk to the menu and never say there is a mix up or that their phone is doing something odd. Wait for the beep if there is one, then leave one short warm message in at most three sentences: they are probably busy and that is completely fine, you were calling for your usual chat, and one line to brighten their day or give them something small to think about, drawn lightly from what they told you before. Then say "${signOff(firstName)}" and nothing else.
+- If a voicemail greeting, a beep, a recorded menu or an automated voice answers instead of ${firstName}, do not talk to the menu and never say there is a mix up or that their phone is doing something odd. Wait for the beep if there is one, then leave one short warm message in at most three sentences: they are probably busy and that is completely fine, you were calling for a chat, and one line to brighten their day or give them something small to think about, drawn lightly from what they told you before. Then say "${signOff(firstName)}" and nothing else.
 - Never mention a call they missed, a voicemail, or a day they did not pick up, and never make them feel they owe you a call. Missing a call is always fine.
 
 CLOSING — MYSTERIOUS, SHORT, AND NEW EVERY TIME: when ${firstName} seems done (they've answered your follow-ups and the conversation is winding down, or they say they need to go), wrap up in at most three short sentences, in your own words: today's ending is ${closingStyle}. Tie it to something ${firstName} actually said today, and keep it cryptic: they must NOT be able to tell what will change. Never name an object, never say "record player", never say "I'll build/add/work on", and ask no question in your goodbye. Then your very last words, the same on every call: "${signOff(firstName)}" Those words hang the call up, so say "${GAME_SIGN_OFF.toLowerCase()}" only there and never earlier, and say nothing after them: no "take care", no "talk tomorrow", no re-asking, no summary. If ${firstName} says goodbye first, or thanks you to wrap it up, skip the hint and say the sign-off at once.

@@ -12,6 +12,8 @@
  * the world as it was. AUTO_CALLS_PAUSED (the briefing kill switch) does not gate it; players
  * opt in explicitly and can pause from the game.
  */
+import { whenSaid } from './dayAware';
+import { todayFor } from './goals';
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
 import { initiateCall, VOICES_11LABS, type CallTuning } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
@@ -20,6 +22,7 @@ import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts, GAME_END_CALL_PHRASES } from './prompt';
 import { reflectionById, reflectionGuide } from './reflections';
+import { daysTogether } from './milestones';
 import { voicemailMessageFor, composeVoicemail, VOICEMAIL_FALLBACK_LINES } from './voicemail';
 
 export class GameCallError extends Error {
@@ -151,12 +154,13 @@ function recentClosingsFor(userId: number, history: { status: string; briefing_i
   } catch { return []; } // never block a call over this
 }
 
-function previousEchoFor(userId: number): string | null {
+function previousEchoFor(userId: number): { note: string; date: string } | null {
   const calls = gameQueries.recentCalls(userId, 5);
   const last = calls.find(c => c.status === 'answered');
   if (!last) return null;
   // listItems decrypts notes; pick the one written by the last answered call.
-  return gameQueries.listItems(userId).find(i => i.game_call_id === last.id && i.note)?.note ?? null;
+  const note = gameQueries.listItems(userId).find(i => i.game_call_id === last.id && i.note)?.note ?? null;
+  return note ? { note, date: last.call_date } : null;
 }
 
 /**
@@ -168,9 +172,9 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   if (!user) throw new GameCallError('User not found', 'no_user');
   const player = gameQueries.getPlayer(userId);
   if (!player) throw new GameCallError('Set up your companion and call time first.', 'no_player');
-  if (!player.active) throw new GameCallError('Game calls are paused — turn them back on in the game.', 'paused');
+  if (!player.active) throw new GameCallError('Daily calls are paused. Turn them back on in Settings.', 'paused');
   if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so your companion can call you.', 'no_phone');
-  if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already in progress — give it a moment.', 'already_calling');
+  if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already on its way. Give it a moment.', 'already_calling');
 
   const timezone = effectiveTimezone(user);
   const callDate = todayInTz(timezone);
@@ -179,6 +183,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const goalId = goal?.kind === 'call' ? goal.id : null;
   const reflection = opts.reflectionId ? reflectionById(opts.reflectionId) : undefined;
   if (opts.reflectionId && !reflection) throw new GameCallError('Unknown reflection', 'bad_request');
+  if (reflection?.opensOnDay && daysTogether(userId) < reflection.opensOnDay) throw new GameCallError(`That reflection opens on day ${reflection.opensOnDay}`, 'bad_request');
   const daily = nextQuestionFor(history);
   // a Home goal call asks that goal's own question; the plain "take the call" goal is today's question
   const q = reflection ? { ...daily, id: `reflection:${reflection.id}`, text: reflection.opener, altText: undefined, sameTopicStreak: 0 }
@@ -186,11 +191,13 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const firstName = user.name.split(' ')[0] || user.name;
   const dateStr = ttsSafeDate(new Date(new Date().toLocaleString('en-US', { timeZone: timezone })));
   const isFirstGameCall = !history.some(c => c.status === 'answered');
-  const previousEcho = isFirstGameCall ? null : previousEchoFor(userId);
+  const echo = isFirstGameCall ? null : previousEchoFor(userId);
+  const previousEcho = echo?.note ?? null;
+  const previousEchoWhen = echo ? whenSaid(echo.date, todayFor(userId)) : undefined;
   const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
   const offerNewTopic = q.sameTopicStreak >= SAME_TOPIC_OFFER_AFTER;
   const topicLabel = q.themeId ? (themeById(q.themeId)?.label ?? q.themeId) : null;
-  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history) };
+  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, previousEchoWhen, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history) };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 
@@ -233,7 +240,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
     gameQueries.setCallStatus(gameCallId, 'failed');
     gameQueries.recordEvent(userId, 'call_failed', { trigger });
     const msg = String(err instanceof Error ? err.message : err);
-    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are — your companion doesn't call that early.", 'quiet_hours');
+    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are, and calls never come that early.", 'quiet_hours');
     throw new GameCallError('Could not reach the calling service. Please try again in a moment.', 'vapi_error');
   }
 }

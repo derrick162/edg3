@@ -169,7 +169,7 @@ export function parseReading(raw: string, voice: VoiceSignals | null): CallReadi
   return { mood, energy: e as 1 | 2 | 3, line, worries: mentions(j.worries), wins: mentions(j.wins), lifts: mentions(j.lifts), drains: mentions(j.drains), voice, source: 'model', v: READING_VERSION };
 }
 
-const timingLine = (v: VoiceSignals | null) => (v && v.talkSec >= 60 ? `You talked for about ${Math.round(v.talkSec / 60)} minutes.` : 'You picked up and talked.');
+const timingLine = (v: VoiceSignals | null) => (v && v.talkSec >= 60 ? `You talked for about ${Math.round(v.talkSec / 60)} minute${Math.round(v.talkSec / 60) === 1 ? '' : 's'}.` : 'You picked up and talked.');
 
 /** Without the model: a plain reading from the timing alone (shown, never saved). */
 export function timingReading(voice: VoiceSignals | null): CallReading {

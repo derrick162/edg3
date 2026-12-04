@@ -54,7 +54,7 @@ const FEATURES = [
       { file: 'insights-patterns.webp', w: 780, h: 487, alt: 'Across calls: what keeps coming up, and a gentle note that the work launch has come up on four calls and never yet as something going well' }],
     text: 'After each call, your mood and energy in plain words, with what you actually said. After a few calls, what keeps giving you energy, what keeps taking it, and what keeps coming up. A friend noticing, never a score.' },
   { k: 'From your call', title: 'Your words, in her room', shots: [{ file: 'item.webp', w: 716, h: 1094, alt: 'A new item card: a canteen, because you talked about a long walk by the water, with your own words quoted and a note from Orbit' }],
-    text: "Talk about a long walk by the water and a canteen can turn up in Orbit's room, with what you said written on the card and a note from her about it." },
+    text: "Talk about a long walk by the water and a canteen can turn up for Orbit, with what you said written on the card and a note from her about it." },
 ];
 
 function publicFile(rel: string): string | null {
@@ -188,7 +188,7 @@ export default function Zone3Landing() {
         <div className="z3-inner">
           <span className="z3-eyebrow">No typing</span>
           <h2 className="z3-giant">Just talk.<br /><span className="z3-accent">Orbit does the rest.</span></h2>
-          <p className="z3-lead z3-voice-lead">No forms, no journaling, no tapping out notes on a tiny keyboard. Everything in Zone 3 comes from a short phone call. Every call you take gives Orbit energy, and what you say becomes your insights, your mood over time and the things that turn up in her room.</p>
+          <p className="z3-lead z3-voice-lead">No forms, no journaling, no tapping out notes on a tiny keyboard. Everything in Zone 3 comes from a short phone call. Taking her call is one of the ways you give Orbit energy, and what you say becomes your insights, your mood over time and the things she gathers for her travels.</p>
           <div className="z3-feats">
             {FEATURES.map((f, i) => (
               <div className={i % 2 ? 'z3-feat z3-feat-flip' : 'z3-feat'} key={f.k}>
@@ -264,7 +264,7 @@ export default function Zone3Landing() {
           <div className="z3-steps">
             <div className="z3-step"><span className="z3-k">Rebuild</span><h3>One small thing at a time</h3><p>Pick the goals that matter and tick them off, one day at a time. The list is yours, and so is the pace.</p></div>
             <div className="z3-step"><span className="z3-k">Reskill</span><h3>Practise out loud</h3><p>Reflections are short guided calls on one subject. Talk it through with Orbit, then take it back into your day.</p></div>
-            <div className="z3-step"><span className="z3-k">Relearn</span><h3>She remembers</h3><p>Orbit keeps what you told her on recent calls and brings it up when it fits, so a good thought from Tuesday is still around on Friday.</p></div>
+            <div className="z3-step"><span className="z3-k">Relearn</span><h3>She remembers</h3><p>Orbit keeps what you told her on recent calls and brings it up when it fits, at the window and in the stories she brings back from her adventures.</p></div>
             <div className="z3-step"><span className="z3-k">Reset</span><h3>A bad day is just a day</h3><p>Nothing goes back to zero. Tomorrow Orbit calls again, with a new question, and you pick up from where you are.</p></div>
           </div>
         </div>

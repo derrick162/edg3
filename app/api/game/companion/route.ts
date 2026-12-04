@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { avatarById } from '@/lib/game/catalog';
 import { COMPANION_VOICES, companionVoice } from '@/lib/game/calls';
+import { isPlainGoal } from '@/lib/game/roomMilestones';
 
 // GET /api/game/companion — the companion card: who they are (fixed by design), how long you have been
 // together, what you have done together, and the voice they speak with. Names are not editable (yet).
@@ -19,7 +20,8 @@ export async function GET() {
   const ownVoice = player.avatar_id in COMPANION_VOICES;
   return NextResponse.json({
     id: av.id, name: av.name, tagline: av.tagline, age: av.age, traits: av.traits,
-    daysTogether, answeredCalls: stats.answeredCalls, goalsDone: stats.goalsDone, energy: gameQueries.getEnergy(user.id), adventures: gameQueries.countAdventures(user.id),
+    daysTogether, answeredCalls: stats.answeredCalls, // "goals done" counts goals only: the goal log also holds reflections, adventures, the welcome gift, pond runs and letters
+    goalsDone: gameQueries.goalLogAll(user.id, 5000).filter(r => isPlainGoal(r.goal_id)).length, energy: gameQueries.getEnergy(user.id), adventures: gameQueries.countAdventures(user.id),
     voice: { own: ownVoice, label: ownVoice ? `${av.name}'s own voice` : "Borrowing Vinyl's voice for now", id: companionVoice(player.avatar_id).voiceId },
     renameable: false,
   });

@@ -59,7 +59,9 @@ describe('game prompt', () => {
     expect(words(buildGameOpener(base)) - words(base.question)).toBeLessThanOrEqual(9);
     // yesterday still reaches her, as context for one clause mid-call in her own words
     const p = buildGameSystemPrompt(base);
-    expect(p).toContain('YESTERDAY: Derrick told you about "making music with your old band"');
+    expect(p).toContain('LAST CALL (yesterday): Derrick told you about "making music with your old band"');
+    expect(p).toContain('"tomorrow" said yesterday means today');
+    expect(buildGameSystemPrompt({ ...base, previousEchoWhen: '3 days ago (Monday, November 30)' })).toContain('LAST CALL (3 days ago (Monday, November 30))');
     expect(p).toMatch(/never read it out as written, and never open the call with it/);
   });
   it('turns are short, one question each, follow-ups quote their words, no coaching, no promises (call-quality pass 2026-12-03)', () => {
@@ -148,7 +150,7 @@ describe('game call tuning (what the game passes into initiateCall; call-quality
     const o = tuningOverrides(t, { transcriber: { provider: 'deepgram' }, endCallPhrases: ['goodbye'] });
     expect(o.extra.startSpeakingPlan).toEqual({ waitSeconds: GAME_START_SPEAKING_WAIT_SECONDS, smartEndpointingPlan: { provider: 'livekit' } });
     expect(o.extra.voicemailDetection).toEqual({ provider: 'vapi' });
-    expect(o.extra.voicemailMessage).toMatch(/^Hey Derrick, it's Orbit\. Sounds like you're busy, and that's completely fine\. I was just calling for our usual chat\. .+ Talk soon\.$/);
+    expect(o.extra.voicemailMessage).toMatch(/^Hey Derrick, it's Orbit\. Sounds like you're busy, and that's completely fine\. I was just calling for a chat\. .+ Talk soon\.$/);
     expect(o.extra.voicemailMessage).not.toMatch(/tomorrow|call (you )?(back|again)/i);
     expect(o.transcriber).toBe(t.transcriber); expect(o.endCallPhrases).toEqual([...GAME_END_CALL_PHRASES]);
     expect(o.messagePlan).toEqual({ idleMessages: gameIdleLines('Derrick'), idleTimeoutSeconds: GAME_IDLE_TIMEOUT_SECONDS, idleMessageMaxSpokenCount: 2 });

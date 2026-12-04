@@ -7,9 +7,11 @@
  * Before this, a call that reached voicemail either talked to the menu ("I think there's been a mix up", "your phone
  * might be doing something weird", recorded on Derrick's voicemail on 2026-12-03) or, once detection was on, left only
  * "I'll call again tomorrow." Now the message is built fresh when the call is placed: busy is completely fine, she was
- * calling for your usual chat, then one warm line drawn lightly from the last conversation (Haiku, a few seconds at
+ * calling for a chat, then one warm line drawn lightly from the last conversation (Haiku, a few seconds at
  * most) or, without one, a kind line of its own. No guilt, no promise to call back, short enough to fit any mailbox.
  */
+import { whenSaid, dayAwareRule } from './dayAware';
+import { todayFor } from './goals';
 import { gameQueries, briefingQueries } from '../db';
 import { playerLinesFromTranscript } from './windowLine';
 import { type Reflector } from './reflection';
@@ -32,7 +34,7 @@ export const VOICEMAIL_FALLBACK_LINES: readonly string[] = [
 
 /** Pure: the full message she leaves. `line` is one sentence or two of her own. */
 export function composeVoicemail(firstName: string, avatarName: string, line: string): string {
-  return `Hey ${firstName}, it's ${avatarName}. Sounds like you're busy, and that's completely fine. I was just calling for our usual chat. ${line.trim()} Talk soon.`;
+  return `Hey ${firstName}, it's ${avatarName}. Sounds like you're busy, and that's completely fine. I was just calling for a chat. ${line.trim()} Talk soon.`;
 }
 
 /** Pure: tidy a model line, or null when it is unusable (empty, too long, a promise, a mention of missing the call). */
@@ -46,20 +48,21 @@ export function cleanVoicemailLine(raw: string): string | null {
   return t;
 }
 
-export interface VoicemailContext { firstName: string; avatarName: string; persona: string; question: string | null; said: string[] }
+export interface VoicemailContext { firstName: string; avatarName: string; persona: string; question: string | null; said: string[]; /** when that call was, relative to today */ when?: string; today?: string }
 
 /** What the guide can draw on: the last answered call's question and the player's own words in it. */
 export function voicemailContextFor(userId: number, firstName: string, avatarName: string, persona: string): VoicemailContext {
   const last = gameQueries.recentCalls(userId, 20).find(c => c.status === 'answered' && c.trigger !== 'door');
   const b = last?.briefing_id ? briefingQueries.getByIdForUser(last.briefing_id, userId) : undefined;
-  return { firstName, avatarName, persona, question: last?.question_text ?? null, said: playerLinesFromTranscript(b?.transcript, 500) };
+  const today = todayFor(userId);
+  return { firstName, avatarName, persona, question: last?.question_text ?? null, said: playerLinesFromTranscript(b?.transcript, 500), when: last ? whenSaid(last.call_date, today) : undefined, today };
 }
 
 export function buildVoicemailPrompt(ctx: VoicemailContext): { system: string; user: string } {
   const system = `You are ${ctx.avatarName}, ${ctx.firstName}'s guide and friend. ${ctx.persona} You are leaving a short voicemail because ${ctx.firstName} could not pick up, which is completely fine. Warm, plain, spoken words. Never use an em dash or a semicolon. Never mention the missed call, never promise to call back, remember or follow up, never give advice like a coach, never call yourself an avatar.`;
   const user = [
     ctx.said.length
-      ? `Last time you talked, you asked "${ctx.question ?? 'how they were'}" and ${ctx.firstName} said: ${ctx.said.map(s => `"${s}"`).join(' / ')}`
+      ? `${ctx.today ? `${dayAwareRule(ctx.firstName, ctx.today)}\n` : ''}Last time you talked${ctx.when ? `, ${ctx.when}` : ''}, you asked "${ctx.question ?? 'how they were'}" and ${ctx.firstName} said: ${ctx.said.map(s => `"${s}"`).join(' / ')}`
       : `You have not had a real conversation yet.`,
     `Write ONE or TWO short sentences (at most 28 words in all) to leave on the voicemail after the greeting: something that will brighten ${ctx.firstName}'s day, or one small interesting thing to think about${ctx.said.length ? `, drawn lightly from what they said last time (their own words, in your voice; never claim anything they did not say)` : ''}. It is not a question they must answer. Reply with the sentence(s) only.`,
   ].join('\n\n');

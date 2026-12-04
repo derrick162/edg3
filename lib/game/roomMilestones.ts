@@ -70,6 +70,7 @@ export interface MilestoneFacts {
   firstItemOn: string | null; adventureStartedOn: string | null; storyOn: string | null; petHatchedOn?: string | null;
   /** the day new music was unlocked (kept once reached) */ musicOn?: string | null;
   /** the player's day for each planet item they have, and each adventure started */ itemDates?: string[]; adventureDates?: string[];
+  /** the player's own date today, YYYY-MM-DD: a run whose last call was before yesterday is over (copy check 2026-12-04) */ today?: string;
 }
 
 /** First day of a run of `n` days in a row (dates YYYY-MM-DD, any order, repeats fine): the day the run reached n, or null. */
@@ -85,16 +86,17 @@ export function streakReachedOn(dates: string[], n: number): string | null {
 }
 
 const day = (s: string | null | undefined): string | null => (s ? s.slice(0, 10) : null);
-/** the run of days in a row ending on the latest day with a call */
-const currentRun = (dates: string[]): number => {
+/** the run of days in a row ending on the latest day with a call; 0 once a day has been missed since (when today is known) */
+const currentRun = (dates: string[], today?: string): number => {
   const days = [...new Set(dates)].sort(); if (!days.length) return 0;
+  if (today && days[days.length - 1] < addDays(today, -1)) return 0;
   let run = 1; for (let i = days.length - 1; i > 0 && addDaysLater(days[i - 1]) === days[i]; i--) run++;
   return Math.min(run, 7);
 };
 const addDaysLater = (d: string) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 const addDays = (d: string, n: number) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 /** a goal from the list (catalog or the player's own), not a reflection, an adventure, a letter, the pond or the gift */
-const isPlainGoal = (id: string) => !id.startsWith('reflection:') && !id.startsWith('adventure:') && !id.startsWith(LETTER_GOAL_PREFIX) && id !== POND_GOAL_ID && id !== WELCOME_GIFT_GOAL_ID;
+export const isPlainGoal = (id: string) => !id.startsWith('reflection:') && !id.startsWith('adventure:') && !id.startsWith(LETTER_GOAL_PREFIX) && id !== POND_GOAL_ID && id !== WELCOME_GIFT_GOAL_ID;
 
 export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
   const goals = f.goalDates.filter(g => isPlainGoal(g.goal_id)).map(g => g.date).sort();
@@ -138,8 +140,9 @@ export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
     ten_items: count(items.length, 10, 'things'), all_items: count(items.length, PLANET_ITEMS.length, 'things'),
     ten_reflections: count(reflections.length, 10, 'reflections'), goals_50: count(goals.length, 50, 'goals'),
     ten_adventures: count(adventures.length, 10, 'adventures'),
-    call_streak: `${currentRun(calls)} of 7 days in a row`,
+    call_streak: `${currentRun(calls, f.today)} of 7 days in a row`,
     days_100: count(f.days, 100, 'days'),
+    grown: f.days < GROWN_OPENS_ON_DAY ? `Day ${f.days} of ${GROWN_OPENS_ON_DAY}. Then it is waiting in Reflections, Big picture.` : 'Open now: Reflections, Big picture tab.',
   };
   const ready = !!f.petHatchedOn || petReady(f.onboarded, f.days, f.energy);
   const petProgress = f.petHatchedOn ? null : ready ? 'Your egg is ready. Tap Hatch it in the room.' : `Day ${Math.min(f.days, PET_DAYS)} of ${PET_DAYS}, or ${Math.min(f.energy, PET_ENERGY)} of ${PET_ENERGY} energy`;
@@ -173,7 +176,7 @@ export function roomMilestonesFor(userId: number): { done: number; total: number
   const adv = gameQueries.adventureFirsts(userId);
   const milestones = evaluateMilestones({
     metOn: local(player?.onboarded_at ?? player?.created_at), onboarded: !!player?.onboarded_at,
-    days: daysTogether(userId), energy: gameQueries.getEnergy(userId),
+    days: daysTogether(userId), energy: gameQueries.getEnergy(userId), today: local(new Date().toISOString()) ?? undefined,
     answeredCallDates: gameQueries.recentCalls(userId, 500).filter(c => c.status === 'answered' && c.trigger !== 'door').map(c => c.call_date),
     goalDates: gameQueries.goalLogAll(userId, 5000).map(r => ({ date: r.date, goal_id: r.goal_id })),
     itemDates: items.map(t => local(t)!).filter(Boolean), adventureDates: gameQueries.adventureStarts(userId).map(t => local(t)!).filter(Boolean),
