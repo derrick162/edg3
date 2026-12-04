@@ -4,8 +4,8 @@
  * energy ask ("Help Orbit fill up on energy today, so she can get out to explore and grow"), then Start today.
  *
  * Thirty days of content; day 31 starts the cycle again. Nothing here names a count ("two weeks in"), because the
- * Day N line above carries that. Client-safe, no I/O. Pictures: public/game/daily/dayNN.jpg (square; the ones
- * shipped are placeholders in the room's palette until Derrick's pictures land, same file names).
+ * Day N line above carries that. Client-safe, no I/O. Pictures: public/game/daily/dayNN.jpg (square, 768 px:
+ * Derrick's thirty alien sea-and-sky photos with the ringed planet, 2026-12-03, mixed so neighbouring days differ).
  */
 import { pronounsFor } from './pronouns';
 export interface DailyOpener {
