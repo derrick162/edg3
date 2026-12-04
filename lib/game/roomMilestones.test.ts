@@ -4,7 +4,8 @@ import { describe, it, expect, afterAll } from 'vitest';
 const ORIGINAL_DB_PATH = process.env.DB_PATH;
 process.env.DB_PATH = ':memory:';
 const { getDb, gameQueries } = await import('../db');
-const { evaluateMilestones, roomMilestonesFor, ROOM_MILESTONES, musicUnlockedAt } = await import('./roomMilestones');
+const { evaluateMilestones, roomMilestonesFor, ROOM_MILESTONES, musicUnlockedAt, streakReachedOn } = await import('./roomMilestones');
+const { REFLECTIONS, GROWN_REFLECTION_ID, GROWN_OPENS_ON_DAY } = await import('./reflections');
 const { existsSync } = await import('node:fs');
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; });
 
@@ -65,5 +66,36 @@ describe('room milestones', () => {
     gameQueries.addEnergy(1, -10);
     expect(musicUnlockedAt(1)).not.toBeNull();
     expect(roomMilestonesFor(1).milestones.find(m => m.id === 'music')?.done).toBe(true);
+  });
+});
+
+describe('the 25 milestones (Derrick, 2026-12-03)', () => {
+  const dates = (n: number, from = '2026-01-01') => Array.from({ length: n }, (_, i) => { const t = new Date(from + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + i); return t.toISOString().slice(0, 10); });
+  const find = (v: ReturnType<typeof evaluateMilestones>, id: string) => v.find(m => m.id === id)!;
+  it('there are 25', () => { expect(ROOM_MILESTONES).toHaveLength(25); });
+  it('calls at 25, 50, 75 and 100, with the count on the way', () => {
+    const v = evaluateMilestones({ ...base, answeredCallDates: dates(60) });
+    expect(find(v, 'calls_25').on).toBe(dates(60)[24]); expect(find(v, 'calls_50').on).toBe(dates(60)[49]);
+    expect(find(v, 'calls_75').done).toBe(false); expect(find(v, 'calls_75').progress).toBe('60 of 75 calls');
+    expect(find(v, 'calls_100').progress).toBe('60 of 100 calls');
+  });
+  it('seven days in a row, and a missed day starts a new run', () => {
+    expect(streakReachedOn(['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10', '2026-01-11'], 7)).toBe('2026-01-11');
+    expect(streakReachedOn(dates(6), 7)).toBeNull();
+    expect(find(evaluateMilestones({ ...base, answeredCallDates: dates(6) }), 'call_streak').progress).toBe('6 of 7 days in a row');
+    expect(find(evaluateMilestones({ ...base, answeredCallDates: [...dates(7), '2026-01-07'] }), 'call_streak').on).toBe('2026-01-07');
+  });
+  it('items at ten and thirty, reflections, goals, adventures, a hundred days', () => {
+    const v = evaluateMilestones({ ...base, days: 100, itemDates: dates(30), adventureDates: dates(10),
+      goalDates: [...dates(50).map(d => ({ date: d, goal_id: 'water' })), ...dates(10).map(d => ({ date: d, goal_id: 'reflection:mood_log' })), { date: '2026-03-01', goal_id: `reflection:${GROWN_REFLECTION_ID}` }] });
+    for (const id of ['ten_items', 'all_items', 'ten_reflections', 'goals_50', 'ten_adventures', 'days_100', 'grown']) expect(find(v, id).done).toBe(true);
+    expect(find(v, 'all_items').on).toBe(dates(30)[29]); expect(find(v, 'grown').on).toBe('2026-03-01');
+    expect(find(evaluateMilestones({ ...base, itemDates: dates(5) }), 'all_items').progress).toBe('5 of 30 things');
+  });
+  it("How I've grown is a real reflection that opens on day 14", () => {
+    const r = REFLECTIONS.find(x => x.id === GROWN_REFLECTION_ID)!;
+    expect(r).toBeTruthy(); expect(r.opensOnDay).toBe(GROWN_OPENS_ON_DAY); expect(r.categories).toContain('big');
+    expect(find(evaluateMilestones(base), 'grown').how).toContain(`day ${GROWN_OPENS_ON_DAY}`);
+    for (const t of [r.opener, ...r.beats, r.close]) expect(t).not.toMatch(/[—–]/);
   });
 });

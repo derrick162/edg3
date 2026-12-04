@@ -28,12 +28,23 @@ export interface Reflection {
   energy: number;
   /** a longer guided piece (five beats, worth more) */
   deep?: boolean;
+  /** shown in the Reflections tab from this day with the guide (1 on the set-up day); absent = from the start */
+  opensOnDay?: number;
 }
+
+/** "How I've grown" (Derrick, 2026-12-03): the player looks back on how they have grown since starting. A milestone of its own; it opens on day 14, when there is something to look back on. */
+export const GROWN_REFLECTION_ID = 'how_grown';
+export const GROWN_OPENS_ON_DAY = 14;
 
 const R = (id: string, emoji: string, title: string, categories: ReflectionCategory[], opener: string, beats: string[], close: string, deep = false): Reflection =>
   ({ id, emoji, title, categories, opener, beats, close, energy: deep ? 5 : 3, deep });
 
 export const REFLECTIONS: Reflection[] = [
+  // ── looking back (opens on day 14) ──
+  { ...R(GROWN_REFLECTION_ID, '🌱', "How I've grown", ['big', 'deep'],
+    'Think back to when we first started talking. What feels different about you now, even a little?',
+    ['What were you carrying back then that feels lighter now, or that you carry differently?', 'Is there something you do now, most days, that you did not do back then?', 'When did you first notice the change? What was happening?', 'What would the you from back then think, hearing you say this?', 'What is one thing you want to keep growing from here?'],
+    'You have come further than it feels from the inside. Growth is quiet like that, and you just said it out loud.', true), opensOnDay: GROWN_OPENS_ON_DAY },
   // ── night / calm: winding down ──
   R('work_cooldown', '🧊', 'Work cooldown', ['night', 'calm'],
     'How did today at work feel next to a normal day last week?',

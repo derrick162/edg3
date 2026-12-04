@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
 import { REFLECTIONS, REFLECTION_CATEGORIES } from '@/lib/game/reflections';
+import { daysTogether } from '@/lib/game/milestones';
 import { todayFor } from '@/lib/game/goals';
 
 // GET /api/game/reflections — the guided-call library + which ones were done today.
@@ -12,7 +13,7 @@ export async function GET() {
   const done = gameQueries.goalLogFor(user.id, todayFor(user.id)).map(r => r.goal_id).filter(id => id.startsWith('reflection:')).map(id => id.slice('reflection:'.length));
   return NextResponse.json({
     categories: REFLECTION_CATEGORIES,
-    reflections: REFLECTIONS.map(r => ({ id: r.id, emoji: r.emoji, title: r.title, opener: r.opener, categories: r.categories, energy: r.energy, deep: !!r.deep })),
+    reflections: REFLECTIONS.filter(r => !r.opensOnDay || daysTogether(user.id) >= r.opensOnDay).map(r => ({ id: r.id, emoji: r.emoji, title: r.title, opener: r.opener, categories: r.categories, energy: r.energy, deep: !!r.deep })),
     doneToday: done,
     inFlight: !!gameQueries.inFlightCall(user.id),
   });

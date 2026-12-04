@@ -4015,6 +4015,9 @@ export const gameQueries = {
   adventureFirsts: (userId: number): { firstStarted: string | null; firstOpened: string | null } =>
     getDb().prepare('SELECT MIN(started_at) AS firstStarted, MIN(opened_at) AS firstOpened FROM game_adventures WHERE user_id = ?').get(userId) as { firstStarted: string | null; firstOpened: string | null },
   countAdventures: (userId: number): number => (getDb().prepare('SELECT COUNT(*) n FROM game_adventures WHERE user_id = ?').get(userId) as { n: number }).n,
+  /** When each adventure started, oldest first (the Ten adventures milestone). */
+  adventureStarts: (userId: number): string[] =>
+    (getDb().prepare('SELECT started_at FROM game_adventures WHERE user_id = ? ORDER BY id').all(userId) as Array<{ started_at: string }>).map(r => r.started_at),
   /** Every story the player has heard, newest first (the guide's Adventures list). */
   heardAdventureStories: (userId: number): GameAdventureStoryRow[] =>
     (getDb().prepare(`SELECT id, type_id, started_at, opened_at, archived_at, story, (voice_short IS NOT NULL) AS has_voice_short, (voice_full IS NOT NULL) AS has_voice_full

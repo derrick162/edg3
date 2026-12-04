@@ -5,7 +5,8 @@
  * actually done, with the day it happened. Nothing here is bought or spent; nothing promises a thing that is not built.
  */
 import { gameQueries, userQueries, effectiveTimezone } from '../db';
-import { planetItemById } from './catalog';
+import { planetItemById, PLANET_ITEMS } from './catalog';
+import { GROWN_REFLECTION_ID, GROWN_OPENS_ON_DAY } from './reflections';
 import { pro, pronounsFor } from './pronouns';
 import { daysTogether } from './milestones';
 import { POND_GOAL_ID } from './pond';
@@ -37,7 +38,22 @@ export const ROOM_MILESTONES: readonly RoomMilestone[] = [
   { id: 'first_story', title: '{His} first story', about: 'When {she} gets back, {she} tells you what {she} found out there.', how: 'When {she} is home, tap Hear it.', icon: I('refl-big') },
   { id: 'week', title: 'A week with Orbit', about: 'Seven days of getting to know each other.', how: 'Keep coming back. It ticks on its own on day 7.', icon: I('refl-morning') },
   { id: 'ten_calls', title: 'Ten calls', about: 'Ten conversations with Orbit.', how: 'Pick up ten of {his} calls, on any days.', icon: I('calls') },
+  // Derrick, 2026-12-03: "maybe a total of 25 milestones just for now", with calls at 25 / 50 / 75 / 100, a reflection on
+  // how you have grown, and all thirty items; the rest stretch what is already there (streak, items, reflections, goals,
+  // adventures, a hundred days). Each counts something real the player did.
+  { id: 'call_streak', title: 'Seven days in a row', about: 'A call with Orbit every day for a week.', how: 'Pick up {his} call seven days running. Missing one just starts a new run.', icon: I('refl-morning') },
+  { id: 'ten_items', title: 'Ten things for Orbit', about: 'A third of what {she} needs out there.', how: 'Talk with {him}, do your goals and reflections. Each thing comes from something real.', icon: I('gift') },
+  { id: 'ten_reflections', title: 'Ten reflections', about: 'Ten guided calls about one thing each.', how: 'Pick any reflection in the Reflections tab, ten times.', icon: I('microphone') },
+  { id: 'calls_25', title: '25 calls', about: 'Twenty-five conversations with Orbit.', how: 'Pick up {his} calls, on any days.', icon: I('calls') },
+  { id: 'goals_50', title: '50 goals done', about: 'Fifty small things done in real life.', how: 'Tick off goals from your list, any goals, any days.', icon: I('goal-all') },
+  { id: 'ten_adventures', title: 'Ten adventures', about: 'Ten days out exploring, and ten stories back.', how: 'Take your call with {him}, then send {him} on an adventure.', icon: I('goal-long-walk') },
   { id: 'month', title: 'A month with Orbit', about: 'Thirty days together.', how: 'Keep coming back. It ticks on its own on day 30.', icon: I('goal-happy') },
+  { id: 'calls_50', title: '50 calls', about: 'Fifty conversations with Orbit.', how: 'Pick up {his} calls, on any days.', icon: I('calls') },
+  { id: 'grown', title: "How you've grown", about: 'A look back at who you were when you started, and who you are now, in your own words.', how: `From day ${GROWN_OPENS_ON_DAY}, do the How I've grown reflection in the Big picture tab.`, icon: I('goal-proud') },
+  { id: 'calls_75', title: '75 calls', about: 'Seventy-five conversations with Orbit.', how: 'Pick up {his} calls, on any days.', icon: I('calls') },
+  { id: 'all_items', title: 'Everything Orbit needs', about: 'All thirty things, for exploring, getting stronger and meeting the others.', how: "Keep talking with {him} and doing your goals. {His} things live under {his} name, up top.", icon: I('gift') },
+  { id: 'calls_100', title: '100 calls', about: 'A hundred conversations with Orbit.', how: 'Pick up {his} calls, on any days.', icon: I('calls') },
+  { id: 'days_100', title: '100 days with Orbit', about: 'A hundred days together.', how: 'Keep coming back. It ticks on its own on day 100.', icon: I('refl-big') },
 ];
 
 export interface RoomMilestoneView extends RoomMilestone {
@@ -51,9 +67,29 @@ export interface MilestoneFacts {
   answeredCallDates: string[]; goalDates: Array<{ date: string; goal_id: string }>; ownGoalOn: string | null;
   firstItemOn: string | null; adventureStartedOn: string | null; storyOn: string | null; petHatchedOn?: string | null;
   /** the day new music was unlocked (kept once reached) */ musicOn?: string | null;
+  /** the player's day for each planet item they have, and each adventure started */ itemDates?: string[]; adventureDates?: string[];
+}
+
+/** First day of a run of `n` days in a row (dates YYYY-MM-DD, any order, repeats fine): the day the run reached n, or null. */
+export function streakReachedOn(dates: string[], n: number): string | null {
+  const days = [...new Set(dates)].sort();
+  let run = 0; let prev: string | null = null;
+  for (const d of days) {
+    run = prev && addDays(prev, 1) === d ? run + 1 : 1;
+    if (run >= n) return d;
+    prev = d;
+  }
+  return null;
 }
 
 const day = (s: string | null | undefined): string | null => (s ? s.slice(0, 10) : null);
+/** the run of days in a row ending on the latest day with a call */
+const currentRun = (dates: string[]): number => {
+  const days = [...new Set(dates)].sort(); if (!days.length) return 0;
+  let run = 1; for (let i = days.length - 1; i > 0 && addDaysLater(days[i - 1]) === days[i]; i--) run++;
+  return Math.min(run, 7);
+};
+const addDaysLater = (d: string) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 const addDays = (d: string, n: number) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 /** a goal from the list (catalog or the player's own), not a reflection, an adventure, a letter, the pond or the gift */
 const isPlainGoal = (id: string) => !id.startsWith('reflection:') && !id.startsWith('adventure:') && !id.startsWith(LETTER_GOAL_PREFIX) && id !== POND_GOAL_ID && id !== WELCOME_GIFT_GOAL_ID;
@@ -62,6 +98,8 @@ export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
   const goals = f.goalDates.filter(g => isPlainGoal(g.goal_id)).map(g => g.date).sort();
   const reflections = f.goalDates.filter(g => g.goal_id.startsWith('reflection:')).map(g => g.date).sort();
   const calls = [...f.answeredCallDates].sort();
+  const items = [...(f.itemDates ?? (f.firstItemOn ? [day(f.firstItemOn)!] : []))].sort();
+  const adventures = [...(f.adventureDates ?? (f.adventureStartedOn ? [day(f.adventureStartedOn)!] : []))].sort();
   const met = day(f.metOn);
   const on: Record<string, string | null> = {
     meet: f.onboarded ? met : null,
@@ -76,11 +114,35 @@ export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
     music: day(f.musicOn),
     week: met && f.days >= 7 ? addDays(met, 6) : null,
     ten_calls: calls[9] ?? null,
+    call_streak: streakReachedOn(calls, 7),
+    ten_items: items[9] ?? null,
+    ten_reflections: reflections[9] ?? null,
+    calls_25: calls[24] ?? null,
+    goals_50: goals[49] ?? null,
+    ten_adventures: adventures[9] ?? null,
     month: met && f.days >= 30 ? addDays(met, 29) : null,
+    calls_50: calls[49] ?? null,
+    grown: f.goalDates.filter(g => g.goal_id === `reflection:${GROWN_REFLECTION_ID}`).map(g => g.date).sort()[0] ?? null,
+    calls_75: calls[74] ?? null,
+    all_items: items.length >= PLANET_ITEMS.length ? items[PLANET_ITEMS.length - 1] : null,
+    calls_100: calls[99] ?? null,
+    days_100: met && f.days >= 100 ? addDays(met, 99) : null,
+  };
+  // where the player is on the way, for the counted ones
+  const count = (have: number, need: number, noun: string) => `${Math.min(have, need)} of ${need} ${noun}`;
+  const counted: Record<string, string> = {
+    ten_calls: count(calls.length, 10, 'calls'), calls_25: count(calls.length, 25, 'calls'), calls_50: count(calls.length, 50, 'calls'),
+    calls_75: count(calls.length, 75, 'calls'), calls_100: count(calls.length, 100, 'calls'),
+    ten_items: count(items.length, 10, 'things'), all_items: count(items.length, PLANET_ITEMS.length, 'things'),
+    ten_reflections: count(reflections.length, 10, 'reflections'), goals_50: count(goals.length, 50, 'goals'),
+    ten_adventures: count(adventures.length, 10, 'adventures'),
+    call_streak: `${currentRun(calls)} of 7 days in a row`,
+    days_100: count(f.days, 100, 'days'),
   };
   const ready = !!f.petHatchedOn || petReady(f.onboarded, f.days, f.energy);
   const petProgress = f.petHatchedOn ? null : ready ? 'Your egg is ready. Tap Hatch it in the room.' : `Day ${Math.min(f.days, PET_DAYS)} of ${PET_DAYS}, or ${Math.min(f.energy, PET_ENERGY)} of ${PET_ENERGY} energy`;
   return ROOM_MILESTONES.map(m => ({ ...m, done: !!on[m.id], on: on[m.id] ?? null, ...(m.id === 'pet' ? { ready, progress: petProgress } : {}),
+    ...(!on[m.id] && counted[m.id] ? { progress: counted[m.id] } : {}),
     ...(m.id === 'music' ? { progress: f.musicOn ? 'The new tracks are on the way.' : `${Math.min(f.energy, MUSIC_ENERGY)} of ${MUSIC_ENERGY} energy` } : {}) }));
 }
 
@@ -111,6 +173,7 @@ export function roomMilestonesFor(userId: number): { done: number; total: number
     days: daysTogether(userId), energy: gameQueries.getEnergy(userId),
     answeredCallDates: gameQueries.recentCalls(userId, 500).filter(c => c.status === 'answered' && c.trigger !== 'door').map(c => c.call_date),
     goalDates: gameQueries.goalLogAll(userId, 5000).map(r => ({ date: r.date, goal_id: r.goal_id })),
+    itemDates: items.map(t => local(t)!).filter(Boolean), adventureDates: gameQueries.adventureStarts(userId).map(t => local(t)!).filter(Boolean),
     ownGoalOn: local(own[0]), firstItemOn: local(items[0]), adventureStartedOn: local(adv.firstStarted), storyOn: local(adv.firstOpened), petHatchedOn: local(gameQueries.getPet(userId)?.hatched_at), musicOn: local(musicUnlockedAt(userId)),
   });
   // the copy is written with {she}/{his} tokens: each guide gets their own words (Orbit she, Vinyl he)
