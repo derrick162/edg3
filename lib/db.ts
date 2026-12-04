@@ -3982,7 +3982,8 @@ export const gameQueries = {
     (getDb().prepare('SELECT game_call_id, data FROM game_call_insights WHERE user_id = ?').all(userId) as Array<{ game_call_id: number; data: string }>)
       .map(r => ({ ...r, data: safeDecryptField(r.data, 'game_call_insights.data') })),
   saveCallInsight: (userId: number, gameCallId: number, data: string): void => {
-    getDb().prepare('INSERT OR IGNORE INTO game_call_insights (user_id, game_call_id, data) VALUES (?, ?, ?)').run(userId, gameCallId, encryptField(data));
+    // replaces a reading made under older rules (lib/game/insights.ts READING_VERSION)
+    getDb().prepare("INSERT INTO game_call_insights (user_id, game_call_id, data) VALUES (?, ?, ?) ON CONFLICT(game_call_id) DO UPDATE SET data = excluded.data, created_at = datetime('now')").run(userId, gameCallId, encryptField(data));
   },
   // ── a player's own goals (Zone3, 2026-12-03): text in their own words, encrypted; icon is a key from the set ──
   createCustomGoal: (userId: number, text: string, icon: string): number =>

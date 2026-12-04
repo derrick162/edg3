@@ -11,7 +11,7 @@ delete process.env.ANTHROPIC_API_KEY;
 
 const { getDb, gameQueries, briefingQueries, USER_SCOPED_DELETE_ORDER } = await import('../db');
 const { encryptField } = await import('../crypto');
-const { voiceSignals, voiceNote, usualVoice, parseReading, timingReading, patternsFrom, buildInsightPrompt, insightsFor, PATTERN_MIN_CALLS } = await import('./insights');
+const { voiceSignals, voiceNote, usualVoice, parseReading, timingReading, patternsFrom, buildInsightPrompt, insightsFor, callReach, PATTERN_MIN_CALLS, READING_VERSION } = await import('./insights');
 type CallReading = import('./insights').CallReading;
 
 afterAll(() => { process.env.DB_PATH = ORIGINAL_DB_PATH; });
@@ -22,10 +22,11 @@ beforeEach(() => {
   gameQueries.upsertPlayer(1, 'a04', '09:00');
 });
 
-function answeredCall(date: string, said: string, opts: { vapi?: string; trigger?: 'scheduled' | 'manual' | 'door'; status?: 'answered' | 'missed' } = {}): number {
+const MORE = ' And the rest of the day was ordinary, I made some food, answered a few emails, tidied the kitchen a little and went for a short walk before it got dark outside.';
+function answeredCall(date: string, said: string, opts: { vapi?: string; trigger?: 'scheduled' | 'manual' | 'door'; status?: 'answered' | 'missed'; raw?: boolean } = {}): number {
   const b = briefingQueries.create(1, '[Game] How was your day?', new Date().toISOString()) as { lastInsertRowid: number | bigint };
   getDb().prepare("UPDATE briefings SET transcript = ?, status = 'completed', vapi_call_id = ? WHERE id = ?")
-    .run(encryptField(`AI: How was your day?\nUser: ${said}\nAI: Thanks for telling me.`), opts.vapi ?? null, Number(b.lastInsertRowid));
+    .run(encryptField(`AI: How was your day?\nUser: ${said}${opts.raw ? '' : MORE}\nAI: Thanks for telling me.`), opts.vapi ?? null, Number(b.lastInsertRowid));
   const id = gameQueries.createCall(1, date, 'q1', 'How was your day?', opts.trigger ?? 'scheduled');
   gameQueries.linkCallBriefing(id, Number(b.lastInsertRowid)); gameQueries.setCallStatus(id, opts.status ?? 'answered');
   return id;
@@ -83,10 +84,21 @@ describe('reading a call', () => {
     expect(r.line).not.toMatch(/depress/i);
     expect(r.worries).toEqual([{ topic: 'money', said: 'rent is due, again' }]);
   });
-  it('without the model, a plain reading from the timing only', () => {
+  it('without the model, a plain reading from the timing only, and pace alone never sets energy', () => {
     expect(timingReading(null)).toMatchObject({ mood: 'steady', energy: 2, source: 'timing', worries: [] });
-    expect(timingReading({ talkSec: 20, words: 30, wpm: 90, pauseSec: 2, share: 0.3 }).energy).toBe(1);
-    expect(timingReading({ talkSec: 300, words: 900, wpm: 180, pauseSec: 0.5, share: 0.7 }).energy).toBe(3);
+    expect(timingReading({ talkSec: 20, words: 30, wpm: 90, pauseSec: 2, share: 0.3 }).energy).toBe(2);
+    expect(timingReading({ talkSec: 300, words: 900, wpm: 180, pauseSec: 0.5, share: 0.7 }).energy).toBe(2);
+  });
+  it('never keeps a topic about the call itself ("Technical trouble, 2 calls")', () => {
+    const r = parseReading(reply({ worries: [{ topic: 'technical trouble', said: 'your phone is doing something weird' }, { topic: 'connection', said: 'you cut out' }, { topic: 'my dad', said: 'he had a hard night' }], drains: [{ topic: 'the call', said: 'mix up' }] }), null)!;
+    expect(r.worries).toEqual([{ topic: 'my dad', said: 'he had a hard night' }]);
+    expect(r.drains).toEqual([]);
+  });
+  it('a voicemail menu or a very short answer is not read', () => {
+    expect(callReach('At the tone, please record your message. When you have finished recording, you may hang up or press 1 for more options. To send a fax, press 4 now.', { talkSec: 45, words: 140, wpm: 186, pauseSec: 1, share: 0.5 })).toBe('voicemail');
+    expect(callReach('Scuba diving. Months ago. Great time.', null)).toBe('brief');
+    expect(callReach('Scuba diving months ago in Mexico, it was a great time and I want to go back soon, find time and book it, I am grateful to be able to go diving with friends like that again', { talkSec: 10, words: 37, wpm: 220, pauseSec: 1, share: 0.4 })).toBe('brief');
+    expect(callReach('My dad was at the hospital, then rehab, and then he came back home and he can walk now, he can go to the bathroom on his own, and I was just so relieved and tired all at once', { talkSec: 55, words: 40, wpm: 44, pauseSec: 1, share: 0.5 })).toBeNull();
   });
   it('the prompt asks for the player\'s own words only, reuses labels, and never shows numbers', () => {
     const { system, user } = buildInsightPrompt('Derrick', 'Orbit', 'AI: hi\nUser: work was a lot', { talkSec: 120, words: 300, wpm: 150, pauseSec: 1.2, share: 0.6 }, { wpm: 130, pauseSec: 1 }, ['work', 'my sister']);
@@ -96,6 +108,11 @@ describe('reading a call', () => {
     expect(user).toContain('Never mention numbers');
     expect(user).toContain('work, my sister');
     expect(user).not.toMatch(/[—–]/);
+    expect(user).toMatch(/poor or little sleep/);
+    expect(user).toMatch(/a family member's health/);
+    expect(user).toMatch(/Low even if they talk a lot/);
+    expect(user).toMatch(/Never note anything about the call itself/);
+    expect(user).toMatch(/only breaks a tie/);
   });
 });
 
@@ -158,6 +175,27 @@ describe('the Insights tab', () => {
     expect(gameQueries.callInsights(1)).toHaveLength(0);
     const again = await insightsFor(1, { reader: async () => reply() });
     expect(again.calls[0].reading?.source).toBe('model');
+  });
+  it('voicemail and very short calls are shown as not counted, saved, and left out of the patterns', async () => {
+    answeredCall('2026-12-03', 'At the tone, please record your message. When you have finished recording, you may hang up or press 1 for more options.', { raw: true });
+    answeredCall('2026-12-02', 'Scuba diving. Months ago.', { raw: true });
+    let asks = 0;
+    const v = await insightsFor(1, { reader: async () => { asks++; return reply(); } });
+    expect(asks).toBe(0);
+    expect(v.calls.map(c => c.reading?.skip).sort()).toEqual(['brief', 'voicemail']);
+    expect(v.calls.every(c => c.moodLabel === null && c.voiceNote === null)).toBe(true);
+    expect(v.read).toBe(0);
+    expect(gameQueries.callInsights(1)).toHaveLength(2);
+  });
+  it('readings made under older rules are read again and replaced', async () => {
+    const id = answeredCall('2026-12-01', 'My dad had a hard night and I barely slept, I feel wiped out today.');
+    gameQueries.saveCallInsight(1, id, JSON.stringify({ mood: 'steady', energy: 2, line: 'old', worries: [{ topic: 'technical trouble', said: 'x' }], wins: [], lifts: [], drains: [], voice: null, source: 'model' }));
+    let asks = 0;
+    const v = await insightsFor(1, { reader: async () => { asks++; return reply(); } });
+    expect(asks).toBe(1);
+    expect(v.calls[0].reading).toMatchObject({ mood: 'tired', energy: 1, v: READING_VERSION });
+    expect(gameQueries.callInsights(1)).toHaveLength(1);
+    expect(JSON.parse(gameQueries.callInsights(1)[0].data).line).not.toBe('old');
   });
   it('no calls yet: an empty list, no patterns', async () => {
     const v = await insightsFor(1, { reader: async () => reply() });

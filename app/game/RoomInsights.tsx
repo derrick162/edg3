@@ -52,6 +52,14 @@ function MentionRow({ label, items }: { label: string; items: Mention[] }) {
 
 function CallCard({ c, open, onToggle }: { c: InsightCallView; open: boolean; onToggle: () => void }) {
   const r = c.reading;
+  if (r?.skip) {
+    return (
+      <div style={{ padding: '9px 12px', borderRadius: 14, background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.06)' }}>
+        <span style={{ fontSize: 12.5, opacity: 0.6 }}>{fmt(c.date)}</span>
+        <div style={{ fontSize: 13.5, opacity: 0.65, marginTop: 2 }}>{r.skip === 'voicemail' ? 'The call reached your voicemail, so it is not counted here.' : 'A short call, not enough to go on. It is not counted here.'}</div>
+      </div>
+    );
+  }
   const more = !!r && (r.worries.length + r.wins.length + r.lifts.length + r.drains.length > 0 || !!c.voiceNote);
   return (
     <button type="button" aria-expanded={open} onClick={more ? onToggle : undefined}
@@ -105,7 +113,7 @@ export function RoomInsights({ avatarName, refreshKey }: { avatarName: string; r
     );
   }
   const p = data.patterns;
-  const strip = data.calls.filter(c => c.reading?.source === 'model').slice(0, 14).reverse();
+  const strip = data.calls.filter(c => c.reading?.source === 'model' && !c.reading.skip).slice(0, 14).reverse();
   return (
     <div style={{ display: 'grid', gap: 10 }}>
       <div style={{ ...head, padding: '2px 2px 0' }}>What {avatarName} noticed</div>

@@ -36,7 +36,44 @@ export interface CallReading {
   voice: VoiceSignals | null;
   /** 'model': Haiku read the words (saved). 'timing': no model, only how long they talked (shown, not saved). */
   source: 'model' | 'timing';
+  /**
+   * A call that cannot be read (Derrick, 2026-12-03): 'voicemail' when the call reached a voicemail menu (its recording
+   * was transcribed as if the player said it, and came out as "low energy"), 'brief' when the player said too little.
+   * Neither gets a mood or energy, and neither counts toward the energy strip or the patterns.
+   */
+  skip?: 'voicemail' | 'brief';
+  /** the reading rules this was made with; older readings are read again (READING_VERSION) */
+  v?: number;
 }
+
+/** Bump when the reading rules change: every saved reading made under older rules is read again. */
+export const READING_VERSION = 2;
+
+/** A voicemail menu, transcribed as the player's words (Vapi logs, 2026-12-01 and 12-03). */
+const VOICEMAIL_RE = /\b(at the tone|record your message|send a fax|callback number|press (one|1|two|2|three|3|four|4|five|5|pound|star)\b|after the (beep|tone)|leave (a|your) message|mailbox is full|voice ?mail(box)?)/i;
+/** Too little said to read a mood from. */
+export const BRIEF_WORDS = 30;
+export const BRIEF_TALK_SEC = 12;
+
+/** Whether a call can be read: a voicemail menu or a very short answer is not read (no mood, no energy, no patterns). */
+export function callReach(playerText: string, voice: VoiceSignals | null): 'voicemail' | 'brief' | null {
+  if (VOICEMAIL_RE.test(playerText)) return 'voicemail';
+  const words = voice?.words ?? wordCount(playerText);
+  if (words < BRIEF_WORDS) return 'brief';
+  if (voice && voice.talkSec > 0 && voice.talkSec < BRIEF_TALK_SEC) return 'brief';
+  return null;
+}
+
+/** The player's lines from a transcript, joined. */
+export function playerText(transcript: string): string {
+  return transcript.split(/\r?\n/).map(l => l.trim()).filter(l => /^(User|Customer|Human)\s*:/i.test(l)).map(l => l.replace(/^(User|Customer|Human)\s*:\s*/i, '')).join(' ');
+}
+
+/** A call that was not read: shown as such, saved so it is not fetched again, left out of everything else. */
+export function skippedReading(skip: 'voicemail' | 'brief', voice: VoiceSignals | null): CallReading {
+  return { mood: 'steady', energy: 2, line: '', worries: [], wins: [], lifts: [], drains: [], voice, source: 'model', skip, v: READING_VERSION };
+}
+const counts = (r: CallReading | null | undefined): r is CallReading => !!r && r.source === 'model' && !r.skip;
 
 /** One message from Vapi's call record (artifact.messages): role, words, epoch ms start/end. */
 export interface CallMessage { role: string; message?: string; time?: number; endTime?: number; duration?: number }
@@ -101,6 +138,8 @@ export function voiceNote(v: VoiceSignals | null, usual: { wpm: number | null; p
 /** Words that must never reach the screen: this is a friend noticing, not a diagnosis. */
 const CLINICAL = /\b(depress\w*|anxiety|anxious disorder|disorder|diagnos\w*|symptom\w*|trauma\w*|mental illness|therap\w*|clinical\w*|bipolar|adhd|ptsd|suicid\w*|self[- ]harm)\b/i;
 const clean = (t: unknown, max: number): string => String(t ?? '').replace(/\s*[—–]\s*/g, ', ').replace(/\s{2,}/g, ' ').trim().slice(0, max);
+/** Topics about the call itself, never about the player's life (Derrick: "Technical trouble, 2 calls" must never show). */
+const ABOUT_THE_CALL = /\b(technical|tech|glitch\w*|connection|reception|signal|phone line|the line|call quality|cutting out|cut out|static|audio|bug\w*|the app|the game|the call|calls?|voicemail|orbit|vinyl|the guide|mix ?up|mishear\w*)\b/i;
 const topicOf = (t: unknown): string => clean(t, 32).toLowerCase().replace(/[^a-z0-9' ]/g, '').replace(/\s+/g, ' ').trim();
 
 function mentions(x: unknown): Mention[] {
@@ -109,7 +148,7 @@ function mentions(x: unknown): Mention[] {
   for (const m of x) {
     const topic = topicOf((m as Mention)?.topic);
     const said = clean((m as Mention)?.said, 90);
-    if (!topic || topic.split(' ').length > 4 || CLINICAL.test(topic) || CLINICAL.test(said)) continue;
+    if (!topic || topic.split(' ').length > 4 || CLINICAL.test(topic) || CLINICAL.test(said) || ABOUT_THE_CALL.test(topic)) continue;
     if (!out.some(o => o.topic === topic)) out.push({ topic, said });
     if (out.length === 3) break;
   }
@@ -127,29 +166,35 @@ export function parseReading(raw: string, voice: VoiceSignals | null): CallReadi
   let line = clean(j.line, 220);
   if (!MOODS.includes(mood) || ![1, 2, 3].includes(e)) return null;
   if (!line || CLINICAL.test(line)) line = timingLine(voice);
-  return { mood, energy: e as 1 | 2 | 3, line, worries: mentions(j.worries), wins: mentions(j.wins), lifts: mentions(j.lifts), drains: mentions(j.drains), voice, source: 'model' };
+  return { mood, energy: e as 1 | 2 | 3, line, worries: mentions(j.worries), wins: mentions(j.wins), lifts: mentions(j.lifts), drains: mentions(j.drains), voice, source: 'model', v: READING_VERSION };
 }
 
 const timingLine = (v: VoiceSignals | null) => (v && v.talkSec >= 60 ? `You talked for about ${Math.round(v.talkSec / 60)} minutes.` : 'You picked up and talked.');
 
 /** Without the model: a plain reading from the timing alone (shown, never saved). */
 export function timingReading(voice: VoiceSignals | null): CallReading {
-  let energy: 1 | 2 | 3 = 2;
-  if (voice?.wpm != null) energy = voice.wpm >= 160 && (voice.share ?? 0) >= 0.5 ? 3 : voice.wpm < 110 || voice.talkSec < 30 ? 1 : 2;
-  return { mood: 'steady', energy, line: timingLine(voice), worries: [], wins: [], lifts: [], drains: [], voice, source: 'timing' };
+  // pace alone never sets energy: a short, halting call is as often a bad phone line as a low day (Derrick, 2026-12-03)
+  return { mood: 'steady', energy: 2, line: timingLine(voice), worries: [], wins: [], lifts: [], drains: [], voice, source: 'timing' };
 }
 
 export function buildInsightPrompt(firstName: string, avatarName: string, transcript: string, voice: VoiceSignals | null,
   usual: { wpm: number | null; pauseSec: number | null }, knownTopics: string[]): { system: string; user: string } {
   const system = `You read a short phone call between ${firstName} and ${avatarName}, their guide in a cozy daily game, and note how ${firstName} seemed. You are a kind friend noticing, never a therapist, coach or doctor: no diagnoses, no clinical or medical words, no advice, no scores. Only what ${firstName} said counts (lines marked User); the guide's lines are context.`;
   const v = voice
-    ? `From the call's timing: ${firstName} spoke for ${voice.talkSec} seconds${voice.wpm ? `, about ${voice.wpm} words a minute${usual.wpm ? ` (their usual is about ${Math.round(usual.wpm)})` : ''}` : ''}${voice.pauseSec != null ? `, pausing about ${voice.pauseSec} seconds before answering${usual.pauseSec != null ? ` (usually ${usual.pauseSec})` : ''}` : ''}${voice.share != null ? `, and did ${Math.round(voice.share * 100)}% of the talking` : ''}. Use this lightly for energy: slower, shorter and more pauses than their usual can mean lower energy, quicker and fuller can mean higher. Never mention numbers.`
+    ? `From the call's timing: ${firstName} spoke for ${voice.talkSec} seconds${voice.wpm ? `, about ${voice.wpm} words a minute${usual.wpm ? ` (their usual is about ${Math.round(usual.wpm)})` : ''}` : ''}${voice.pauseSec != null ? `, pausing about ${voice.pauseSec} seconds before answering${usual.pauseSec != null ? ` (usually ${usual.pauseSec})` : ''}` : ''}${voice.share != null ? `, and did ${Math.round(voice.share * 100)}% of the talking` : ''}. This only breaks a tie between two energy levels: a short or halting call is often just a bad phone line. Never mention numbers.`
     : 'There is no timing for this call; go by the words.';
   const user = `The call:
 """
 ${transcript.slice(0, 8000)}
 """
 ${v}
+
+How to judge energy: how much ${firstName} seems to have in the tank today, from WHAT they say, not from how much or how fast they talk.
+1 (low): they mention poor or little sleep, being tired, drained or worn down, being hit hard by something (a family member's health, bad news, a setback, grief), feeling unproductive or stuck, or struggling to get going. Low even if they talk a lot or sound composed.
+2 (medium): an ordinary day, or a real mix of good and hard.
+3 (high): they sound rested, excited, motivated or lifted by something.
+Mood follows the same rule: a heavy day is tired, stretched or low, never steady.
+Never note anything about the call itself (the phone line, glitches, cutting out, mishearing, the app, the game, the guide); only ${firstName}'s life.
 
 Topic labels already used on earlier calls (reuse one when it is the same thing): ${knownTopics.length ? knownTopics.join(', ') : 'none yet'}.
 
@@ -230,14 +275,16 @@ async function readOne(userId: number, call: GameCall, prior: CallReading[], rea
   const b = call.briefing_id ? briefingQueries.getByIdForUser(call.briefing_id, userId) : undefined;
   const voice = b?.vapi_call_id ? voiceSignals(await fetchMessages(b.vapi_call_id)) : null;
   const transcript = b?.transcript ?? '';
-  if (!useModel || transcript.length < 40) return timingReading(voice);
+  const skip = callReach(playerText(transcript), voice);
+  if (skip) { gameQueries.saveCallInsight(userId, call.id, JSON.stringify(skippedReading(skip, voice))); return skippedReading(skip, voice); }
+  if (!useModel) return timingReading(voice);
   try {
     const user = userQueries.findById(userId);
     const firstName = (user?.name ?? '').split(' ')[0] || 'the player';
     const player = gameQueries.getPlayer(userId);
     const avatarName = (player && avatarById(player.avatar_id)?.name) || 'their guide';
-    const known = [...new Set(prior.flatMap(r => [...r.worries, ...r.wins, ...r.lifts, ...r.drains].map(x => x.topic)))].slice(0, 30);
-    const { system, user: u } = buildInsightPrompt(firstName, avatarName, transcript, voice, usualVoice(prior), known);
+    const known = [...new Set(prior.filter(counts).flatMap(r => [...r.worries, ...r.wins, ...r.lifts, ...r.drains].map(x => x.topic)))].slice(0, 30);
+    const { system, user: u } = buildInsightPrompt(firstName, avatarName, transcript, voice, usualVoice(prior.filter(counts)), known);
     const reading = parseReading(await reader(system, u), voice);
     if (!reading) { console.warn(`[insights] unreadable reply for game call ${call.id}`); return timingReading(voice); }
     gameQueries.saveCallInsight(userId, call.id, JSON.stringify(reading));
@@ -260,7 +307,7 @@ export async function insightsFor(userId: number, opts: { max?: number; reader?:
   const calls = gameQueries.recentCalls(userId, 200).filter(c => c.status === 'answered' && c.trigger !== 'door');
   const saved = new Map<number, CallReading>();
   for (const r of gameQueries.callInsights(userId)) {
-    try { saved.set(r.game_call_id, JSON.parse(r.data) as CallReading); } catch { /* an unreadable row is read again */ }
+    try { const x = JSON.parse(r.data) as CallReading; if (x.v === READING_VERSION) saved.set(r.game_call_id, x); } catch { /* an unreadable row is read again */ }
   }
   const unread = calls.filter(c => !saved.has(c.id));
   // a call another request is reading right now waits for the next ask (two opens at once must not both give up)
@@ -270,12 +317,12 @@ export async function insightsFor(userId: number, opts: { max?: number; reader?:
   const fresh = await Promise.all(now.map(c => readOne(userId, c, prior, reader, fetchMessages, useModel).finally(() => inFlight.delete(c.id))));
   const shown = new Map<number, CallReading>(saved);
   now.forEach((c, i) => shown.set(c.id, fresh[i]));
-  const readings = calls.map(c => shown.get(c.id)).filter((r): r is CallReading => !!r && r.source === 'model');
+  const readings = calls.map(c => shown.get(c.id)).filter(counts);
   const usual = usualVoice(readings);
   let goalTexts: string[] = [];
   try { goalTexts = todaysGoals(userId).goals.map(g => g.text); } catch { /* no plan yet */ }
   return {
-    calls: calls.map(c => { const r = shown.get(c.id) ?? null; return { id: c.id, date: c.call_date, question: c.question_text, reading: r, moodLabel: r ? MOOD_LABEL[r.mood] : null, voiceNote: voiceNote(r?.voice ?? null, usual) }; }),
+    calls: calls.map(c => { const r = shown.get(c.id) ?? null; return { id: c.id, date: c.call_date, question: c.question_text, reading: r, moodLabel: r && !r.skip ? MOOD_LABEL[r.mood] : null, voiceNote: r?.skip ? null : voiceNote(r?.voice ?? null, usual) }; }),
     pending: Math.max(0, unread.length - now.length),
     read: readings.length,
     patterns: readings.length >= PATTERN_MIN_CALLS ? patternsFrom(readings, goalTexts) : null,
