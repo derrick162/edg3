@@ -53,34 +53,46 @@ describe('the five adventures', () => {
 });
 
 describe('going out', () => {
+  // 2026-12-04 in Toronto (EST, UTC-5): 13:00Z is 8 AM, 15:00Z is 10 AM
+  const EARLY = new Date('2026-12-04T13:00:00Z');
   it("opens each day once that day's call is taken, on day 1 too", () => {
-    expect(daysTogetherFor(1)).toBe(1);
-    expect(adventureStateFor(1)).toMatchObject({ day: 1, calledToday: false, status: 'locked', current: null });
-    expect(startAdventure(1)).toMatchObject({ ok: false, error: /call/ });
-    tookCall(torontoToday());
-    expect(adventureStateFor(1)).toMatchObject({ calledToday: true, status: 'go' });
+    createdAt('2026-12-04 12:00:00');
+    expect(daysTogetherFor(1, EARLY)).toBe(1);
+    expect(adventureStateFor(1, EARLY)).toMatchObject({ day: 1, calledToday: false, opensHour: 10, status: 'locked', current: null });
+    expect(startAdventure(1, () => 0, EARLY)).toMatchObject({ ok: false, error: /call/ });
+    tookCall('2026-12-04');
+    expect(adventureStateFor(1, EARLY)).toMatchObject({ calledToday: true, status: 'go' });
+  });
+  it("opens at 10 AM in the player's own time with no call at all, whichever comes first", () => {
+    expect(adventureStateFor(1, new Date('2026-12-04T14:59:00Z')).status).toBe('locked');   // 9:59 AM
+    expect(adventureStateFor(1, new Date('2026-12-04T15:00:00Z'))).toMatchObject({ calledToday: false, status: 'go' });   // 10 AM
+    expect(startAdventure(1, () => 0, new Date('2026-12-04T15:00:00Z'), 60_000).ok).toBe(true);
+    // late at night it is still open (11 PM Toronto is 04:00Z the next day)
+    getDb().prepare('DELETE FROM game_adventures').run();
+    expect(adventureStateFor(1, new Date('2026-12-05T04:00:00Z')).status).toBe('go');
   });
   it("voicemail, a few words, a missed call, yesterday's call and a friend's door call do not open it; Call me now does", () => {
-    const today = torontoToday();
+    const today = '2026-12-04';
     tookCall(today, 'At the tone, please record your message. When you have finished recording, you may hang up or press 1 for more options.');
     tookCall(today, 'Busy. Talk later.');
     tookCall(today, LONG, { status: 'missed' });
     tookCall(today, LONG, { trigger: 'door' });
     tookCall('2026-01-01');
     expect(answeredCallOn(1, today)).toBe(false);
-    expect(adventureStateFor(1).status).toBe('locked');
+    expect(adventureStateFor(1, EARLY).status).toBe('locked');
     tookCall(today, LONG, { trigger: 'manual' });
-    expect(adventureStateFor(1).status).toBe('go');
+    expect(adventureStateFor(1, EARLY).status).toBe('go');
   });
-  it("one a day: after today's adventure it waits for tomorrow's call", () => {
+  it("one a day: after today's adventure it waits for tomorrow's call or 10 AM", () => {
     tookCall('2026-12-03');
-    const r = startAdventure(1, () => 0, new Date('2026-12-03T15:00:00Z'), 60_000);
+    const r = startAdventure(1, () => 0, new Date('2026-12-03T13:00:00Z'), 60_000);
     expect(r.ok).toBe(true);
     getDb().prepare("UPDATE game_adventures SET opened_at = datetime('now')").run();
     expect(adventureStateFor(1, new Date('2026-12-03T20:00:00Z')).status).toBe('done');
-    expect(adventureStateFor(1, new Date('2026-12-04T15:00:00Z')).status).toBe('locked');   // a new day, no call yet
+    expect(adventureStateFor(1, EARLY).status).toBe('locked');   // a new day, 8 AM, no call yet
+    expect(adventureStateFor(1, new Date('2026-12-04T15:00:00Z')).status).toBe('go');   // 10 AM
     tookCall('2026-12-04');
-    expect(adventureStateFor(1, new Date('2026-12-04T15:00:00Z')).status).toBe('go');
+    expect(adventureStateFor(1, EARLY).status).toBe('go');
   });
   it('sends her out for eight hours, one at a time, and brings her back with a card', () => {
     ageAccount(3); tookCall('2026-12-03');
@@ -178,8 +190,10 @@ describe('the story', () => {
     expect(gameQueries.getEnergy(1)).toBe(ADVENTURE_ENERGY);
     const led = energyLedger(1);
     expect(led.entries[0]).toMatchObject({ kind: 'adventure', label: 'Orbit back from the tide pool', amount: ADVENTURE_ENERGY });
-    // opened today: one a day
-    expect(adventureStateFor(1, new Date()).status).toBe('done');
+    // opened: one a day (when the trip started yesterday in Toronto, a new day has begun and it opens again)
+    const torontoDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(d);
+    const sameDay = torontoDay(new Date(now.getTime() - 9 * 3_600_000)) === torontoDay(now);
+    expect(adventureStateFor(1, now).status).toBe(sameDay ? 'done' : Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Toronto', hour: '2-digit', hourCycle: 'h23' }).format(now)) >= 10 ? 'go' : 'locked');
   });
   it('uses the model when it answers well, caches the result, and falls back when it does not', async () => {
     createdAt('2026-12-01 10:00:00');

@@ -80,7 +80,8 @@ export function pickAdventureType(previous: readonly string[], rand: () => numbe
 export interface AdventureView {
   /** days together (1 on the set-up day) */ day: number;
   /** an answered call with the guide today, in the player's own zone (voicemail and very short calls do not count) */ calledToday: boolean;
-  /** the button: 'go' (can start now), 'locked' (no call taken today yet), 'out' (she is out), 'back' (back, story not opened), 'done' (one went out today; again after tomorrow's call) */
+  /** the local hour an adventure opens on its own, call or not (Derrick, 2026-12-04: "whatever is earlier") */ opensHour: number;
+  /** the button: 'go' (can start now), 'locked' (before 10 AM and no call yet today), 'out' (she is out), 'back' (back, story not opened), 'done' (one went out today; again tomorrow) */
   status: 'go' | 'locked' | 'out' | 'back' | 'done';
   current: { id: number; typeId: string; title: string; label: string; away: string; startedAt: string; /** when she is back, energy counted */ endsAt: string; /** minutes the player's energy takes off the trip */ soonerMinutes: number; back: boolean; opened: boolean; /** the player put the story away ("Archive story"); it lives in the guide's Adventures list */ archived: boolean } | null;
   energy: number;
@@ -93,11 +94,22 @@ function viewOf(a: GameAdventure, now: Date, energy: number) {
   return { id: a.id, typeId: a.type_id, title: t?.title ?? 'An adventure', label: t?.label ?? 'the planet', away: t?.away ?? 'somewhere along the coast', startedAt: a.started_at, endsAt: toIso(end), soonerMinutes: sooner, back: end.getTime() <= now.getTime(), opened: !!a.opened_at, archived: !!a.archived_at };
 }
 
+/** An adventure opens each day after the call with the guide, or at 10 AM in the player's own time, whichever comes first (Derrick, 2026-12-04). */
+export const ADVENTURE_OPENS_HOUR = 10;
+
+function zoneOf(userId: number): string {
+  const u = userQueries.findById(userId);
+  return u ? effectiveTimezone(u) : 'UTC';
+}
+
 /** The date in the player's own zone. */
 function localDay(userId: number, d: Date): string {
-  const u = userQueries.findById(userId);
-  const tz = u ? effectiveTimezone(u) : 'UTC';
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch { return d.toISOString().slice(0, 10); }
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: zoneOf(userId), year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch { return d.toISOString().slice(0, 10); }
+}
+
+/** The hour (0 to 23) in the player's own zone. */
+function localHour(userId: number, d: Date): number {
+  try { return Number(new Intl.DateTimeFormat('en-GB', { timeZone: zoneOf(userId), hour: '2-digit', hourCycle: 'h23' }).format(d)) % 24; } catch { return d.getUTCHours(); }
 }
 
 /** Whether the player took a call with their guide on that date: answered, and not a voicemail menu or a few words (the Insights rule). Friends' door calls never count. */
@@ -115,21 +127,21 @@ export function adventureStateFor(userId: number, now: Date = new Date()): Adven
   const calledToday = answeredCallOn(userId, today);
   const latest = gameQueries.latestAdventure(userId);
   const current = latest ? viewOf(latest, now, gameQueries.getEnergy(userId)) : null;
-  let status: AdventureView['status'] = calledToday ? 'go' : 'locked';
+  let status: AdventureView['status'] = calledToday || localHour(userId, now) >= ADVENTURE_OPENS_HOUR ? 'go' : 'locked';
   if (current) {
     if (!current.back) status = 'out';
     else if (!current.opened) status = 'back';
     else if (localDay(userId, parseIso(current.startedAt)) === today) status = 'done';   // one adventure a day
   }
-  return { day, calledToday, status, current, energy: ADVENTURE_ENERGY };
+  return { day, calledToday, opensHour: ADVENTURE_OPENS_HOUR, status, current, energy: ADVENTURE_ENERGY };
 }
 
 export type StartResult = { ok: true; view: AdventureView } | { ok: false; error: string };
 
-/** "Go on an adventure": one at a time, once a day, after that day's call. `durationMs` is for dev builds only (the route gates it). */
+/** "Go on an adventure": one at a time, once a day, after that day's call or from 10 AM. `durationMs` is for dev builds only (the route gates it). */
 export function startAdventure(userId: number, rand: () => number = Math.random, now: Date = new Date(), durationMs = adventureDurationMs()): StartResult {
   const v = adventureStateFor(userId, now);
-  if (v.status === 'locked') return { ok: false, error: "Take today's call first" };
+  if (v.status === 'locked') return { ok: false, error: "Take today's call first, or wait until 10 AM" };
   if (v.status === 'out') return { ok: false, error: 'Already out on an adventure' };
   if (v.status === 'back') return { ok: false, error: 'Open the story from the last one first' };
   if (v.status === 'done') return { ok: false, error: 'One adventure a day. Again tomorrow' };

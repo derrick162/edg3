@@ -51,6 +51,7 @@ export default function Room(p: RoomProps) {
   useEffect(() => { if (p.foldKey) setMin(true); }, [p.foldKey]);
   const [sheetH, setSheetH] = useState(0);        // px the sheet covers, so the window button and cards sit above it
   const [phoneMenu, setPhoneMenu] = useState(false);
+  const [advAsk, setAdvAsk] = useState(false);   // "Go on an adventure" tapped before it opens: call now, or wait until 10 AM
   // ⚡ pulses when it goes up (a goal ticked, a call answered)
   const prevEnergy = useRef(p.energy);
   const [pulse, setPulse] = useState(false);
@@ -121,6 +122,7 @@ export default function Room(p: RoomProps) {
   const adv = p.adventure ?? null;
   const away = adv?.status === 'out';
   const advPutAway = adv?.status === 'done' && !!adv.current?.archived;   // today's story archived: it lives on the guide's screen now
+  const opensLabel = adv ? `${adv.opensHour % 12 || 12} ${adv.opensHour >= 12 ? 'PM' : 'AM'}` : '10 AM';
   const advClip = adventureClipFor(p.avatarId, adv?.current?.typeId);   // the forest has its own walk; the rest walk the shore
   const backAt = adv?.current ? new Date(adv.current.endsAt) : null;
   const backLabel = backAt && !Number.isNaN(backAt.getTime())
@@ -239,16 +241,33 @@ export default function Room(p: RoomProps) {
             <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={p.onHatch}>Hatch it</button>
           </div>
         )}
+        {advAsk && adv?.status === 'locked' && !away && p.view === 'room' && (
+          <div style={{ ...glass, padding: '12px 14px', borderRadius: 14, display: 'grid', gap: 10 }} aria-live="polite">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Icon src={ICON.adventure} size={28} />
+              <div style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4 }}>
+                <div style={{ fontWeight: 700 }}>{p.avatarName} heads out after your daily call, or at {opensLabel}.</div>
+                <div style={{ fontSize: 12, opacity: 0.8 }}>Whichever comes first.</div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {p.inFlight
+                ? <span style={{ fontSize: 13, opacity: 0.85, padding: '8px 0' }}>{p.avatarName} is calling you now.</span>
+                : <button type="button" className="btn-primary" style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} onClick={() => { setAdvAsk(false); p.onCallNow(); }}>Call me now</button>}
+              <button type="button" onClick={() => setAdvAsk(false)} style={{ ...glass, padding: '8px 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>I'll wait until {opensLabel}</button>
+            </div>
+          </div>
+        )}
         {(!away || p.pet?.pet) && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {!away && <button type="button" onClick={p.onToggleWindow} style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
               {p.view === 'room' ? <Label icon={ICON.windowSea} size={20}>Look outside the window</Label> : <Label icon={ICON.armchair} size={20}>Back to the chair</Label>}
             </button>}
             {!away && adv && p.view === 'room' && adv.status !== 'back' && (
-              <button type="button" disabled={advPutAway || (adv.status === 'locked' && p.inFlight)} onClick={adv.status === 'done' ? p.onAdventureStory : adv.status === 'locked' ? p.onCallNow : p.onAdventure}
-                title={adv.status === 'locked' ? `An adventure opens after your call with ${p.avatarName} each day. Tap to have ${pn.him} call you now.` : undefined}
-                style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: advPutAway ? 'default' : 'pointer', opacity: advPutAway ? 0.55 : adv.status === 'locked' ? 0.85 : 1 }}>
-                <Label icon={ICON.adventure} size={20}>{adv.status === 'locked' ? (p.inFlight ? `${p.avatarName} is calling you now` : `Take ${p.avatarName}'s call to send ${pn.him} out`) : advPutAway ? 'Next adventure after tomorrow\'s call' : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
+              <button type="button" disabled={advPutAway} onClick={adv.status === 'done' ? p.onAdventureStory : adv.status === 'locked' ? () => setAdvAsk(a => !a) : p.onAdventure}
+                aria-expanded={adv.status === 'locked' ? advAsk : undefined}
+                style={{ ...glass, padding: '10px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: advPutAway ? 'default' : 'pointer', opacity: advPutAway ? 0.55 : 1 }}>
+                <Label icon={ICON.adventure} size={20}>{advPutAway ? 'Next adventure tomorrow' : adv.status === 'done' ? "Today's story again" : 'Go on an adventure'}</Label>
               </button>
             )}
             {p.pet?.pet && p.view === 'room' && (
