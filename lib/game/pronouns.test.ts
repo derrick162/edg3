@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { pro, proFor, pronounsFor, FIRST_PERSON } from './pronouns';
 import { PLANET_ITEMS } from './catalog';
 import { ROOM_MILESTONES } from './roomMilestones';
-import { roomVideoFor, ROOM_VIDEO, ROOM_GUIDE_IDS, guideReady, GUIDE_AVATAR_ID } from './mode';
+import { roomVideoFor, adventureClipFor, ROOM_VIDEO, ROOM_GUIDE_IDS, guideReady, GUIDE_AVATAR_ID } from './mode';
+import { evidenceFor } from './items';
 import { fallbackPlanetReflection, buildPlanetReflectionPrompt } from './reflection';
 import { energyAsk } from './dailyOpener';
 
@@ -51,19 +52,28 @@ describe('each guide gets their own words (Orbit she, Vinyl he)', () => {
 });
 
 describe('room clips per guide', () => {
-  it("Orbit plays her own clips; Vinyl plays his own chair and window clips, and Orbit's adventure walk until his lands", () => {
+  it('Orbit plays her own clips and Vinyl his own, all four', () => {
     expect(roomVideoFor('a04')).toEqual(ROOM_VIDEO);
-    expect(roomVideoFor('a01').home).toBe('/game/room/vinyl/home.mp4');
-    expect(roomVideoFor('a01').poster).toBe('/game/room/vinyl/home.jpg');
-    expect(roomVideoFor('a01').walk).toBe('/game/room/vinyl/window-walk.mp4');
-    expect(roomVideoFor('a01').window).toBe('/game/room/vinyl/window.mp4');
-    expect(roomVideoFor('a01').adventure).toBe(ROOM_VIDEO.adventure);
+    expect(roomVideoFor('a01')).toEqual({ home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg', walk: '/game/room/vinyl/window-walk.mp4', window: '/game/room/vinyl/window.mp4', adventure: '/game/room/vinyl/adventure.mp4', adventurePoster: '/game/room/vinyl/adventure.jpg' });
     expect(roomVideoFor('nobody')).toEqual(ROOM_VIDEO);
   });
-  it('sign-up offers only guides whose clips are all in, Orbit first', () => {
-    expect(ROOM_GUIDE_IDS[0]).toBe(GUIDE_AVATAR_ID);
-    expect(guideReady('a04')).toBe(true);
-    expect(guideReady('a01')).toBe(false);   // flip when his adventure walk is in
-    expect(ROOM_GUIDE_IDS).not.toContain('a01');
+  it('the forest has its own walk for Orbit; every other adventure, and Vinyl until his forest lands, walks the shore', () => {
+    expect(adventureClipFor('a04', 'forest')).toEqual({ src: '/game/room/adventure-forest.mp4', poster: '/game/room/adventure-forest.jpg' });
+    expect(adventureClipFor('a04', 'garden')).toEqual({ src: ROOM_VIDEO.adventure, poster: ROOM_VIDEO.adventurePoster });
+    expect(adventureClipFor('a01', 'forest').src).toBe('/game/room/vinyl/adventure.mp4');
+    expect(adventureClipFor('a01', null).src).toBe('/game/room/vinyl/adventure.mp4');
+  });
+  it('sign-up offers Orbit first, then Vinyl now that his clips are in', () => {
+    expect(ROOM_GUIDE_IDS).toEqual([GUIDE_AVATAR_ID, 'a01']);
+    expect(guideReady('a04') && guideReady('a01')).toBe(true);
+    expect(guideReady('a09')).toBe(false);
+  });
+});
+
+describe('what earned an item', () => {
+  it('names the latest matching goal, never one that does not fit the rule', () => {
+    expect(evidenceFor('collecting-satchel', [{ date: '2026-12-01', goal_id: 'bed' }, { date: '2026-12-02', goal_id: 'dishes' }, { date: '2026-12-03', goal_id: 'custom:4' }])).toEqual({ goalId: 'dishes', date: '2026-12-02' });
+    expect(evidenceFor('collecting-satchel', [{ date: '2026-12-03', goal_id: 'custom:4' }])).toBeNull();   // your own goals are never tidying
+    expect(evidenceFor('signal-beacon', [])).toBeNull();
   });
 });

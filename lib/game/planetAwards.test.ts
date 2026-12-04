@@ -88,7 +88,7 @@ describe('goals, reflections and totals in the room', () => {
     expect(awardPlanetItems(1).earned).toEqual([]);
     expect(completeGoal(1, goal, 'check')).toMatchObject({ ok: true, created: false });
     const s = buildWorldState(1);
-    expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['collecting-satchel', false, 'Because you tidied one thing today.']]);
+    expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['collecting-satchel', false, expect.stringMatching(/^Because you tidied one thing\. You ticked ".+" on [A-Z][a-z]{2} \d{1,2}\.$/)]]);
   });
   it('a reflection finished by a call earns by its tab, and the welcome gift\'s energy counts toward the gauge', async () => {
     const gameCallId = gameQueries.createCall(1, '2026-12-03', 'r', 'How did today feel?', 'manual', null, 'work_cooldown');

@@ -37,12 +37,22 @@ export type RoomVideoSet = { home: string; poster: string; walk: string; window:
 /**
  * Each guide's own room clips (Derrick, 2026-12-03: players may pick Vinyl as their guide). A clip a guide does not have
  * yet falls back to Orbit's. `ready` means all of the guide's own clips are in: only then do new players see them at sign-up.
- * Vinyl: his chair loop, window walk and window loop are in; add `adventure` + `adventurePoster` and flip `ready` when his adventure walk lands.
+ * Vinyl: all four in (2026-12-03), so he is offered at sign-up.
+ * `byType`: an adventure with its own clip (Derrick, 2026-12-03: Orbit's walk through the glowing forest); any other
+ * adventure plays the guide's shore walk.
  */
-const GUIDE_ROOMS: Record<string, { ready: boolean; clips: Partial<RoomVideoSet> }> = {
-  a04: { ready: true, clips: ROOM_VIDEO },   // Orbit
-  a01: { ready: false, clips: { home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg', walk: '/game/room/vinyl/window-walk.mp4', window: '/game/room/vinyl/window.mp4' } },   // Vinyl: adventure walk still to come
+type AdventureClip = { src: string; poster: string };
+const GUIDE_ROOMS: Record<string, { ready: boolean; clips: Partial<RoomVideoSet>; byType?: Record<string, AdventureClip> }> = {
+  a04: { ready: true, clips: ROOM_VIDEO, byType: { forest: { src: '/game/room/adventure-forest.mp4', poster: '/game/room/adventure-forest.jpg' } } },   // Orbit
+  a01: { ready: true, clips: { home: '/game/room/vinyl/home.mp4', poster: '/game/room/vinyl/home.jpg', walk: '/game/room/vinyl/window-walk.mp4', window: '/game/room/vinyl/window.mp4', adventure: '/game/room/vinyl/adventure.mp4', adventurePoster: '/game/room/vinyl/adventure.jpg' } },   // Vinyl (his forest walk is coming)
 };
+/** The clip for one adventure: its own clip for this guide when there is one, else the guide's shore walk. */
+export function adventureClipFor(avatarId: string | null | undefined, typeId: string | null | undefined): AdventureClip {
+  const own = avatarId && typeId ? GUIDE_ROOMS[avatarId]?.byType?.[typeId] : undefined;
+  if (own) return own;
+  const rv = roomVideoFor(avatarId);
+  return { src: rv.adventure, poster: rv.adventurePoster };
+}
 export function roomVideoFor(avatarId: string | null | undefined): RoomVideoSet {
   return { ...ROOM_VIDEO, ...((avatarId && GUIDE_ROOMS[avatarId]?.clips) || {}) };
 }

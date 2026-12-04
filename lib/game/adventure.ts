@@ -22,10 +22,10 @@ export type StoryLength = 'short' | 'full';
 export interface AdventureType { id: string; /** "the glowing forest" (after "back from") */ label: string; /** the button and card: "Exploring a glowing forest" */ title: string; /** while she is out: the clip is always her walking the coast, so this says where she is walking to */ away: string; /** what the day out is like, for the story */ scene: string; /** the kind of insight it tends to carry */ leans: string }
 
 export const ADVENTURE_TYPES: readonly AdventureType[] = [
-  { id: 'forest', title: 'Exploring a glowing forest', label: 'the glowing forest', away: 'on the way to a glowing forest past the far end of the beach',
+  { id: 'forest', title: 'Exploring a glowing forest', label: 'the glowing forest', away: 'deep in a glowing forest past the far end of the beach',
     scene: 'You spent the day in a forest where the trees glow faintly from inside, finding your own way in without a path, marking your way back with small stones.',
     leans: 'taking the first step without knowing the way, and trusting that a way back can be marked as you go' },
-  { id: 'garden', title: 'Tending an alien garden', label: 'the garden', away: 'on the way to an old walled garden up the coast',
+  { id: 'garden', title: 'Tending an alien garden', label: 'the walled garden up the coast', away: 'on the way to an old walled garden up the coast',
     scene: 'You spent the day in a walled garden somebody left behind long ago, clearing, watering and tying back plants you do not have names for yet, slow patient work with your hands.',
     leans: 'small daily care adding up, how nothing grows from one big push and everything grows from showing up again' },
   { id: 'flora', title: 'Cataloguing strange flora', label: 'the flora walk', away: 'looking for plants nobody has named yet',
@@ -87,7 +87,7 @@ function viewOf(a: GameAdventure, now: Date, energy: number) {
   const t = adventureTypeById(a.type_id);
   const end = effectiveEndsAt(a.started_at, a.ends_at, energy);
   const sooner = Math.round((parseIso(a.ends_at).getTime() - end.getTime()) / 60_000);
-  return { id: a.id, typeId: a.type_id, title: t?.title ?? 'An adventure', label: t?.label ?? 'the planet', away: t?.away ?? 'walking the coast', startedAt: a.started_at, endsAt: toIso(end), soonerMinutes: sooner, back: end.getTime() <= now.getTime(), opened: !!a.opened_at };
+  return { id: a.id, typeId: a.type_id, title: t?.title ?? 'An adventure', label: t?.label ?? 'the planet', away: t?.away ?? 'somewhere along the coast', startedAt: a.started_at, endsAt: toIso(end), soonerMinutes: sooner, back: end.getTime() <= now.getTime(), opened: !!a.opened_at };
 }
 
 export function adventureStateFor(userId: number, now: Date = new Date()): AdventureView {

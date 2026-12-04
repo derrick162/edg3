@@ -507,7 +507,7 @@ export const PLANET_ITEMS: PlanetItem[] = [
   { id: 'pocket-compass', name: 'Pocket compass', group: 'explore', does: 'Points to whatever you said matters most this week.', because: 'Because you did a Big picture reflection.' },
   { id: 'field-lantern', name: 'Field lantern', group: 'explore', does: 'Lights the path after dark so {she} can stay out past sunset.', because: 'Because you did a Night reflection.' },
   { id: 'rock-hammer', name: 'Rock hammer', group: 'explore', does: '{She} can chip samples off the cliffs and find out what this place is made of.', because: 'Because you made or fixed something with your hands.' },
-  { id: 'collecting-satchel', name: 'Collecting satchel', group: 'explore', does: 'Room to bring home what {she} finds.', because: 'Because you tidied one thing today.' },
+  { id: 'collecting-satchel', name: 'Collecting satchel', group: 'explore', does: 'Room to bring home what {she} finds.', because: 'Because you tidied one thing.' },
   { id: 'star-chart', name: 'Star chart', group: 'explore', does: 'A map of {his} new sky, with the ringed planet on it.', because: 'Because you talked about the sky.' },
   { id: 'rope-and-clip', name: 'Rope and clip', group: 'explore', does: 'To climb the headland and see the whole bay.', because: 'Because you have been with {him} a whole week.' },
   { id: 'rover-scooter', name: 'Rover scooter', group: 'explore', does: 'A small two-wheel rover: {she} can reach the far bay and come back before dark.', because: 'Because you did all seven of your goals in one day.' },

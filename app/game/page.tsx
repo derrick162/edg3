@@ -684,7 +684,7 @@ export default function GamePage() {
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
       {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} items={state.items ?? []} onOpenItem={(it) => openCard(it)} onClose={() => setPanel('none')} />}
       {panel === 'adventure' && state.adventure?.current && (
-        <AdventureScreen name={avatarName} avatarId={state.player.avatarId} title={state.adventure.current.title} soundOn={soundOn}
+        <AdventureScreen name={avatarName} avatarId={state.player.avatarId} typeId={state.adventure.current.typeId} title={state.adventure.current.title} soundOn={soundOn}
           onEnergy={(gained) => { if (gained > 0 && soundOn) playUi('energy'); }}
           onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
       )}
@@ -704,7 +704,7 @@ export default function GamePage() {
           <div style={{ marginLeft: 26, width: 0, height: 0, borderLeft: '9px solid transparent', borderRight: '9px solid transparent', borderBottom: '9px solid rgba(20,22,34,0.96)' }} />
           <div style={{ background: 'rgba(20,22,34,0.96)', border: '1px solid var(--z3-energy-border)', borderRadius: 14, padding: '12px 14px', color: '#f3ecdf', boxShadow: '0 10px 30px rgba(0,0,0,0.45)' }}>
             <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{avatarName} keeps everything you give {pronounsFor(state.player.avatarId).him}.</div>
-            <div style={{ fontSize: 14, opacity: 0.85, lineHeight: 1.4 }}>Tap {pronounsFor(state.player.avatarId).his} name up here any time to see Your items, and what each one lets {pronounsFor(state.player.avatarId).him} do.</div>
+            <div style={{ fontSize: 14, opacity: 0.85, lineHeight: 1.4 }}>Tap {pronounsFor(state.player.avatarId).his} name up here any time to see your items, and what each one lets {pronounsFor(state.player.avatarId).him} do.</div>
             <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
               <button type="button" className="btn-secondary" style={{ padding: '7px 12px', fontSize: 13 }} onClick={() => dismissItemsHint(false)}>Got it</button>
               <button type="button" className="btn-primary" style={{ padding: '7px 12px', fontSize: 13 }} onClick={() => dismissItemsHint(true)}>Show me</button>

@@ -196,6 +196,31 @@ export function triggerFires(t: Trigger, s: PlayerSnapshot): boolean {
   }
 }
 
+/**
+ * What earned a goal- or reflection-earned item: the latest matching row in the log (Derrick, 2026-12-03: "I don't
+ * think I tidied up a thing today"). Items are earned by anything in the history and handed over one at a time later,
+ * so the card names the real goal and day instead of implying today. Null for items earned by days, energy, calls or
+ * invites, and when nothing in the log matches.
+ */
+export function evidenceFor(itemId: string, log: ReadonlyArray<{ date: string; goal_id: string }>): { goalId: string; date: string } | null {
+  const rows = [...log].sort((a, b) => a.date.localeCompare(b.date));
+  let best: { goalId: string; date: string } | null = null;
+  for (const t of ruleFor(itemId)?.triggers ?? []) {
+    const match = (r: { goal_id: string }): boolean => {
+      switch (t.kind) {
+        case 'goal': return t.ids.includes(r.goal_id);
+        case 'goal_category': case 'goal_category_streak': case 'goal_category_total': return categoryOf(r.goal_id) === t.category;
+        case 'reflection_tab': return reflectionTabs(r.goal_id).includes(t.tab);
+        case 'reflections_in_week': return r.goal_id.startsWith('reflection:');
+        default: return false;
+      }
+    };
+    const hit = rows.filter(match).pop();
+    if (hit && (!best || hit.date > best.date)) best = { goalId: hit.goal_id, date: hit.date };
+  }
+  return best;
+}
+
 /** Unowned items earned by this snapshot, in catalog order. */
 export function dueItems(s: PlayerSnapshot, owned: ReadonlySet<string>): string[] {
   return PLANET_ITEMS.filter(i => !owned.has(i.id)).filter(i => (ruleFor(i.id)?.triggers ?? []).some(t => triggerFires(t, s))).map(i => i.id);

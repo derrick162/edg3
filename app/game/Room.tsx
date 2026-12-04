@@ -15,7 +15,7 @@ import { RoomMilestones } from './RoomMilestones';
 import { RoomInsights } from './RoomInsights';
 import { Icon, Label, ICON, ALL_GOALS_ICON, Bolt } from './GoalIcon';
 import { pronounsFor } from '@/lib/game/pronouns';
-import { roomVideoFor, ROOM_MUSIC } from '@/lib/game/mode';
+import { roomVideoFor, adventureClipFor, ROOM_MUSIC } from '@/lib/game/mode';
 import { WELCOME_GIFT } from '@/lib/game/catalog';
 import type { WorldStateItem } from '@/lib/game/engine';
 import type { AdventureView } from '@/lib/game/adventure';
@@ -112,6 +112,7 @@ export default function Room(p: RoomProps) {
   // Adventures: while she is out, the room shows her walking the shore instead of the chair, and the window stays shut
   const adv = p.adventure ?? null;
   const away = adv?.status === 'out';
+  const advClip = adventureClipFor(p.avatarId, adv?.current?.typeId);   // the forest has its own walk; the rest walk the shore
   const backAt = adv?.current ? new Date(adv.current.endsAt) : null;
   const backLabel = backAt && !Number.isNaN(backAt.getTime())
     ? (backAt.getTime() - Date.now() > 20 * 3_600_000 ? backAt.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : backAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
@@ -121,9 +122,9 @@ export default function Room(p: RoomProps) {
     <div style={{ position: 'absolute', inset: 0, background: '#0b1020', overflow: 'hidden' }}>
       {/* the chair loop stays under the getting-up clip, and that clip stays (frozen on its last frame) under the window loop,
           so each next clip dissolves in once it is playing: no cut between poses (Derrick, 2026-12-03: the loop "readjusted her height") */}
-      <img src={away ? RV.adventurePoster : RV.poster} alt="" aria-hidden style={backdropStyle} />
+      <img src={away ? advClip.poster : RV.poster} alt="" aria-hidden style={backdropStyle} />
       {away && (
-        <video key="away" src={RV.adventure} poster={RV.adventurePoster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
+        <video key={`away-${advClip.src}`} src={advClip.src} poster={advClip.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
       )}
       {!away && (phase === 'home' || phase === 'walk') && (
         <video key="home" src={RV.home} poster={RV.poster} autoPlay muted loop playsInline preload="auto" style={clipStyle} />
@@ -194,7 +195,7 @@ export default function Room(p: RoomProps) {
           <div style={{ ...glass, padding: '10px 14px', borderRadius: 14, fontSize: 14, lineHeight: 1.4, display: 'flex', alignItems: 'center', gap: 10 }} aria-live="polite">
             <Icon src={ICON.adventure} size={28} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700 }}>{p.avatarName} is walking the coast, {adv!.current!.away}.</div>
+              <div style={{ fontWeight: 700 }}>{p.avatarName} is out exploring, {adv!.current!.away}.</div>
               {backLabel && <div style={{ fontSize: 12, opacity: 0.8 }}>Back around {backLabel}. {soonerLine(adv!.current!.soonerMinutes, p.energy)}</div>}
             </div>
           </div>
