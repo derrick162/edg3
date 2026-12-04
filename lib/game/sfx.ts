@@ -100,6 +100,42 @@ export function playUi(kind: 'blip' | 'open' | 'close' | 'discover' | 'ring' | '
   }
 }
 
+// ── alien pets (2026-12-03): petting makes a little musical chirp, an original sound: two to four soft chord notes
+// that glide upward, like an alien speaking in tones. Each pet has its own voice (pitch and timbre); the notes are picked
+// fresh from a pentatonic scale every pet, so it never repeats exactly. Every fourth pet in a row is a happy trill.
+const PET_VOICES: Record<string, { base: number; type: OscillatorType; interval: number }> = {
+  mossling: { base: 392, type: 'triangle', interval: 1.5 },   // G4, a fifth
+  moonshell: { base: 330, type: 'sine', interval: 1.26 },     // E4, a third
+  rolypod: { base: 262, type: 'triangle', interval: 1.5 },    // C4, low and round
+  lopstone: { base: 440, type: 'sine', interval: 1.335 },     // A4, a fourth
+  crystapod: { base: 659, type: 'sine', interval: 1.5 },      // E5, bright, glassy
+  glowarch: { base: 294, type: 'triangle', interval: 1.26 },  // D4, warm
+  seaglass: { base: 523, type: 'sine', interval: 1.189 },     // C5, a little watery
+  frostpuff: { base: 587, type: 'triangle', interval: 1.335 },// D5, light
+  copperbloom: { base: 349, type: 'triangle', interval: 1.5 },// F4, metallic ring
+  coralpuff: { base: 494, type: 'sine', interval: 1.26 },     // B4
+};
+const PENTATONIC = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
+
+export function playPetChirp(species: string, happy = false): void {
+  if (!ensureAudio() || !ctx) return;
+  const v = PET_VOICES[species] ?? { base: 440, type: 'sine' as OscillatorType, interval: 1.5 };
+  const notes = happy ? 5 : 2 + Math.floor(Math.random() * 3);
+  const step = happy ? 0.075 : 0.11 + Math.random() * 0.03;
+  let deg = Math.floor(Math.random() * 3);
+  for (let i = 0; i < notes; i++) {
+    deg = Math.max(0, Math.min(PENTATONIC.length - 1, deg + (happy ? 1 : Math.random() < 0.7 ? 1 : -1)));
+    const f = v.base * PENTATONIC[deg];
+    const at = i * step, dur = happy ? 0.12 : 0.15 + Math.random() * 0.05;
+    const last = i === notes - 1;
+    // the chord: root plus a second voice, both gliding up a touch, the last note held a little longer
+    tone(f, last ? dur * 1.8 : dur, { type: v.type, gain: 0.11, at, attack: 0.012, slideTo: f * (last ? 1.12 : 1.04) });
+    tone(f * v.interval, last ? dur * 1.8 : dur, { type: 'sine', gain: 0.06, at: at + 0.008, attack: 0.015, slideTo: f * v.interval * (last ? 1.12 : 1.04) });
+  }
+  // a breathy purr under it
+  hiss(0.18 + notes * step, { freq: v.base * 2, q: 6, gain: 0.025, attack: 0.04 });
+}
+
 let stepGate = 0;
 export function playFootstep(): void {
   if (!ctx || !master) return;

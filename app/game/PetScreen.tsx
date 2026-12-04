@@ -2,10 +2,13 @@
 
 /**
  * Zone3 alien pets (Derrick, 2026-12-03): "Check in on {name}". The pet's own screen over the room: its clip (or its
- * picture until Derrick's clip is in), its name (tap to rename), how full it is, and a meal for a little energy.
+ * picture until Derrick's clip is in), its name (tap to rename), how full it is, and a meal for a little energy. Tap the
+ * pet to pet it: it chirps (its own musical voice, lib/game/sfx.ts), the phone gives a soft buzz where the phone allows
+ * it, and a heart floats up.
  * Never a punishment: hungry only means a little sleepy, and the pet never leaves.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { playPetChirp } from '@/lib/game/sfx';
 import { Bolt } from './GoalIcon';
 import { PetPicture } from './HatchScreen';
 import { PET_NAME_MAX, cleanPetName, type PetView } from '@/lib/game/petCatalog';
@@ -20,8 +23,8 @@ function PetClip({ species, src, name }: { species: string; src: string; name: s
     style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: '22%', display: 'block', background: '#262a38' }} />;
 }
 
-export default function PetScreen({ view, onChange, onClose, onFed }: {
-  view: PetView; onChange: (v: PetView) => void; onClose: () => void; /** a meal went down: the energy chime */ onFed?: () => void;
+export default function PetScreen({ view, soundOn, onChange, onClose, onFed }: {
+  view: PetView; soundOn: boolean; onChange: (v: PetView) => void; onClose: () => void; /** a meal went down: the energy chime */ onFed?: () => void;
 }) {
   const pet = view.pet!;
   const [renaming, setRenaming] = useState(false);
@@ -29,6 +32,20 @@ export default function PetScreen({ view, onChange, onClose, onFed }: {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [munch, setMunch] = useState(0);
+  const [hearts, setHearts] = useState<Array<{ id: number; x: number }>>([]);
+  const streak = useRef({ n: 0, at: 0 });
+  const heartId = useRef(0);
+  const petIt = () => {
+    const now = Date.now();
+    streak.current = { n: now - streak.current.at < 2500 ? streak.current.n + 1 : 1, at: now };
+    const happy = streak.current.n % 4 === 0;
+    if (soundOn) playPetChirp(pet.species, happy);
+    try { navigator.vibrate?.(happy ? [18, 40, 18, 40, 30] : [16, 30, 22]); } catch { /* no vibration on this phone */ }
+    setMunch(m => m + 1);
+    const id = ++heartId.current;
+    setHearts(h => [...h.slice(-5), { id, x: 30 + Math.random() * 40 }]);
+    setTimeout(() => setHearts(h => h.filter(x => x.id !== id)), 1300);
+  };
 
   const post = async (url: string, body?: unknown) => {
     setBusy(true); setNote(null);
@@ -52,6 +69,7 @@ export default function PetScreen({ view, onChange, onClose, onFed }: {
   return (
     <div role="dialog" aria-label={pet.name} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'radial-gradient(ellipse at 50% 30%, #1b2236, #05070f 70%)', color: '#f3ecdf', display: 'flex', justifyContent: 'center', animation: 'zo-opener-in .35s ease' }}>
       <style>{`@keyframes zo-opener-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes zo-heart { 0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -90px) scale(1.15); } }
         @keyframes zo-munch { 0%,100% { transform: scale(1); } 30% { transform: scale(1.06, 0.94); } 60% { transform: scale(0.97, 1.04); } }
         .zo-pet { position: relative; width: 100%; max-width: 480px; height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: calc(22px + env(safe-area-inset-top)) 20px calc(18px + env(safe-area-inset-bottom)); box-sizing: border-box; overflow-y: auto; }
         .zo-pet-btn { width: 100%; max-width: 340px; padding: 15px; border-radius: 18px; border: none; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; flex: none; background: #f3ecdf; color: #0b1020; }
@@ -61,9 +79,13 @@ export default function PetScreen({ view, onChange, onClose, onFed }: {
         <div style={{ alignSelf: 'stretch', display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" aria-label="Close" onClick={onClose} style={{ all: 'unset', cursor: 'pointer', width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,0.08)', fontSize: 18 }}>×</button>
         </div>
-        <div key={munch} style={{ width: 'min(280px, 72vw)', animation: munch ? 'zo-munch .7s ease' : undefined }}>
-          <PetClip species={pet.species} src={pet.video} name={pet.name} />
-        </div>
+        <button type="button" onClick={petIt} aria-label={`Pet ${pet.name}`} style={{ all: 'unset', cursor: 'pointer', position: 'relative', width: 'min(280px, 72vw)', WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' }}>
+          <div key={munch} style={{ animation: munch ? 'zo-munch .5s ease' : undefined }}>
+            <PetClip species={pet.species} src={pet.video} name={pet.name} />
+          </div>
+          {hearts.map(h => <span key={h.id} aria-hidden style={{ position: 'absolute', left: `${h.x}%`, top: '30%', fontSize: 26, color: 'var(--z3-energy)', pointerEvents: 'none', animation: 'zo-heart 1.3s ease-out forwards', textShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>♥</span>)}
+        </button>
+        <div style={{ fontSize: 12.5, opacity: 0.6, marginTop: -4 }}>Tap {pet.name} to pet</div>
         {renaming ? (
           <div style={{ display: 'flex', gap: 8, width: '100%', maxWidth: 340 }}>
             <input className="input" value={draft} maxLength={PET_NAME_MAX} autoFocus aria-label="New name" onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void rename(); if (e.key === 'Escape') setRenaming(false); }} style={{ flex: 1, fontSize: 17, textAlign: 'center' }} />

@@ -693,7 +693,7 @@ export default function GamePage() {
           onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
       )}
       {panel === 'pet' && state.pet?.pet && (
-        <PetScreen view={state.pet}
+        <PetScreen view={state.pet} soundOn={soundOn}
           onChange={(v) => setState(s => (s && s.player ? { ...s, pet: v, player: { ...s.player, energy: v.energy } } : s))}
           onFed={() => { if (soundOn) playUi('energy'); }}
           onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
