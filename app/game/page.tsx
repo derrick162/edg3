@@ -62,12 +62,12 @@ import type { AdventureView } from '@/lib/game/adventure';
 import HatchScreen from './HatchScreen';
 import PetScreen from './PetScreen';
 import type { PetView } from '@/lib/game/petCatalog';
-import { homeOnly, place, GUIDE_AVATAR_ID, ROOM_GUIDE_IDS, roleWord } from '@/lib/game/mode';
-import { Bolt, Label, LedgerIcon, ICON } from './GoalIcon';
+import { homeOnly, place, GUIDE_AVATAR_ID, ROOM_GUIDE_IDS, roleWord, ROOM_TRACKS, trackFor } from '@/lib/game/mode';
+import { Bolt, Label, LedgerIcon, ICON, Icon } from './GoalIcon';
 /** The room is the experience (Derrick, 2026-12-03); the town comes back with NEXT_PUBLIC_ZONE3_TOWN=1. */
 const ROOM_MODE = homeOnly();
 
-type State = WorldState & { hasPhone: boolean; firstName: string; timezone: string; /** Adventures (room only) */ adventure?: AdventureView | null; /** the alien pet (room only) */ pet?: PetView | null };
+type State = WorldState & { hasPhone: boolean; firstName: string; timezone: string; /** Adventures (room only) */ adventure?: AdventureView | null; /** the alien pet (room only) */ pet?: PetView | null; /** day 3 or 15 energy: the second song can be picked in Settings */ musicUnlocked?: boolean };
 
 function fmtTime(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
@@ -81,6 +81,9 @@ export default function GamePage() {
   const [error, setError] = useState<string | null>(null);
   // sound is on whenever the app opens (Derrick, 2026-12-03); browsers start it on the first tap (Room listens for it)
   const [soundOn, setSoundOn] = useState(true);
+  // the room's song (Settings → Music), kept on this device
+  const [trackId, setTrackId] = useState<string>(() => { try { return localStorage.getItem('z3-track') || 'waves'; } catch { return 'waves'; } });
+  const pickTrack = (id: string) => { setTrackId(id); try { localStorage.setItem('z3-track', id); } catch { /* this visit only */ } };
   const [card, setCard] = useState<WorldStateItem | null>(null);
   const [near, setNear] = useState<CanvasTownItem | null>(null);
   const [panel, setPanel] = useState<'none' | 'new' | 'guide' | 'addGoal' | 'adventure' | 'hatch' | 'pet' | 'settings' | 'storage' | 'capture' | 'captures' | 'home' | 'calls' | 'reflections' | 'milestones' | 'door'>('none');
@@ -194,6 +197,13 @@ export default function GamePage() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), ms);
   }, []);
+  // the first time new music is open, say where to pick it (once per device)
+  const musicOpen = !!state?.musicUnlocked;
+  useEffect(() => {
+    if (!ROOM_MODE || !musicOpen) return;
+    try { if (localStorage.getItem('z3-music-hint') === '1') return; localStorage.setItem('z3-music-hint', '1'); } catch { return; }
+    showToast('New music for your room. Pick a song in Settings (the gear, top right).', 7000);
+  }, [musicOpen, showToast]);
   // the garden (Milestones → Your garden opens): planted once, grows a frame a day; dev ?gardenDays=N shows that day
   const [garden, setGarden] = useState<{ unlocked: boolean; plantedAt: string | null; stage: number; note: string | null; voiceUrl: string | null; tile: { x: number; y: number } } | null>(null);
   const [gardenCard, setGardenCard] = useState<'plant' | 'note' | null>(null);
@@ -517,7 +527,8 @@ export default function GamePage() {
           pet={state.pet ?? null} onHatch={() => { if (soundOn) playUi('open'); setPanel('hatch'); }} onPet={() => { if (soundOn) playUi('open'); setPanel('pet'); }}
           soundOn={soundOn} onSound={toggleSound} onSettings={() => setPanel(p => p === 'settings' ? 'none' : 'settings')}
           energy={state.player.energy} onEnergyTap={() => { setEnergyOpen(true); setLedger(null); fetch('/api/game/energy', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => setLedger(j ?? { error: true })).catch(() => setLedger({ error: true })); }}
-          quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none' || !!afterCall} foldKey={foldKey} />
+          quiet={!!card || (homeView === 'window' && !!windowLine) || panel !== 'none' || !!afterCall} foldKey={foldKey}
+          musicSrc={trackFor(trackId, !!state.musicUnlocked).src} />
       ) : renderer === '2d' ? (
         <GameCanvas avatarId={state.player.avatarId} equipped={equipped} townItems={townItems2d}
           particles={(ambient?.particles as ParticleKind | undefined) ?? null} night={night}
@@ -830,6 +841,26 @@ export default function GamePage() {
             <button type="button" className="btn-secondary" onClick={() => { setState(s => s ? { ...s, player: null } : s); }}>{place('Change companion or time', 'Change call time')}</button>
             <button type="button" className="btn-secondary" onClick={async () => { try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared server-side; fall through */ } router.push('/game/join?mode=signin'); }}>Sign out</button>
           </div>
+          {ROOM_MODE && (
+            <div style={{ marginTop: 18 }}>
+              <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'rgba(255,255,255,0.65)', marginBottom: 8 }}>Music</div>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {ROOM_TRACKS.map(t => {
+                  const open = !t.locked || !!state.musicUnlocked;
+                  const on = trackFor(trackId, !!state.musicUnlocked).id === t.id;
+                  return (
+                    <button key={t.id} type="button" disabled={!open} aria-pressed={on} onClick={() => { pickTrack(t.id); if (!soundOn) toggleSound(); }}
+                      className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: open ? 'pointer' : 'default', opacity: open ? 1 : 0.6, border: on ? '1px solid var(--z3-energy-border)' : undefined }}>
+                      <Icon src={on ? ICON.checkDone : ICON.soundOn} size={20} />
+                      <span style={{ flex: 1 }}><span style={{ fontWeight: 600, fontSize: 14 }}>{t.title}</span>
+                        {!open && <span style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Opens on day 3, or at 15 energy</span>}
+                        {on && <span style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Playing in your room</span>}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </Modal>
       )}
 

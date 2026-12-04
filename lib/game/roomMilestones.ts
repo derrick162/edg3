@@ -21,6 +21,8 @@ export const PET_ENERGY = 20;
 /** New music for the room opens at 15 energy (Derrick, 2026-12-03). Reaching it is enough; the energy is not spent,
  * and the unlock is kept even if energy later drops (a pet's meal). */
 export const MUSIC_ENERGY = 15;
+/** ...or day 3 with the guide, whichever comes first (Derrick, 2026-12-03: "maybe it gets unlocked after 3 days") */
+export const MUSIC_DAYS = 3;
 export const MUSIC_MILESTONE_ID = 'room_music';
 export const petReady = (onboarded: boolean, days: number, energy: number) => onboarded && (days >= PET_DAYS || energy >= PET_ENERGY);
 
@@ -28,7 +30,7 @@ const I = (k: string) => `/game/art/icons/${k}.png`;
 export const ROOM_MILESTONES: readonly RoomMilestone[] = [
   { id: 'meet', title: 'Meet Orbit', about: 'Where it starts. Orbit asks a few questions to get to know you.', how: 'Answer {his} welcome questions.', icon: I('armchair') },
   { id: 'pet', title: 'Hatch an alien pet', about: 'Orbit finds an egg on the shore. When it hatches, a small alien friend keeps {him} company.', how: `Reach day ${PET_DAYS} with Orbit, or ${PET_ENERGY} energy. Hatching costs nothing.`, icon: I('gift') },
-  { id: 'music', title: 'Unlock new music', about: 'More calm tracks for the room, so you can pick what plays in the background.', how: `Reach ${MUSIC_ENERGY} energy. Your energy is not spent.`, icon: I('sound-on') },
+  { id: 'music', title: 'Unlock new music', about: 'More calm tracks for the room, so you can pick what plays in the background.', how: `Reach day ${MUSIC_DAYS} with Orbit, or ${MUSIC_ENERGY} energy. Your energy is not spent. Then pick a song in Settings.`, icon: I('sound-on') },
   { id: 'first_call', title: 'Your first call', about: 'Orbit calls you once a day for a short chat.', how: 'Pick up when {she} calls, or tap Call me now.', icon: I('calls') },
   { id: 'first_goal', title: 'Your first goal done', about: 'Goals are small things you do in real life. Each one gives Orbit energy.', how: "Tick off any goal on today's list.", icon: I('goal-all') },
   { id: 'first_own_goal', title: 'A goal of your own', about: 'Your list can hold the things that matter to you, in your own words.', how: "Under today's goals, tap Add your own goal.", icon: I('goal-one-line') },
@@ -143,15 +145,16 @@ export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
   const petProgress = f.petHatchedOn ? null : ready ? 'Your egg is ready. Tap Hatch it in the room.' : `Day ${Math.min(f.days, PET_DAYS)} of ${PET_DAYS}, or ${Math.min(f.energy, PET_ENERGY)} of ${PET_ENERGY} energy`;
   return ROOM_MILESTONES.map(m => ({ ...m, done: !!on[m.id], on: on[m.id] ?? null, ...(m.id === 'pet' ? { ready, progress: petProgress } : {}),
     ...(!on[m.id] && counted[m.id] ? { progress: counted[m.id] } : {}),
-    ...(m.id === 'music' ? { progress: f.musicOn ? 'The new tracks are on the way.' : `${Math.min(f.energy, MUSIC_ENERGY)} of ${MUSIC_ENERGY} energy` } : {}) }));
+    ...(m.id === 'music' ? { progress: f.musicOn ? 'Pick a song in Settings.' : `Day ${Math.min(f.days, MUSIC_DAYS)} of ${MUSIC_DAYS}, or ${Math.min(f.energy, MUSIC_ENERGY)} of ${MUSIC_ENERGY} energy` } : {}) }));
 }
 
-/** When new music was unlocked, recording it the first time energy reaches 15 (so a later meal never takes it back). */
+/** When new music was unlocked, recording it the first time the player reaches day 3 or 15 energy (so a later meal never takes it back). */
 export function musicUnlockedAt(userId: number): string | null {
   const row = gameQueries.milestonesUnlocked(userId).find(m => m.milestone_id === MUSIC_MILESTONE_ID);
   if (row) return row.unlocked_at;
-  if (gameQueries.getEnergy(userId) < MUSIC_ENERGY) return null;
-  gameQueries.unlockMilestone(userId, MUSIC_MILESTONE_ID, 'energy');
+  const byEnergy = gameQueries.getEnergy(userId) >= MUSIC_ENERGY;
+  if (!byEnergy && daysTogether(userId) < MUSIC_DAYS) return null;
+  gameQueries.unlockMilestone(userId, MUSIC_MILESTONE_ID, byEnergy ? 'energy' : 'days');
   return gameQueries.milestonesUnlocked(userId).find(m => m.milestone_id === MUSIC_MILESTONE_ID)?.unlocked_at ?? null;
 }
 

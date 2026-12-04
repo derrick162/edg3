@@ -1,3 +1,4 @@
+import { musicUnlockedAt } from '@/lib/game/roomMilestones';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { gameQueries } from '@/lib/db';
@@ -26,5 +27,7 @@ export async function GET(req: NextRequest) {
     // Zone3 Adventures (2026-12-03): the guide's day out, additive, room only
     adventure: state.player ? adventureStateFor(user.id) : null,
     pet: state.player ? petStateFor(user.id) : null,
+    // the "Unlock new music" milestone (day 3 or 15 energy): the second song can be picked in Settings
+    musicUnlocked: state.player ? !!musicUnlockedAt(user.id) : false,
   });
 }

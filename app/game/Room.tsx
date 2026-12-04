@@ -29,7 +29,7 @@ export interface RoomProps {
   view: 'room' | 'window'; windowLine: string | null; onToggleWindow: () => void;
   homeKey: number; onCall: (goalId: string) => void; onReflectionCall: (reflectionId: string) => void; onPhoto: (goal: { id: string; text: string }) => void; onEnergy: () => void;
   /** Add your own goal (Derrick, 2026-12-03): a screen of its own over the room */ onAddGoal: () => void;
-  onCallNow: () => void; onHistory: () => void; /** the guide chip: her card as a screen of its own (Derrick, 2026-12-03) */ onGuide: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void;
+  onCallNow: () => void; onHistory: () => void; /** the guide chip: her card as a screen of its own (Derrick, 2026-12-03) */ onGuide: () => void; soundOn: boolean; onSound: () => void; onSettings: () => void; /** the song that loops in the room (Settings → Music) */ musicSrc?: string;
   /** ⚡ in the top bar (Derrick, 2026-12-03: energy up top, the guide's row out of the Goals tab); tap for where it came from */ energy: number; onEnergyTap: () => void;
   /** the guide is speaking or a card is open: music goes quiet under it */ quiet?: boolean;
   /** each increment folds the sheet to its title bar (back from a call: the room, and what arrived, come first) */ foldKey?: number;
@@ -89,7 +89,7 @@ export default function Room(p: RoomProps) {
     let raf = 0; const step = () => { const d = target - a.volume; if (Math.abs(d) < 0.01) { a.volume = target; if (!p.soundOn) a.pause(); return; } a.volume += Math.sign(d) * Math.min(Math.abs(d), 0.02); raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [p.soundOn, p.quiet, musicMissing]);
+  }, [p.soundOn, p.quiet, musicMissing, p.musicSrc]);
   // sound starts on (2026-12-03), but a browser plays nothing before the first tap: that tap starts the music and the sound effects
   useEffect(() => {
     if (!p.soundOn) return;
@@ -157,7 +157,7 @@ export default function Room(p: RoomProps) {
       {/* warm the other clips so the tap is instant */}
       {!away && phase === 'home' && !missing.walk && <video src={RV.walk} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
       {!away && phase === 'home' && !missing.window && <video src={RV.window} muted playsInline preload="auto" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />}
-      {!musicMissing && <audio ref={musicRef} src={ROOM_MUSIC} loop preload="none" onError={() => setMusicMissing(true)} />}
+      {!musicMissing && <audio key={p.musicSrc ?? ROOM_MUSIC} ref={musicRef} src={p.musicSrc ?? ROOM_MUSIC} loop preload="none" onError={() => setMusicMissing(true)} />}
       {/* soft shade at the top for the bar, and at the bottom behind the sheet */}
       <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120, background: 'linear-gradient(180deg, rgba(5,8,18,0.55), rgba(5,8,18,0))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: Math.max(160, sheetH + 80), background: 'linear-gradient(0deg, rgba(5,8,18,0.6), rgba(5,8,18,0))', pointerEvents: 'none' }} />

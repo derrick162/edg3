@@ -40,8 +40,9 @@ describe('room milestones', () => {
   it('new music unlocks at 15 energy, sits third, and stays unlocked once reached', () => {
     expect(ROOM_MILESTONES[2].id).toBe('music');
     const music = (o: Partial<typeof base>) => evaluateMilestones({ ...base, ...o }).find(m => m.id === 'music')!;
-    expect(music({ energy: 8 })).toMatchObject({ done: false, progress: '8 of 15 energy' });
-    expect(music({ energy: 3, musicOn: '2026-12-02 20:00:00' })).toMatchObject({ done: true, on: '2026-12-02', progress: 'The new tracks are on the way.' });
+    expect(music({ energy: 8, days: 2 })).toMatchObject({ done: false, progress: 'Day 2 of 3, or 8 of 15 energy' });
+    expect(music({ energy: 3, musicOn: '2026-12-02 20:00:00' })).toMatchObject({ done: true, on: '2026-12-02', progress: 'Pick a song in Settings.' });
+    expect(music({}).how).toMatch(/day 3/);
   });
   it('the pet is ready on day 5 or at 20 energy, whichever comes first, and never spends energy', () => {
     const pet = (o: Partial<typeof base>) => evaluateMilestones({ ...base, ...o }).find(m => m.id === 'pet')!;
@@ -66,6 +67,19 @@ describe('room milestones', () => {
     gameQueries.addEnergy(1, -10);
     expect(musicUnlockedAt(1)).not.toBeNull();
     expect(roomMilestonesFor(1).milestones.find(m => m.id === 'music')?.done).toBe(true);
+  });
+  it('new music also opens on day 3 with no energy at all', () => {
+    getDb().prepare('DELETE FROM game_milestones').run();
+    gameQueries.addEnergy(1, -gameQueries.getEnergy(1));
+    expect(musicUnlockedAt(1)).toBeNull();
+    getDb().prepare("UPDATE game_players SET created_at = datetime('now', '-3 days') WHERE user_id = 1").run();
+    expect(musicUnlockedAt(1)).not.toBeNull();
+  });
+  it('the second song is open only once music is unlocked', async () => {
+    const { ROOM_TRACKS, trackFor } = await import('./mode');
+    expect(ROOM_TRACKS.length).toBeGreaterThanOrEqual(2); expect(ROOM_TRACKS[0].locked).toBe(false);
+    expect(trackFor('waves2', false).id).toBe('waves'); expect(trackFor('waves2', true).id).toBe('waves2');
+    expect(trackFor('nope', true).id).toBe('waves'); expect(existsSync(`public${ROOM_TRACKS[1].src}`)).toBe(true);
   });
 });
 

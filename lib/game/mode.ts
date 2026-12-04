@@ -31,6 +31,17 @@ export function place(town: string, room: string): string { return homeOnly() ? 
  * guide's voice. Only music Derrick made or licensed goes here (the repo is public). No file, no music.
  */
 export const ROOM_MUSIC = '/game/room/music.mp3';
+/** The room's songs (Derrick's own, made with Suno). The first plays from the start; the rest open with the "Unlock new
+ * music" milestone (day 3 or 15 energy) and are picked in Settings. The pick is kept on the device. */
+export const ROOM_TRACKS: ReadonlyArray<{ id: string; title: string; src: string; locked: boolean }> = [
+  { id: 'waves', title: 'Alien Ocean Waves', src: ROOM_MUSIC, locked: false },
+  { id: 'waves2', title: 'Alien Ocean Waves II', src: '/game/room/music-2.mp3', locked: true },
+];
+/** the song that plays: the player's pick when it is open to them, else the first */
+export function trackFor(id: string | null | undefined, unlocked: boolean) {
+  const t = ROOM_TRACKS.find(x => x.id === id);
+  return t && (!t.locked || unlocked) ? t : ROOM_TRACKS[0];
+}
 export const ROOM_VIDEO = { home: '/game/room/home.mp4', walk: '/game/room/window-walk.mp4', window: '/game/room/window.mp4', adventure: '/game/room/adventure.mp4', adventurePoster: '/game/room/adventure.jpg', poster: '/game/room/home.jpg' } as const;
 export type RoomVideoSet = { home: string; poster: string; walk: string; window: string; adventure: string; adventurePoster: string };
 
