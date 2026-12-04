@@ -11,9 +11,11 @@ import { fallbackSummary } from './interpret';
 import { PLANET_ITEMS } from './catalog';
 import { buildGameOpener, buildGameSystemPrompt } from './prompt';
 import { gameCallTuning, gameIdleLines } from './calls';
+import { ROOM_CLOSING_STYLES } from './prompt';
+import { FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES } from './windowLine';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
-const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\bpet\b/i, /\boverlook\b/i, /\btrail\b/i];
+const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\boverlook\b/i, /\btrail\b/i];
 
 describe('game text matches the game', () => {
   it('a milestone is "built" exactly when it has somewhere to go', () => {
@@ -86,6 +88,22 @@ describe('game text matches the game', () => {
       // JSX text between tags, and showToast(...) strings
       const visible = [...src.matchAll(/>([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g)].map(m => m[1]).filter(t => !/['"=&|()]/.test(t)).concat([...src.matchAll(/showToast\(\s*[`'"]([^`'"]+)/g)].map(m => m[1]));
       for (const t of visible) expect({ file: f, text: t.trim(), bad: /\bavatar\b/i.test(t) }).toMatchObject({ bad: false });
+    }
+  });
+  it('in the room nothing changes after a call, so call endings never hint at a room change (daily copy check 2026-12-04)', () => {
+    for (const c of ROOM_CLOSING_STYLES) expect({ c, bad: /\b(room|town|SOUND|SMELL|TASTE|AIR|GROWING|sprout|tidy|MAKING ROOM)\b/.test(c) }).toMatchObject({ bad: false });
+    const page = readFileSync('app/game/page.tsx', 'utf8');
+    expect(page).not.toMatch(/Your room changes after each answer/);
+    expect(readFileSync('app/game/Onboarding.tsx', 'utf8')).not.toMatch(/changes something in your room/);
+  });
+  it('at the window the player cannot answer, so the guide never asks them to tell her something (2026-12-04)', () => {
+    for (const l of [...FALLBACK_WINDOW_LINES, ...FRESH_FALLBACK_WINDOW_LINES]) expect({ l, bad: /\btell me\b|how has your day|\bTomorrow we start\b|fills in/i.test(l) }).toMatchObject({ bad: false });
+  });
+  it('call errors shown as toasts have no em dashes (2026-12-04)', () => {
+    for (const f of ['lib/game/calls.ts', 'app/api/game/call/route.ts']) {
+      const strings = [...readFileSync(f, 'utf8').matchAll(/(?:GameCallError\(|error: )(['"`])([^'"`]+)\1/g)].map(m => m[2]);
+      expect(strings.length).toBeGreaterThan(0);
+      for (const t of strings) expect({ f, t, bad: /[—–]/.test(t) }).toMatchObject({ bad: false });
     }
   });
 });

@@ -70,11 +70,11 @@ function CallCard({ c, open, onToggle }: { c: InsightCallView; open: boolean; on
       style={{ all: 'unset', boxSizing: 'border-box', cursor: more ? 'pointer' : 'default', display: 'block', padding: '10px 12px', borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
         <span style={{ fontSize: 12.5, opacity: 0.65 }}>{fmt(c.date)}</span>
-        {r && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, opacity: 0.85 }} title={ENERGY_WORD[r.energy]}><Bars n={r.energy} />{ENERGY_WORD[r.energy]}</span>}
+        {r && r.source === 'model' && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, opacity: 0.85 }} title={ENERGY_WORD[r.energy]}><Bars n={r.energy} />{ENERGY_WORD[r.energy]}</span>}
       </div>
       {r ? (
         <>
-          <div style={{ fontWeight: 700, fontSize: 16, marginTop: 2 }}>{c.moodLabel}</div>
+          {r.source === 'model' ? <div style={{ fontWeight: 700, fontSize: 16, marginTop: 2 }}>{c.moodLabel}</div> : <div style={{ fontWeight: 700, fontSize: 16, marginTop: 2 }}>Not read yet</div>}
           <div style={{ fontSize: 14, lineHeight: 1.45, opacity: 0.9, marginTop: 2 }}>{r.line}</div>
           {open && (
             <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>

@@ -30,7 +30,7 @@ const words = (s: string) => s.split(/\s+/).length;
 describe('the voicemail message', () => {
   it('says busy is fine and why she called, with no guilt and no promise to call back', () => {
     const m = composeVoicemail('Derrick', 'Orbit', VOICEMAIL_FALLBACK_LINES[0]);
-    expect(m.startsWith("Hey Derrick, it's Orbit. Sounds like you're busy, and that's completely fine. I was just calling for our usual chat.")).toBe(true);
+    expect(m.startsWith("Hey Derrick, it's Orbit. Sounds like you're busy, and that's completely fine. I was just calling for a chat.")).toBe(true);
     expect(m).not.toMatch(/tomorrow|call (you )?(back|again)|missed|[—–]/i);
     expect(words(m)).toBeLessThan(60);
     for (const l of VOICEMAIL_FALLBACK_LINES) { expect(cleanVoicemailLine(l)).toBe(l); expect(words(composeVoicemail('Derrick', 'Orbit', l))).toBeLessThan(65); }

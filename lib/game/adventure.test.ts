@@ -165,7 +165,8 @@ describe('the story', () => {
   });
   it('without the model, the fallback is true to the day and the first opening earns the energy once', async () => {
     ageAccount(2);
-    const now = new Date(); const iso = (ms: number) => new Date(now.getTime() + ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    // noon in Toronto today, so the adventure (out 9 hours before) started on the same local day whatever time the test runs
+    const now = new Date(`${torontoToday()}T17:00:00Z`); const iso = (ms: number) => new Date(now.getTime() + ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
     gameQueries.createAdventure(1, 'tidepool', iso(-9 * 3_600_000), iso(-3_600_000));
     const r = await adventureStoryFor(1, undefined, now);
     expect(r.ok).toBe(true); if (!r.ok) return;
@@ -179,7 +180,7 @@ describe('the story', () => {
     const led = energyLedger(1);
     expect(led.entries[0]).toMatchObject({ kind: 'adventure', label: 'Orbit back from the tide pool', amount: ADVENTURE_ENERGY });
     // opened today: one a day
-    expect(adventureStateFor(1, new Date()).status).toBe('done');
+    expect(adventureStateFor(1, now).status).toBe('done');
   });
   it('uses the model when it answers well, caches the result, and falls back when it does not', async () => {
     createdAt('2026-12-01 10:00:00');

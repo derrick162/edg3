@@ -24,6 +24,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: err.message, code: err.code }, { status });
     }
     console.error('[game] call route error:', err);
-    return NextResponse.json({ error: 'Could not start the call — please try again shortly.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not start the call. Please try again shortly.' }, { status: 500 });
   }
 }

@@ -30,7 +30,7 @@ export const WINDOW_ANGLES: readonly string[] = [
   'a pattern you have noticed across your recent talks, said kindly',
   'a person they mentioned, and what that person would say to them right now',
   'how far they have come since one of your earlier talks',
-  'a question you have been wondering about since they said something',
+  'a question you have been wondering about since they said something, left for them to think over (they cannot answer at the window)',
   'a plain thank you for something they shared with you',
 ];
 
@@ -42,7 +42,7 @@ export const FRESH_WINDOW_ANGLES: readonly string[] = [
   'how glad you are to be here, and what you are looking forward to about your first call',
   'what you hope the two of you will make of this place together',
   'one thing about the view that feels like a good start',
-  'a warm welcome and one small question about how their day has been so far',
+  'a warm welcome and a kind word about their day, whatever it has been (no question: they cannot answer at the window)',
   'what you are curious to learn about them on your first call',
   'an invitation to take the first days slowly, one call at a time',
 ];
@@ -104,7 +104,7 @@ export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx
     calls, goals, has, never,
     fresh
       ? `Say one thing, from this angle: ${ctx.angle}. Warm, in your own voice, about what is ahead rather than anything past. It may be simple ("I am glad you are here") or a little deeper, as long as it is forward-looking. Only the spoken words.`
-      : `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and ask one small question about their day. Only the spoken words.`,
+      : `Say one thing, from this angle: ${ctx.angle}. Make it specific to something ${firstName} actually said (use their own words lightly, in your voice), insightful or encouraging, never generic. If you know nothing specific yet, say something true about the view and something kind about their day. They cannot answer you at the window, so never ask them to tell you anything. Only the spoken words.`,
   ].filter(Boolean).join('\n\n');
   return { system, user };
 }
@@ -123,7 +123,7 @@ export const FALLBACK_WINDOW_LINES: readonly string[] = [
   'I like standing here with you. Whatever today asked of you, you are still here, and that counts for more than you think.',
   'You know what I notice from this window? Nothing out there is in a hurry, and it all still arrives. Give yourself that same patience today.',
   'The light changes a little every time we come to this window. So do you, {name}. Mostly for the better, from where I stand.',
-  'Tell me one thing that went right today, however small. I will keep it here with the view.',
+  'Think of one thing that went right today, however small. Hold on to it while we look at the view.',
   'The tide goes out so it can come back in. If today felt like going out, that is not the end of the story.',
   'Every road down there starts at somebody\'s front door. Yours too, {name}. One step is still a start.',
   'I was thinking about what you have been carrying lately. Set it on the sill for a minute. The view will hold it.',
@@ -133,9 +133,9 @@ export const FRESH_FALLBACK_WINDOW_LINES: readonly string[] = [
   'I am really glad you are here, {name}. This is the start of something, and I get to be part of it.',
   'It is good to see you. I am looking forward to our first call more than you might think.',
   'Look at that coast. We have the whole thing ahead of us, {name}. One call at a time.',
-  'I do not know your stories yet. I cannot wait to. Tomorrow we start.',
-  'Welcome home, {name}. Take it slowly. This place fills in as we go.',
-  'How has your day been so far? I am all ears, whenever you are ready.',
+  'I do not know your stories yet. I cannot wait to hear them on our first call.',
+  'Welcome home, {name}. Take it slowly. We have all the time we need.',
+  'Whatever your day has been so far, I am glad it brought you here.',
 ];
 export function fallbackWindowLine(firstName: string, recentLines: readonly string[], rand: () => number = Math.random, hasCalls = true): string {
   const fill = (s: string) => s.replace(/\{name\}/g, firstName);
