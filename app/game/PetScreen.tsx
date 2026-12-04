@@ -8,7 +8,7 @@
  * Never a punishment: hungry only means a little sleepy, and the pet never leaves.
  */
 import { useRef, useState } from 'react';
-import { playPetChirp } from '@/lib/game/sfx';
+import { playPetChirp, buzz } from '@/lib/game/sfx';
 import { Bolt } from './GoalIcon';
 import { PetPicture } from './HatchScreen';
 import { PET_NAME_MAX, cleanPetName, petImage, type PetView } from '@/lib/game/petCatalog';
@@ -46,7 +46,7 @@ export default function PetScreen({ view, soundOn, onChange, onClose, onFed }: {
     streak.current = { n: now - streak.current.at < 2500 ? streak.current.n + 1 : 1, at: now };
     const happy = streak.current.n % 4 === 0;
     if (soundOn) playPetChirp(pet.species, happy);
-    try { navigator.vibrate?.(happy ? [18, 40, 18, 40, 30] : [16, 30, 22]); } catch { /* no vibration on this phone */ }
+    buzz(happy ? [18, 40, 18, 40, 30] : [16, 30, 22]);
     squish();
     const id = ++heartId.current;
     setHearts(h => [...h.slice(-5), { id, x: 30 + Math.random() * 40 }]);
