@@ -11,7 +11,7 @@ import { useRef, useState } from 'react';
 import { playPetChirp } from '@/lib/game/sfx';
 import { Bolt } from './GoalIcon';
 import { PetPicture } from './HatchScreen';
-import { PET_NAME_MAX, cleanPetName, type PetView } from '@/lib/game/petCatalog';
+import { PET_NAME_MAX, cleanPetName, petImage, type PetView } from '@/lib/game/petCatalog';
 
 const fmtDay = (ts: string) => { const d = new Date(ts.includes('T') ? ts : ts.replace(' ', 'T') + 'Z'); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 const fmtTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
@@ -19,7 +19,8 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(
 function PetClip({ species, src, name }: { species: string; src: string; name: string }) {
   const [noClip, setNoClip] = useState(false);
   if (noClip) return <PetPicture species={species} size="100%" alt={name} />;
-  return <video src={src} autoPlay muted loop playsInline preload="auto" aria-label={name} onError={() => setNoClip(true)}
+  // poster: the pet's picture shows while the clip loads, never the phone's own grey video icon
+  return <video src={src} poster={petImage(species)} autoPlay muted loop playsInline preload="auto" aria-label={name} onError={() => setNoClip(true)}
     style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: '22%', display: 'block', background: '#262a38' }} />;
 }
 
@@ -31,17 +32,22 @@ export default function PetScreen({ view, soundOn, onChange, onClose, onFed }: {
   const [draft, setDraft] = useState(pet.name);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [munch, setMunch] = useState(0);
   const [hearts, setHearts] = useState<Array<{ id: number; x: number }>>([]);
   const streak = useRef({ n: 0, at: 0 });
   const heartId = useRef(0);
+  // the squish replays on the wrapper; the clip itself stays mounted (remounting it on every tap reloaded the video,
+  // and Android showed its grey video icon for a second: Derrick, 2026-12-03, petting Rusty)
+  const bounce = useRef<HTMLDivElement>(null);
+  const squish = () => {
+    try { bounce.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08, 0.92)' }, { transform: 'scale(0.96, 1.05)' }, { transform: 'scale(1)' }], { duration: 500, easing: 'ease' }); } catch { /* no animation on this browser */ }
+  };
   const petIt = () => {
     const now = Date.now();
     streak.current = { n: now - streak.current.at < 2500 ? streak.current.n + 1 : 1, at: now };
     const happy = streak.current.n % 4 === 0;
     if (soundOn) playPetChirp(pet.species, happy);
     try { navigator.vibrate?.(happy ? [18, 40, 18, 40, 30] : [16, 30, 22]); } catch { /* no vibration on this phone */ }
-    setMunch(m => m + 1);
+    squish();
     const id = ++heartId.current;
     setHearts(h => [...h.slice(-5), { id, x: 30 + Math.random() * 40 }]);
     setTimeout(() => setHearts(h => h.filter(x => x.id !== id)), 1300);
@@ -56,7 +62,7 @@ export default function PetScreen({ view, soundOn, onChange, onClose, onFed }: {
       onChange(j); return j;
     } catch { setNote('Check your connection and try again.'); return null; } finally { setBusy(false); }
   };
-  const feed = async () => { const j = await post('/api/game/pet/feed'); if (j?.pet) { setMunch(m => m + 1); setNote(`${j.pet.name} ate every bite.`); onFed?.(); } };
+  const feed = async () => { const j = await post('/api/game/pet/feed'); if (j?.pet) { squish(); setNote(`${j.pet.name} ate every bite.`); onFed?.(); } };
   const rename = async () => {
     const clean = cleanPetName(draft);
     if (!clean) { setNote(`Up to ${PET_NAME_MAX} letters, please.`); return; }
@@ -70,7 +76,6 @@ export default function PetScreen({ view, soundOn, onChange, onClose, onFed }: {
     <div role="dialog" aria-label={pet.name} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'radial-gradient(ellipse at 50% 30%, #1b2236, #05070f 70%)', color: '#f3ecdf', display: 'flex', justifyContent: 'center', animation: 'zo-opener-in .35s ease' }}>
       <style>{`@keyframes zo-opener-in { from { opacity: 0; } to { opacity: 1; } }
         @keyframes zo-heart { 0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -90px) scale(1.15); } }
-        @keyframes zo-munch { 0%,100% { transform: scale(1); } 30% { transform: scale(1.06, 0.94); } 60% { transform: scale(0.97, 1.04); } }
         .zo-pet { position: relative; width: 100%; max-width: 480px; height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: calc(22px + env(safe-area-inset-top)) 20px calc(18px + env(safe-area-inset-bottom)); box-sizing: border-box; overflow-y: auto; }
         .zo-pet-btn { width: 100%; max-width: 340px; padding: 15px; border-radius: 18px; border: none; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; flex: none; background: #f3ecdf; color: #0b1020; }
         .zo-pet-btn:disabled { opacity: 0.5; cursor: default; }
@@ -80,7 +85,7 @@ export default function PetScreen({ view, soundOn, onChange, onClose, onFed }: {
           <button type="button" aria-label="Close" onClick={onClose} style={{ all: 'unset', cursor: 'pointer', width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,0.08)', fontSize: 18 }}>×</button>
         </div>
         <button type="button" onClick={petIt} aria-label={`Pet ${pet.name}`} style={{ all: 'unset', cursor: 'pointer', position: 'relative', width: 'min(280px, 72vw)', WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' }}>
-          <div key={munch} style={{ animation: munch ? 'zo-munch .5s ease' : undefined }}>
+          <div ref={bounce}>
             <PetClip species={pet.species} src={pet.video} name={pet.name} />
           </div>
           {hearts.map(h => <span key={h.id} aria-hidden style={{ position: 'absolute', left: `${h.x}%`, top: '30%', fontSize: 26, color: 'var(--z3-energy)', pointerEvents: 'none', animation: 'zo-heart 1.3s ease-out forwards', textShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>♥</span>)}
