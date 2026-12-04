@@ -140,6 +140,7 @@ export function evaluateMilestones(f: MilestoneFacts): RoomMilestoneView[] {
     ten_adventures: count(adventures.length, 10, 'adventures'),
     call_streak: `${currentRun(calls)} of 7 days in a row`,
     days_100: count(f.days, 100, 'days'),
+    grown: f.days < GROWN_OPENS_ON_DAY ? `Day ${f.days} of ${GROWN_OPENS_ON_DAY}. Then it is waiting in Reflections, Big picture.` : 'Open now: Reflections, Big picture tab.',
   };
   const ready = !!f.petHatchedOn || petReady(f.onboarded, f.days, f.energy);
   const petProgress = f.petHatchedOn ? null : ready ? 'Your egg is ready. Tap Hatch it in the room.' : `Day ${Math.min(f.days, PET_DAYS)} of ${PET_DAYS}, or ${Math.min(f.energy, PET_ENERGY)} of ${PET_ENERGY} energy`;

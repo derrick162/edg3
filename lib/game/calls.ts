@@ -22,6 +22,7 @@ import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts, GAME_END_CALL_PHRASES } from './prompt';
 import { reflectionById, reflectionGuide } from './reflections';
+import { daysTogether } from './milestones';
 import { voicemailMessageFor, composeVoicemail, VOICEMAIL_FALLBACK_LINES } from './voicemail';
 
 export class GameCallError extends Error {
@@ -182,6 +183,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const goalId = goal?.kind === 'call' ? goal.id : null;
   const reflection = opts.reflectionId ? reflectionById(opts.reflectionId) : undefined;
   if (opts.reflectionId && !reflection) throw new GameCallError('Unknown reflection', 'bad_request');
+  if (reflection?.opensOnDay && daysTogether(userId) < reflection.opensOnDay) throw new GameCallError(`That reflection opens on day ${reflection.opensOnDay}`, 'bad_request');
   const daily = nextQuestionFor(history);
   // a Home goal call asks that goal's own question; the plain "take the call" goal is today's question
   const q = reflection ? { ...daily, id: `reflection:${reflection.id}`, text: reflection.opener, altText: undefined, sameTopicStreak: 0 }

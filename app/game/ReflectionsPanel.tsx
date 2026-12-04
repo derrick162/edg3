@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChipLabel, DoneMark, Bolt, Label, ICON, Icon, reflectionIconSrc } from './GoalIcon';
 
 interface Category { id: string; label: string; emoji: string; blurb: string }
-interface Row { id: string; emoji: string; title: string; opener: string; categories: string[]; energy: number; deep: boolean }
+interface Row { id: string; emoji: string; title: string; opener: string; categories: string[]; energy: number; deep: boolean; /** not open yet: the day it opens, and today's day */ opensOnDay?: number; day?: number }
 
 function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: React.ReactNode }) {
   return (
@@ -58,9 +58,10 @@ export function ReflectionsPanel({ onClose, avatarName, inFlight, busy, onCall, 
               {r.deep && <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Deep dive</div>}
               <div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.opener}</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>+{r.energy}<Bolt />{isDone ? ' · done today' : ''}</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>+{r.energy}<Bolt />{isDone ? ' · done today' : r.opensOnDay ? ` · day ${r.day ?? 1} of ${r.opensOnDay}` : ''}</div>
             </div>
             {isDone ? <DoneMark />
+              : r.opensOnDay ? <span style={{ padding: '8px 10px', fontSize: 12, color: 'var(--muted)', textAlign: 'right', whiteSpace: 'nowrap' }}>Opens on<br />day {r.opensOnDay}</span>
               : <button type="button" className={calling === r.id && inFlight ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} title={inFlight && calling !== r.id ? 'One call at a time' : undefined} onClick={() => { setCalling(r.id); onCall(r.id); }}>{calling === r.id && inFlight ? 'Calling…' : inFlight ? 'Line busy' : 'Call me'}</button>}
           </div>
         );
