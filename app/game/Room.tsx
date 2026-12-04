@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import HomePanel from './HomePanel';
 import { ReflectionsPanel } from './ReflectionsPanel';
 import { RoomMilestones } from './RoomMilestones';
+import { RoomInsights } from './RoomInsights';
 import { Icon, Label, ICON, ALL_GOALS_ICON, Bolt } from './GoalIcon';
 import { pronounsFor } from '@/lib/game/pronouns';
 import { roomVideoFor, ROOM_MUSIC } from '@/lib/game/mode';
@@ -44,7 +45,7 @@ const backdropStyle: React.CSSProperties = { position: 'absolute', inset: -40, w
 const iconBtn: React.CSSProperties = { ...glass, width: 40, height: 40, borderRadius: 20, display: 'grid', placeItems: 'center', fontSize: 17, cursor: 'pointer', padding: 0 };
 
 export default function Room(p: RoomProps) {
-  const [tab, setTab] = useState<'goals' | 'reflections' | 'milestones'>('goals');
+  const [tab, setTab] = useState<'goals' | 'reflections' | 'milestones' | 'insights'>('goals');
   const [min, setMin] = useState(false);          // the sheet folded to its title bar, to see the room
   useEffect(() => { if (p.foldKey) setMin(true); }, [p.foldKey]);
   const [sheetH, setSheetH] = useState(0);        // px the sheet covers, so the window button and cards sit above it
@@ -252,9 +253,10 @@ export default function Room(p: RoomProps) {
       {/* the sheet: goals and reflections. A fixed height (Derrick, 2026-12-03): switching tabs must not shrink and regrow it while a tab loads */}
       <div ref={sheetRef} style={{ ...glass, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 6, borderRadius: '20px 20px 0 0', borderBottom: 'none', background: 'rgba(12,14,24,0.86)', height: min ? 'auto' : 'min(54%, 560px)', display: 'flex', flexDirection: 'column', paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 8px' }}>
-          {/* three pills and the fold arrow on one row at phone width (Derrick, 2026-12-03: Milestones back as the third tab) */}
-          {([['goals', ALL_GOALS_ICON, 'Goals'], ['reflections', ICON.microphone, 'Reflections'], ['milestones', '/game/art/icons/goal-proud.png', 'Milestones']] as const).map(([id, icon, label]) => (
-            <button key={id} type="button" className={tab === id && !min ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 6px', fontSize: 13, borderRadius: 999, flex: 1, minWidth: 0, whiteSpace: 'nowrap' }} onClick={() => { setTab(id); setMin(false); }}><Label icon={icon} size={17} gap={5}>{label}</Label></button>
+          {/* four pills and the fold arrow on one row; on narrow phones the pills drop their icons so every label fits (Insights joined 2026-12-03) */}
+          <style>{`@media (max-width: 439px) { .zo-tab img { display: none !important; } .zo-tab { font-size: 12.5px !important; padding: 8px 3px !important; } }`}</style>
+          {([['goals', ALL_GOALS_ICON, 'Goals'], ['reflections', ICON.microphone, 'Reflections'], ['milestones', '/game/art/icons/goal-proud.png', 'Milestones'], ['insights', '/game/art/icons/cat-mind.png', 'Insights']] as const).map(([id, icon, label]) => (
+            <button key={id} type="button" className={`zo-tab ${tab === id && !min ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '8px 6px', fontSize: 13, borderRadius: 999, flex: 1, minWidth: 0, whiteSpace: 'nowrap' }} onClick={() => { setTab(id); setMin(false); }}><Label icon={icon} size={17} gap={5}>{label}</Label></button>
           ))}
           <button type="button" aria-label={min ? 'Show' : 'Fold away'} title={min ? 'Show' : 'Fold away to see the room'} onClick={() => setMin(m => !m)} style={{ ...iconBtn, width: 38, height: 38, fontSize: 18 }}>{min ? '▴' : '▾'}</button>
         </div>
@@ -266,8 +268,10 @@ export default function Room(p: RoomProps) {
                 onReflections={() => setTab('reflections')} onEnergy={p.onEnergy} onAddGoal={p.onAddGoal} />
             ) : tab === 'reflections' ? (
               <ReflectionsPanel embedded onClose={() => setTab('goals')} avatarName={p.avatarName} inFlight={p.inFlight} busy={p.busy} onCall={p.onReflectionCall} />
-            ) : (
+            ) : tab === 'milestones' ? (
               <RoomMilestones avatarName={p.avatarName} refreshKey={p.homeKey + p.energy} />
+            ) : (
+              <RoomInsights avatarName={p.avatarName} refreshKey={p.homeKey} />
             )}
           </div>
         )}

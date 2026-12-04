@@ -793,6 +793,17 @@ export function initSchema(db: Database.Database) {
       fed_at  TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_game_pet_meals_user ON game_pet_meals(user_id);
+    -- Zone3 Insights (2026-12-03): what one answered call says about the player's mood, energy, worries, wins and what
+    -- lifted or drained them, plus a few voice signals (pace, pauses, how much they talked). One row per call; the
+    -- reading is JSON, encrypted (it is about how someone feels).
+    CREATE TABLE IF NOT EXISTS game_call_insights (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id),
+      game_call_id INTEGER NOT NULL UNIQUE REFERENCES game_calls(id),
+      data         TEXT NOT NULL,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_call_insights_user ON game_call_insights(user_id);
     -- Zone3 Adventures (2026-12-03): the guide goes out for hours and comes back with a story. One row per adventure;
     -- story is encrypted JSON { full, short, insight } written once she is back and the player opens it; the two voice
     -- clips are cached per length. opened_at = the player has heard it (energy awarded once, via game_goal_log).
@@ -2000,6 +2011,7 @@ export const schedulerLockQueries = {
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
   'game_letters',       // FK invite_id → game_door_invites, game_call_id → game_calls; delete first
   'game_door_invites',  // FK game_call_id → game_calls; delete before game_calls
+  'game_call_insights', // FK game_call_id → game_calls; delete before game_calls
   'game_milestones',
   'game_goal_log',
   'game_custom_goals',
@@ -3965,6 +3977,13 @@ export const gameQueries = {
   })(),
   petMeals: (userId: number): Array<{ energy: number; fed_at: string }> =>
     getDb().prepare('SELECT energy, fed_at FROM game_pet_meals WHERE user_id = ? ORDER BY id DESC').all(userId) as Array<{ energy: number; fed_at: string }>,
+  // ── Zone3 Insights (2026-12-03): one reading per answered call, JSON, encrypted ──
+  callInsights: (userId: number): Array<{ game_call_id: number; data: string }> =>
+    (getDb().prepare('SELECT game_call_id, data FROM game_call_insights WHERE user_id = ?').all(userId) as Array<{ game_call_id: number; data: string }>)
+      .map(r => ({ ...r, data: safeDecryptField(r.data, 'game_call_insights.data') })),
+  saveCallInsight: (userId: number, gameCallId: number, data: string): void => {
+    getDb().prepare('INSERT OR IGNORE INTO game_call_insights (user_id, game_call_id, data) VALUES (?, ?, ?)').run(userId, gameCallId, encryptField(data));
+  },
   // ── a player's own goals (Zone3, 2026-12-03): text in their own words, encrypted; icon is a key from the set ──
   createCustomGoal: (userId: number, text: string, icon: string): number =>
     Number(getDb().prepare('INSERT INTO game_custom_goals (user_id, text, icon) VALUES (?, ?, ?)').run(userId, encryptField(text), icon).lastInsertRowid),
