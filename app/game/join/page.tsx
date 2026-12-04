@@ -49,7 +49,7 @@ function JoinInner() {
       <div style={{ width: '100%', maxWidth: 420 }}>
         <div style={{ textAlign: 'center', marginBottom: 22 }}>
           <Link href="/zone3" aria-label="Zone 3 home" style={{ color: 'inherit', textDecoration: 'none', fontWeight: 900, fontSize: 24, letterSpacing: '.04em' }}>ZONE <span style={{ color: '#f2a52b' }}>3</span></Link>
-          <p style={{ margin: '8px 0 0', color: 'rgba(243,237,225,.72)', fontSize: 15 }}>{mode === 'signup' ? 'Create your account to start your town.' : 'Welcome back.'}</p>
+          <p style={{ margin: '8px 0 0', color: 'rgba(243,237,225,.72)', fontSize: 15 }}>{mode === 'signup' ? 'Create your account to meet your guide.' : 'Welcome back.'}</p>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: 'rgba(255,255,255,.06)', borderRadius: 999, padding: 4, marginBottom: 18 }}>
@@ -80,7 +80,7 @@ function JoinInner() {
           <button type="submit" disabled={busy} style={{ height: 50, borderRadius: 999, border: 0, background: '#f2a52b', color: '#0b1220', fontWeight: 800, fontSize: 16, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
             {busy ? (mode === 'signup' ? 'Creating your account…' : 'Signing in…') : (mode === 'signup' ? 'Create account' : 'Sign in')}
           </button>
-          {mode === 'signup' && <p style={{ margin: 0, fontSize: 13, color: 'rgba(243,237,225,.6)', lineHeight: 1.5 }}>Next you pick a companion, a time for the daily call and the number to call. By creating an account you agree to the <Link href="/terms" style={{ color: '#f2a52b' }}>terms</Link> and <Link href="/privacy" style={{ color: '#f2a52b' }}>privacy policy</Link>.</p>}
+          {mode === 'signup' && <p style={{ margin: 0, fontSize: 13, color: 'rgba(243,237,225,.6)', lineHeight: 1.5 }}>Next you pick your guide, a time for the daily call and the number to call. By creating an account you agree to the <Link href="/terms" style={{ color: '#f2a52b' }}>terms</Link> and <Link href="/privacy" style={{ color: '#f2a52b' }}>privacy policy</Link>.</p>}
         </form>
       </div>
     </main>

@@ -86,7 +86,7 @@ export const ONBOARDING_SECTIONS: Section[] = [
       { id: 'money', label: 'Money and work', emoji: '💸' },
       { id: 'screens', label: 'Screens and distractions', emoji: '📱' },
     ] },
-    { id: 'challenges', kind: 'multi', sensitive: true, title: 'Do you live with any of these?', subtitle: 'Optional. Only used to shape your plan, never shown in town or on calls.', skip: 'Prefer not to say', options: [
+    { id: 'challenges', kind: 'multi', sensitive: true, title: 'Do you live with any of these?', subtitle: 'Optional. Only used to shape your plan, never shown in the game or on calls.', skip: 'Prefer not to say', options: [
       { id: 'adhd', label: 'ADHD', sub: 'Attention-deficit/hyperactivity' },
       { id: 'burnout', label: 'Burnout' },
       { id: 'depression', label: 'Depression' },

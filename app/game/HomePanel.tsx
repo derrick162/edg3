@@ -232,7 +232,7 @@ export default function HomePanel({ avatarId, avatarName, firstName, inFlight, b
             <span style={{ display: 'flex', gap: 4 }}>
               <button type="button" className="btn-secondary" aria-label="Move up" style={{ padding: '6px 9px', fontSize: 13 }} disabled={saving || i <= 0} onClick={() => sw(i - 1)}>▲</button>
               <button type="button" className="btn-secondary" aria-label="Move down" style={{ padding: '6px 9px', fontSize: 13 }} disabled={saving || i >= planIds.length - 1} onClick={() => sw(i + 1)}>▼</button>
-              <button type="button" className="btn-secondary" aria-label="Remove from today" title={planIds.length <= 1 ? 'Keep at least one goal' : 'Remove'} style={{ padding: '6px 10px', fontSize: 13, color: 'var(--warning)' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>✕</button>
+              <button type="button" className="btn-secondary" aria-label="Remove from your list" title={planIds.length <= 1 ? 'Keep at least one goal' : 'Remove'} style={{ padding: '6px 10px', fontSize: 13, color: 'var(--warning)' }} disabled={saving || planIds.length <= 1} onClick={() => removeGoal(g.id)}>✕</button>
             </span>); })()
           : g.done ? <DoneMark />
             : g.kind === 'call' ? <button type="button" className={callingGoal === g.id && inFlight ? 'btn-primary' : 'btn-secondary'} style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }} disabled={busy || inFlight} title={inFlight && callingGoal !== g.id ? 'One call at a time' : undefined} onClick={() => { setCallingGoal(g.id); onCall(g.id); }}>{callingGoal === g.id && inFlight ? 'Calling…' : inFlight ? 'Line busy' : 'Call me'}</button>

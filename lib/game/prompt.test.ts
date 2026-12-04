@@ -150,7 +150,7 @@ describe('game call tuning (what the game passes into initiateCall; call-quality
     const o = tuningOverrides(t, { transcriber: { provider: 'deepgram' }, endCallPhrases: ['goodbye'] });
     expect(o.extra.startSpeakingPlan).toEqual({ waitSeconds: GAME_START_SPEAKING_WAIT_SECONDS, smartEndpointingPlan: { provider: 'livekit' } });
     expect(o.extra.voicemailDetection).toEqual({ provider: 'vapi' });
-    expect(o.extra.voicemailMessage).toMatch(/^Hey Derrick, it's Orbit\. Sounds like you're busy, and that's completely fine\. I was just calling for our usual chat\. .+ Talk soon\.$/);
+    expect(o.extra.voicemailMessage).toMatch(/^Hey Derrick, it's Orbit\. Sounds like you're busy, and that's completely fine\. I was just calling for a chat\. .+ Talk soon\.$/);
     expect(o.extra.voicemailMessage).not.toMatch(/tomorrow|call (you )?(back|again)/i);
     expect(o.transcriber).toBe(t.transcriber); expect(o.endCallPhrases).toEqual([...GAME_END_CALL_PHRASES]);
     expect(o.messagePlan).toEqual({ idleMessages: gameIdleLines('Derrick'), idleTimeoutSeconds: GAME_IDLE_TIMEOUT_SECONDS, idleMessageMaxSpokenCount: 2 });

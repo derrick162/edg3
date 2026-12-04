@@ -7,7 +7,7 @@
  * Before this, a call that reached voicemail either talked to the menu ("I think there's been a mix up", "your phone
  * might be doing something weird", recorded on Derrick's voicemail on 2026-12-03) or, once detection was on, left only
  * "I'll call again tomorrow." Now the message is built fresh when the call is placed: busy is completely fine, she was
- * calling for your usual chat, then one warm line drawn lightly from the last conversation (Haiku, a few seconds at
+ * calling for a chat, then one warm line drawn lightly from the last conversation (Haiku, a few seconds at
  * most) or, without one, a kind line of its own. No guilt, no promise to call back, short enough to fit any mailbox.
  */
 import { whenSaid, dayAwareRule } from './dayAware';
@@ -34,7 +34,7 @@ export const VOICEMAIL_FALLBACK_LINES: readonly string[] = [
 
 /** Pure: the full message she leaves. `line` is one sentence or two of her own. */
 export function composeVoicemail(firstName: string, avatarName: string, line: string): string {
-  return `Hey ${firstName}, it's ${avatarName}. Sounds like you're busy, and that's completely fine. I was just calling for our usual chat. ${line.trim()} Talk soon.`;
+  return `Hey ${firstName}, it's ${avatarName}. Sounds like you're busy, and that's completely fine. I was just calling for a chat. ${line.trim()} Talk soon.`;
 }
 
 /** Pure: tidy a model line, or null when it is unusable (empty, too long, a promise, a mention of missing the call). */

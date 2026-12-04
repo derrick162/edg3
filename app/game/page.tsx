@@ -134,7 +134,7 @@ export default function GamePage() {
     const hour = new Date().getHours(); const isNight = hour >= 20 || hour < 6;
     // say what changed: the sky (weather talk), else something new waiting in town
     const sky = state?.sky && state.sky.callId === newest.id ? state.sky.mood : null;
-    const line = sky ? skyMoodLine(sky, isNight) : (state?.undiscovered ?? 0) > 0 ? place('Something is different in town. Go and have a look.', 'Something arrived for you. Have a look.') : `${p.avatarName} is glad you called.`;
+    const line = sky && !ROOM_MODE ? skyMoodLine(sky, isNight) : (state?.undiscovered ?? 0) > 0 ? place('Something is different in town. Go and have a look.', 'Something arrived for you. Have a look.') : `${p.avatarName} is glad you called.`;
     setAfterCall({ from, to, shown: from, line, name: p.avatarName });
     if (ROOM_MODE) setFoldKey(k => k + 1);   // the room behind the after-call screen: sheet folded, what arrived in view
     // the chime needs the browser's audio; if it is still locked, play it on the first tap
@@ -220,6 +220,7 @@ export default function GamePage() {
     let seen = false; try { seen = localStorage.getItem('zo-garden-noticed') === '1'; } catch { /* private mode */ }
     if (seen) return;
     gardenNoticedRef.current = true; try { localStorage.setItem('zo-garden-noticed', '1'); } catch { /* ignore */ }
+    if (ROOM_MODE) return;   // the garden is part of the parked town
     showToast('Your garden is ready to plant, just left of your front door. Walk over and press E.', 9000);
   }, [garden, showToast]);
   const goToGarden = () => { setPanel('none'); if (garden) setNavTarget({ tile: garden.tile }); if (soundOn) playUi('blip'); };
@@ -275,10 +276,11 @@ export default function GamePage() {
   const townItems2d = useMemo<CanvasTownItem[]>(() => state?.mailbox?.visible ? [...allTownItems, { id: MAILBOX_ITEM_ID, itemId: 'mailbox', name: 'Your mailbox', x: state.mailbox.tile.x, y: state.mailbox.tile.y, sprite: 'mailbox' as ObjectSprite, discovered: !state.mailbox.flagUp }] : allTownItems, [allTownItems, state?.mailbox]);
   // a letter arrived since the last look: say so once
   const flagRef = useRef<boolean | null>(null);
+  const resetupRef = useRef(false);   // Settings, Change call time: an onboarded player going back through Setup (no questions follow)
   useEffect(() => {
     if (!state) return;
     const up = !!state.mailbox?.flagUp; const prev = flagRef.current; flagRef.current = up;
-    if (prev === false && up) showToast('Something is waiting in the mailbox by your front door.', 8000);
+    if (prev === false && up && !ROOM_MODE) showToast('Something is waiting in the mailbox by your front door.', 8000);
   }, [state, showToast]);
   const openMailbox = useCallback(() => { if (!state?.mailbox?.visible) return; setDoorMode('mailbox'); setPanel('door'); if (soundOn) playUi('open'); }, [state?.mailbox?.visible, soundOn]);
   // Found town items leave the lawn in batches of three (server rule, `assignStorage`) and live here instead.
@@ -485,7 +487,7 @@ export default function GamePage() {
   // ── render ──
   if (error) return <Shell><p style={{ color: 'var(--danger)' }}>{error}</p></Shell>;
   if (!state) return <Shell><p style={{ color: 'var(--muted)' }}>{place('Loading your town…', 'Loading your room…')}</p></Shell>;
-  if (!state.player) return <Setup hasPhone={state.hasPhone} firstName={state.firstName} onDone={() => { showToast(place('Your town is ready. Walk around, then wait for the call.', 'All set. A few quick questions next, then your room.')); void load(true); }} />;
+  if (!state.player) return <Setup hasPhone={state.hasPhone} firstName={state.firstName} onDone={() => { showToast(place('Your town is ready. Walk around, then wait for the call.', resetupRef.current ? 'All set. Your call time is saved.' : 'All set. A few quick questions next, then your room.')); void load(true); }} />;
 
   // after the welcome questions the player lands in Home (the room + today's goals + the first-steps note), not the open town
   if (!state.player.onboarded) return <Onboarding avatarId={state.player.avatarId} avatarName={state.player.avatarName} firstName={state.firstName} onDone={() => { setPanel('home'); void load(false); }} />;
@@ -647,7 +649,7 @@ export default function GamePage() {
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={card.kind === 'item' ? 96 : 56} /></div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : place('New in town', 'New in your room')}</div>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>{card.kind === 'avatar' ? `New for ${avatarName}` : card.kind === 'ambient' ? 'New in the air' : place('New in town', `For ${avatarName}`)}</div>
               <h2 style={{ margin: '2px 0 6px', fontSize: 20 }}>{card.name}</h2>
               {/* a planet item answers "why did I get this" in one line (its earning rule), then the player's own words when a call earned it */}
               {card.because && <p style={{ margin: '0 0 6px', color: 'var(--z3-energy)', fontWeight: 600 }}>{card.because}</p>}
@@ -833,12 +835,12 @@ export default function GamePage() {
       {/* settings */}
       {panel === 'settings' && (
         <Modal onClose={() => setPanel('none')} title="Settings">
-          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, in your own words. {place('Your town changes after each answer.', 'Your room changes after each answer.')} Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
+          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}). One question, in your own words. {place('Your town changes after each answer.', `Some calls bring ${avatarName} something new.`)} Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             {state.player.active
               ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}><Label icon={ICON.pause} size={16}>Pause daily calls</Label></button>
               : <button type="button" className="btn-primary" onClick={() => setActive(true)}><Label icon={ICON.play} size={16}>Resume daily calls</Label></button>}
-            <button type="button" className="btn-secondary" onClick={() => { setState(s => s ? { ...s, player: null } : s); }}>{place('Change companion or time', 'Change call time')}</button>
+            <button type="button" className="btn-secondary" onClick={() => { resetupRef.current = true; setState(s => s ? { ...s, player: null } : s); }}>{place('Change companion or time', 'Change call time')}</button>
             <button type="button" className="btn-secondary" onClick={async () => { try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared server-side; fall through */ } router.push('/game/join?mode=signin'); }}>Sign out</button>
           </div>
           {ROOM_MODE && (
@@ -854,7 +856,7 @@ export default function GamePage() {
                       <Icon src={on ? ICON.checkDone : ICON.soundOn} size={20} />
                       <span style={{ flex: 1 }}><span style={{ fontWeight: 600, fontSize: 14 }}>{t.title}</span>
                         {!open && <span style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Opens on day 3, or at 15 energy</span>}
-                        {on && <span style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Playing in your room</span>}</span>
+                        {on && <span style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>{soundOn ? 'Playing in your room' : 'Plays when sound is on'}</span>}</span>
                     </button>
                   );
                 })}

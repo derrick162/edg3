@@ -62,7 +62,7 @@ export function CallsPanel({ onClose, avatarName }: { onClose: () => void; avata
   const statusLabel = (s: CallRow['status']) => s === 'answered' ? 'Answered' : s === 'missed' ? 'Missed' : s === 'failed' ? 'Did not connect' : 'Calling…';
   return (
     <Sheet onClose={onClose} title={<Label icon={ICON.calls}>Calls with {avatarName}</Label>}>
-      <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Every call, newest first. Tap one to read it back; calls from now on also keep the audio. Only you can see these.</p>
+      <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 13 }}>Your recent calls, newest first. Tap one to read it back; calls from now on also keep the audio. Only you can see these.</p>
       {error && <p style={{ color: 'var(--warning)', fontSize: 13 }}>{error}</p>}
       {rows && rows.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>No calls yet.</p>}
       {rows?.map(c => (

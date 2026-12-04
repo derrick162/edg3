@@ -172,9 +172,9 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   if (!user) throw new GameCallError('User not found', 'no_user');
   const player = gameQueries.getPlayer(userId);
   if (!player) throw new GameCallError('Set up your companion and call time first.', 'no_player');
-  if (!player.active) throw new GameCallError('Game calls are paused — turn them back on in the game.', 'paused');
+  if (!player.active) throw new GameCallError('Daily calls are paused. Turn them back on in Settings.', 'paused');
   if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so your companion can call you.', 'no_phone');
-  if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already in progress — give it a moment.', 'already_calling');
+  if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already on its way. Give it a moment.', 'already_calling');
 
   const timezone = effectiveTimezone(user);
   const callDate = todayInTz(timezone);
@@ -240,7 +240,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
     gameQueries.setCallStatus(gameCallId, 'failed');
     gameQueries.recordEvent(userId, 'call_failed', { trigger });
     const msg = String(err instanceof Error ? err.message : err);
-    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are — your companion doesn't call that early.", 'quiet_hours');
+    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are, and calls never come that early.", 'quiet_hours');
     throw new GameCallError('Could not reach the calling service. Please try again in a moment.', 'vapi_error');
   }
 }
