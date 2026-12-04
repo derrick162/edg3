@@ -59,7 +59,9 @@ describe('game prompt', () => {
     expect(words(buildGameOpener(base)) - words(base.question)).toBeLessThanOrEqual(9);
     // yesterday still reaches her, as context for one clause mid-call in her own words
     const p = buildGameSystemPrompt(base);
-    expect(p).toContain('YESTERDAY: Derrick told you about "making music with your old band"');
+    expect(p).toContain('LAST CALL (yesterday): Derrick told you about "making music with your old band"');
+    expect(p).toContain('"tomorrow" said yesterday means today');
+    expect(buildGameSystemPrompt({ ...base, previousEchoWhen: '3 days ago (Monday, November 30)' })).toContain('LAST CALL (3 days ago (Monday, November 30))');
     expect(p).toMatch(/never read it out as written, and never open the call with it/);
   });
   it('turns are short, one question each, follow-ups quote their words, no coaching, no promises (call-quality pass 2026-12-03)', () => {
