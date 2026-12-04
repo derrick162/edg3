@@ -51,23 +51,34 @@ On the very last line, write BUTTON: followed by two to four words ${firstName} 
  * shelter; the item is something she now has for going out there. The note is about what she can do with it, tied to what
  * the player did or said, never about where it stands in the room.
  */
+/** What each group of items does for her (Derrick, 2026-12-03: every item is for the guide; a connect item lets her meet others). */
+export const PLANET_GROUP_SENSE: Record<PlanetItem['group'], string> = {
+  explore: 'it lets you go further out and see more of this planet',
+  strength: 'it keeps you strong and steady out there',
+  connect: 'it helps you meet the others who live on this planet and spend time with them',
+};
+/** The card's reply button for a planet item: fixed and plain (a model-written label read "Tell him I called"). */
+export const PLANET_REPLY: Record<PlanetItem['group'], string> = { explore: 'Go and explore', strength: 'Proud of you', connect: 'Go say hello' };
+
 export function buildPlanetReflectionPrompt(firstName: string, avatarName: string, item: PlanetItem, note: string | null, persona = ''): { system: string; user: string } {
-  const system = `You are ${avatarName}, ${firstName}'s guide. You have just landed on a new planet: a calm coast, a quiet room by the sea as your first shelter, and everything beyond it still unexplored. What ${firstName} does and says in their real life gives you what you need to go out there.${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items as items, points, mechanics, "unlocking" or "earning". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
-  const why = note ? `It came from what ${firstName} said on the last call: "${note}".` : `It came from something ${firstName} did: ${item.because.replace(/^Because you /, 'they ').replace(/\.$/, '')}.`;
-  const user = `You now have a ${item.name.toLowerCase()}. ${item.does} ${why}
-Say what this lets you do out there now, in your own words, as if you are looking out of the window and picturing it. Open casually, like a friend bringing it back up: ${note ? `"Hey, you said" and then ${firstName}'s own words, lightly, in your voice (not a formal quote)` : `name what ${firstName} did, lightly, in your voice`}. Then one line on what you can now do or reach on this planet because of it, and end with one gentle thought or question ${firstName} can carry into today. Do not describe where the thing is in the room.
-On the very last line, write BUTTON: followed by two to four words ${firstName} might say back to you after hearing this (for example "Go and see", "I needed that", "Okay, I will try"), no quotes.`;
+  const system = `You are ${avatarName}, ${firstName}'s guide. You landed alone on a new planet: a calm coast, a quiet room by the sea as your first shelter, and everything beyond it still unexplored, with others living out there you have not met yet. What ${firstName} does and says in their real life gives you the things you need out there: to explore, to get stronger, and to meet the others. Every one of those things is yours, for your life on this planet, not ${firstName}'s.${persona ? ` ${persona}` : ''} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items as items, points, mechanics, "unlocking" or "earning". Never give advice lists. 2 to 3 short sentences, at most 60 words, plain spoken English, no dashes.`;
+  const why = note ? `It came from what ${firstName} said on the last call: "${note}". Those are their exact words and may be cut off where they end in "…": never guess the rest, never add a feeling or a meaning they did not say.` : `It came from something ${firstName} did. Their card says, speaking to them: "${item.because}" (so "you" there means ${firstName}, and "her" means you, ${avatarName}). Say it back to them in your own voice: "you ... me", for example "you told me about someone you love".`;
+  const user = `You now have a ${item.name.toLowerCase()}. ${item.does} For you, ${PLANET_GROUP_SENSE[item.group]}. ${why}
+Open casually, like a friend bringing it back up: ${note ? `"Hey, you said" and then what ${firstName} said, lightly and accurately, in your voice (not a formal quote)` : `name what ${firstName} did, lightly, in your voice`}, and thank them in a few words for what it gave you. Then say what YOU can now do out there because of it, in the first person: "Now I can..." or "Now when..., I can...". Never say "you can" about what the thing lets you do; it is yours, not theirs. End with one short warm thought for ${firstName}'s day, not a question about their life. Do not describe where the thing is in the room.`;
   return { system, user };
 }
 
 export function fallbackPlanetReflection(firstName: string, item: PlanetItem, note: string | null): string {
   const why = note ? `You said "${note}", and that gave me this.` : `${item.because} That gave me this.`;
-  return `I have a ${item.name.toLowerCase()} now, ${firstName}. ${why} ${item.does} The coast is a little less far away today. What would you like me to look for out there?`;
+  return `I have a ${item.name.toLowerCase()} now, ${firstName}. ${why} ${item.does} The coast is a little less far away today. Thank you.`;
 }
 
 /** The reflection column holds the spoken text and, after this marker, the button label the player answers with. */
 const BUTTON_MARK = '\n§BUTTON§';
+/** A planet item's note written with the first-person prompt (2026-12-03); older ones are written again on next open. */
+const PLANET_NOTE_V2 = '\n§p2§';
 export function splitReflection(stored: string): { text: string; button: string | null } {
+  stored = stored.replace(PLANET_NOTE_V2, '');
   const i = stored.indexOf(BUTTON_MARK);
   return i < 0 ? { text: stored, button: null } : { text: stored.slice(0, i), button: stored.slice(i + BUTTON_MARK.length).trim() || null };
 }
@@ -100,8 +111,12 @@ export async function reflectionFor(userId: number, itemRowId: number, reflect: 
 async function reflectionOnce(userId: number, itemRowId: number, reflect: Reflector): Promise<{ text: string; button: string | null; cached: boolean } | null> {
   const row = gameQueries.getItemRow(userId, itemRowId);
   if (!row) return null;
+  const planetRow = planetItemById(row.item_id);
+  // a planet item's note from before the first-person prompt ("you can actually sit with them") is written again once
+  if (row.reflection && planetRow && !row.reflection.includes(PLANET_NOTE_V2)) { gameQueries.setItemReflection(userId, itemRowId, null); gameQueries.setItemVoice(userId, itemRowId, null); row.reflection = null; }
   if (row.reflection) {
     const saved = splitReflection(row.reflection);
+    if (planetRow) return { text: saved.text, button: PLANET_REPLY[planetRow.group], cached: true };
     // repair an older reflection that was chopped mid-word: end it at its last full sentence, and drop the clip of
     // the chopped version so the voice is made again from the repaired text
     const fixed = trimToSentence(saved.text);
@@ -122,8 +137,12 @@ async function reflectionOnce(userId: number, itemRowId: number, reflect: Reflec
       const { system, user: u } = planet ? buildPlanetReflectionPrompt(firstName, avatarName, planet, row.note, companionPersona(player?.avatar_id)) : buildReflectionPrompt(firstName, avatarName, item, companionPersona(player?.avatar_id));
       const parsed = parseReflectionReply(await reflect(system, u));
       const out = parsed.text.replace(/\s*—\s*/g, ', ').replace(/\s*–\s*/g, ', ').replace(/ {2,}/g, ' ');
-      if (out.length > 20) { text = trimToSentence(out); button = parsed.button; }
+      if (out.length > 20) { text = trimToSentence(out); button = planet ? null : parsed.button; }
     } catch (e) { console.warn('[game] reflection failed:', e instanceof Error ? e.message : e); }
+  }
+  if (planet) {
+    gameQueries.setItemReflection(userId, itemRowId, `${text}${PLANET_NOTE_V2}`);
+    return { text, button: PLANET_REPLY[planet.group], cached: false };
   }
   gameQueries.setItemReflection(userId, itemRowId, button ? `${text}${BUTTON_MARK}${button}` : text);
   return { text, button, cached: false };

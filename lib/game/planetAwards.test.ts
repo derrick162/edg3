@@ -96,21 +96,29 @@ describe('goals, reflections and totals in the room', () => {
     briefingQueries.markGame(Number(b.lastInsertRowid)); gameQueries.linkCallBriefing(gameCallId, Number(b.lastInsertRowid));
     const r = await applyGameCallOutcome(Number(b.lastInsertRowid), 'User: work was long but fine, nothing special', true, offline);
     expect(r.item).toBeNull(); // no theme item for that answer
-    expect(r.earned).toEqual(['field-lantern', 'breathing-stone']); // night + calm tabs
+    expect(r.earned).toEqual(['field-lantern']); // one item per call (night tab first; calm waits)
+    const open = (slug: string) => gameQueries.markDiscovered(1, gameQueries.listItems(1).find(i => i.item_id === slug)!.id);
+    expect(awardPlanetItems(1).earned).toEqual([]); // nothing more while the lantern waits to be opened
+    open('field-lantern');
+    expect(awardPlanetItems(1).earned).toEqual(['breathing-stone']);
+    open('breathing-stone');
     gameQueries.addEnergy(1, 25);
     expect(awardPlanetItems(1).earned).toEqual(['wrist-gauge']);
   });
-  it('hands out at most two non-call items per pass, so a long-time player sees them trickle in', () => {
+  it('hands out one item a pass, and none while one waits to be opened, so a long-time player sees them trickle in', () => {
     gameQueries.addEnergy(1, 30);
     for (let d = 1; d <= 10; d++) gameQueries.logGoal(1, `2026-11-${String(d).padStart(2, '0')}`, 'squats', 'check', null);
     doorQueries.createInvite(1, 'hash', 'tok', 'Sam', '2026-12-10T00:00:00Z', null);
     const snap = snapshotFor(1);
     expect(snap.energy).toBe(30); expect(snap.invites).toBe(1); expect(snap.goalLog).toHaveLength(10);
-    const first = awardPlanetItems(1).earned;
-    expect(first).toHaveLength(AWARDS_PER_PASS);
-    const second = awardPlanetItems(1).earned;
-    expect([...first, ...second].sort()).toEqual(['dune-boots', 'message-bottle', 'training-band', 'wrist-gauge']);
-    expect(awardPlanetItems(1).earned).toEqual([]);
+    expect(AWARDS_PER_PASS).toBe(1);
+    const got: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const e = awardPlanetItems(1).earned; expect(e.length).toBeLessThanOrEqual(1);
+      expect(awardPlanetItems(1).earned).toEqual([]); // waiting: nothing more
+      for (const slug of e) { got.push(slug); gameQueries.markDiscovered(1, gameQueries.listItems(1).find(x => x.item_id === slug)!.id); }
+    }
+    expect(got.sort()).toEqual(['dune-boots', 'message-bottle', 'training-band', 'wrist-gauge']);
   });
 });
 
@@ -125,11 +133,26 @@ describe('old rows keep rendering beside the new items', () => {
     expect(s.items[0]).toMatchObject({ name: 'Picnic table', sprite: 'picnicTable', x: 12, y: 15 });
     const map = s.items[2];
     const seen: string[] = [];
-    const ref = await reflectionFor(1, map.id, async (system, user) => { seen.push(system, user); return 'Hey, you said Lisbon. I can see the coast filling in now.\nBUTTON: Go and see'; });
-    expect(ref).toMatchObject({ text: 'Hey, you said Lisbon. I can see the coast filling in now.', button: 'Go and see' });
-    expect(seen.join('\n')).toMatch(/landed on a new planet/);
+    const ref = await reflectionFor(1, map.id, async (system, user) => { seen.push(system, user); return 'Hey, you said Lisbon. Now I can find my way along the coast.'; });
+    expect(ref).toMatchObject({ text: 'Hey, you said Lisbon. Now I can find my way along the coast.', button: 'Go and explore' }); // a fixed, plain reply
+    expect(seen.join('\n')).toMatch(/Every one of those things is yours/);
+    expect(seen.join('\n')).toMatch(/Never say "you can"/);
+    expect(seen.join('\n')).not.toMatch(/BUTTON:/);
+    // reopened: the same note and the same button, no second model call
+    expect(await reflectionFor(1, map.id, async () => { throw new Error('should not run'); })).toMatchObject({ text: 'Hey, you said Lisbon. Now I can find my way along the coast.', button: 'Go and explore', cached: true });
+    expect(seen.join('\n')).toMatch(/landed alone on a new planet/);
     expect(seen.join('\n')).toMatch(/tide map/);
     expect(seen.join('\n')).not.toMatch(/\btown\b/);
+  });
+  it('a note from before the first-person prompt is written again once; a connect item replies "Go say hello"; cut-off words are never guessed', async () => {
+    gameQueries.addItem(1, null, 'town', 'two-cup-kettle', PLANET_THEME_ID, "Dad's been in hospital two months, now he can walk, but it's keeping me…");
+    const id = gameQueries.listItems(1)[0].id;
+    gameQueries.setItemReflection(1, id, 'Now when someone shows up at the door, you can actually sit with them.\n§BUTTON§Tell him I called');
+    const seen: string[] = [];
+    const r = await reflectionFor(1, id, async (system, user) => { seen.push(system, user); return 'Hey, you said your dad can walk again. Thank you for that. Now when someone knocks, I can sit with them over tea.'; });
+    expect(r).toMatchObject({ text: expect.stringMatching(/I can sit with them/), button: 'Go say hello', cached: false });
+    expect(seen.join('\n')).toMatch(/meet the others who live on this planet/);
+    expect(seen.join('\n')).toMatch(/never guess the rest/);
   });
   it('a planet item\'s fallback note needs no model and never names the room\'s layout', async () => {
     gameQueries.addItem(1, null, 'town', 'rope-and-clip', PLANET_THEME_ID, null);

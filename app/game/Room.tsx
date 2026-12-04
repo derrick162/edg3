@@ -94,6 +94,13 @@ export default function Room(p: RoomProps) {
   // a planet item earned by a goal, a reflection or a streak is not "from your call"
   const fromCall = !first || first.kind !== 'item' || first.fromCall !== false;
   const above = sheetH + 12;
+  // "Your 36 energy brings her home 6 hours sooner." / "Every energy point brings her home 10 minutes sooner."
+  const soonerLine = (min: number, energy: number) => {
+    if (min <= 0 || energy <= 0) return 'Every energy point brings her home 10 minutes sooner.';
+    const h = Math.floor(min / 60), m = min % 60;
+    const t = h && m ? `${h} hour${h === 1 ? '' : 's'} ${m} minutes` : h ? `${h} hour${h === 1 ? '' : 's'}` : `${m} minutes`;
+    return `Your ${energy} energy brings her home ${t} sooner.`;
+  };
   // Adventures: while she is out, the room shows her walking the shore instead of the chair, and the window stays shut
   const adv = p.adventure ?? null;
   const away = adv?.status === 'out';
@@ -179,8 +186,8 @@ export default function Room(p: RoomProps) {
           <div style={{ ...glass, padding: '10px 14px', borderRadius: 14, fontSize: 14, lineHeight: 1.4, display: 'flex', alignItems: 'center', gap: 10 }} aria-live="polite">
             <Icon src={ICON.adventure} size={28} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700 }}>{p.avatarName} is out: {adv!.current!.title.toLowerCase()}.</div>
-              {backLabel && <div style={{ fontSize: 12, opacity: 0.75 }}>Back around {backLabel}.</div>}
+              <div style={{ fontWeight: 700 }}>{p.avatarName} is walking the coast, {adv!.current!.away}.</div>
+              {backLabel && <div style={{ fontSize: 12, opacity: 0.8 }}>Back around {backLabel}. {soonerLine(adv!.current!.soonerMinutes, p.energy)}</div>}
             </div>
           </div>
         )}

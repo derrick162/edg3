@@ -4051,8 +4051,9 @@ export const gameQueries = {
     const r = getDb().prepare('SELECT id, user_id, game_call_id, kind, item_id, theme_id, note, applied_at, discovered_at, reflection FROM game_world_items WHERE id = ? AND user_id = ?').get(id, userId) as GameWorldItem | undefined;
     return r ? { ...r, note: safeDecryptNullable(r.note, 'game_world_items.note'), reflection: safeDecryptNullable(r.reflection, 'game_world_items.reflection') } : undefined;
   },
-  setItemReflection: (userId: number, id: number, text: string): void => {
-    getDb().prepare('UPDATE game_world_items SET reflection = ? WHERE id = ? AND user_id = ?').run(encryptField(text), id, userId);
+  /** null clears it (the note is written again on the next open) */
+  setItemReflection: (userId: number, id: number, text: string | null): void => {
+    getDb().prepare('UPDATE game_world_items SET reflection = ? WHERE id = ? AND user_id = ?').run(text == null ? null : encryptField(text), id, userId);
   },
   getItemVoice: (userId: number, id: number): Buffer | undefined => {
     const r = getDb().prepare('SELECT voice FROM game_world_items WHERE id = ? AND user_id = ?').get(id, userId) as { voice: Buffer | null } | undefined;

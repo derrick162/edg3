@@ -5,8 +5,10 @@
  * ticked, a reflection finished, the welcome gift opened (energy), a friend invited. It builds a snapshot of the player,
  * asks the rules which unowned items are due, and writes them as world items (INSERT OR IGNORE per user and item, so each
  * is earned once however often this runs). New items arrive as the same quiet card the call items use (undiscovered rows).
- * Totals and streaks that a player reached before this shipped are honoured, two items per pass, so a long-time player
- * sees them trickle in over a few days rather than all at once.
+ * One new item a pass at most (Derrick, 2026-12-03: three items after one call was "way too much"): after a call, the
+ * call's own item if it earned one, else the next item the player's goals and reflections have earned. Between calls, a
+ * pass adds nothing while an item is still waiting to be opened, so they arrive one at a time; totals and streaks reached
+ * earlier trickle in that way over a few days.
  */
 import { gameQueries, doorQueries } from '../db';
 import { planetItemById, PLANET_THEME_ID } from './catalog';
@@ -14,8 +16,8 @@ import { dueItems, pickCallItem, type PlayerSnapshot } from './items';
 import { planGoalsFor, todayFor } from './goals';
 import { daysTogether } from './milestones';
 
-/** How many non-call items one pass may give (the rest come on the next tick). */
-export const AWARDS_PER_PASS = 2;
+/** New items one pass may give, the call's own included (the rest come on later passes). */
+export const AWARDS_PER_PASS = 1;
 
 export function snapshotFor(userId: number): PlayerSnapshot {
   return {
@@ -44,8 +46,11 @@ export function awardPlanetItems(userId: number, call?: CallContext): AwardResul
   if (call) {
     const pick = pickCallItem(call.themeId, call.answer, owned, call.modelItem);
     if (pick && gameQueries.addItem(userId, call.id, 'town', pick, PLANET_THEME_ID, call.echo) !== null) { callItem = pick; earned.push(pick); owned.add(pick); }
+  } else if (gameQueries.listItems(userId).some(i => !i.discovered_at && !!planetItemById(i.item_id))) {
+    // one waiting at a time between calls: the next one comes once this one is opened
+    return { callItem: null, earned: [] };
   }
-  for (const id of dueItems(snapshotFor(userId), owned).slice(0, AWARDS_PER_PASS)) {
+  for (const id of dueItems(snapshotFor(userId), owned).slice(0, Math.max(0, AWARDS_PER_PASS - earned.length))) {
     if (gameQueries.addItem(userId, call?.id ?? null, 'town', id, PLANET_THEME_ID, null) !== null) { earned.push(id); owned.add(id); }
   }
   if (earned.length) gameQueries.recordEvent(userId, 'planet_item_earned', { items: earned.join(','), fromCall: !!call });

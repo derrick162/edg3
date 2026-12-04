@@ -415,7 +415,8 @@ export default function GamePage() {
   const openCardId = useRef<number | null>(null);
   const openCard = useCallback((item: WorldStateItem) => {
     openCardId.current = item.id;
-    setCard(item); setPanel('none');
+    // the guide's screen stays open under a card opened from Your items (Derrick, 2026-12-03); anything else closes
+    setCard(item); setPanel(p => (ROOM_MODE && p === 'guide' ? p : 'none'));
     setReflection(null);
     if (item.kind !== 'avatar' && item.id < 1_000_000) {
       setReflectionLoading(true);
@@ -427,7 +428,12 @@ export default function GamePage() {
     void discover(item);
   }, [soundOn, discover]);
 
-  const closeCard = () => { openCardId.current = null; setCard(null); setVisitItemId(null); stopVoice(); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
+  // the first item closed (Derrick, 2026-12-03): show where items live, once per device
+  const [itemsHint, setItemsHint] = useState(false);
+  const dismissItemsHint = (open: boolean) => { setItemsHint(false); try { localStorage.setItem('z3-items-hint', '1'); } catch { /* shows again next time */ } if (open) setPanel('guide'); };
+  const closeCard = () => {
+    if (ROOM_MODE && card?.kind === 'item' && panel !== 'guide') { let seen = false; try { seen = localStorage.getItem('z3-items-hint') === '1'; } catch { /* private mode */ } if (!seen) setItemsHint(true); }
+    openCardId.current = null; setCard(null); setVisitItemId(null); stopVoice(); loopStopRef.current?.(); loopStopRef.current = null; if (soundOn) playUi('close'); };
   /** Storage → Look: bring the item back to where it stood, walk the companion there, then open its card (with the voice). */
   const lookAtStored = (item: WorldStateItem) => {
     setPanel('none');
@@ -618,6 +624,8 @@ export default function GamePage() {
           extra={reflection?.id === card.id && reflection.voiceUrl ? <button type="button" onClick={() => speak(reflection.text, reflection.voiceUrl)} style={{ marginTop: 8, background: 'none', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, color: '#e3e9ff', padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>🔊 Hear {avatarName} again</button> : null} />
       )}
       {card && (renderer !== '3d' || ROOM_MODE) && (
+        // above the guide's screen (an item opened from Your items closes back to that screen, not the room)
+        <div style={{ position: 'absolute', inset: 0, zIndex: 25 }}>
         <Modal onClose={closeCard} align="center">
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <div style={{ fontSize: 34, lineHeight: 1 }}><ItemIcon item={card} size={card.kind === 'item' ? 96 : 56} /></div>
@@ -639,6 +647,7 @@ export default function GamePage() {
             <button type="button" className="btn-primary" onClick={closeCard} style={{ maxWidth: '100%', whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{reflection?.id === card.id && reflection.button ? reflection.button : 'Nice'}</button>
           </div>
         </Modal>
+        </div>
       )}
 
       {/* what's new panel */}
@@ -668,11 +677,24 @@ export default function GamePage() {
           }} />
       )}
       {panel === 'calls' && <CallsPanel onClose={() => setPanel('none')} avatarName={avatarName} />}
-      {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} items={state.items ?? []} onOpenItem={(it) => { setPanel('none'); openCard(it); }} onClose={() => setPanel('none')} />}
+      {panel === 'guide' && <GuideScreen firstName={state.firstName} avatarName={avatarName} items={state.items ?? []} onOpenItem={(it) => openCard(it)} onClose={() => setPanel('none')} />}
       {panel === 'adventure' && state.adventure?.current && (
         <AdventureScreen name={avatarName} title={state.adventure.current.title} soundOn={soundOn}
           onEnergy={(gained) => { if (gained > 0 && soundOn) playUi('energy'); }}
           onClose={() => { setPanel('none'); void load(false); if (soundOn) playUi('close'); }} />
+      )}
+      {itemsHint && ROOM_MODE && panel === 'none' && !card && (
+        <div role="dialog" aria-label="Where your items are" style={{ position: 'absolute', top: 58, left: 10, zIndex: 15, width: 'min(300px, calc(100% - 20px))' }}>
+          <div style={{ marginLeft: 26, width: 0, height: 0, borderLeft: '9px solid transparent', borderRight: '9px solid transparent', borderBottom: '9px solid rgba(20,22,34,0.96)' }} />
+          <div style={{ background: 'rgba(20,22,34,0.96)', border: '1px solid var(--z3-energy-border)', borderRadius: 14, padding: '12px 14px', color: '#f3ecdf', boxShadow: '0 10px 30px rgba(0,0,0,0.45)' }}>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{avatarName} keeps everything you give her.</div>
+            <div style={{ fontSize: 14, opacity: 0.85, lineHeight: 1.4 }}>Tap her name up here any time to see Your items, and what each one lets her do.</div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn-secondary" style={{ padding: '7px 12px', fontSize: 13 }} onClick={() => dismissItemsHint(false)}>Got it</button>
+              <button type="button" className="btn-primary" style={{ padding: '7px 12px', fontSize: 13 }} onClick={() => dismissItemsHint(true)}>Show me</button>
+            </div>
+          </div>
+        </div>
       )}
       {panel === 'addGoal' && <AddGoalScreen onClose={() => setPanel('none')} onSaved={(added) => { setPanel('none'); setHomeKey(k => k + 1); if (soundOn) playUi('blip'); showToast(added ? 'Added to today\'s goals.' : 'Saved under All goals, Mine. Your list is full for today.'); }} />}
       {gardenCard === 'plant' && (

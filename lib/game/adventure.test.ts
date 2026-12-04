@@ -74,6 +74,25 @@ describe('going out', () => {
   });
 });
 
+describe('energy brings her home sooner', () => {
+  it('takes 10 minutes off per point, counted live, never under an hour', () => {
+    ageAccount(3);
+    const now = new Date('2026-12-03T15:00:00Z');
+    expect(startAdventure(1, () => 0, now).ok).toBe(true);
+    expect(adventureStateFor(1, now).current).toMatchObject({ endsAt: '2026-12-03T23:00:00Z', soonerMinutes: 0 });
+    gameQueries.addEnergy(1, 36); // 6 hours sooner: back at 17:00
+    expect(adventureStateFor(1, now).current).toMatchObject({ endsAt: '2026-12-03T17:00:00Z', soonerMinutes: 360 });
+    expect(adventureStateFor(1, new Date('2026-12-03T16:59:00Z')).status).toBe('out');
+    expect(adventureStateFor(1, new Date('2026-12-03T17:00:00Z')).status).toBe('back');
+    gameQueries.addEnergy(1, 100); // floor: an hour
+    expect(adventureStateFor(1, now).current).toMatchObject({ endsAt: '2026-12-03T16:00:00Z', soonerMinutes: 420 });
+    expect(adv.effectiveEndsAt('2026-12-03T15:00:00Z', '2026-12-03T15:01:00Z', 50).toISOString()).toBe('2026-12-03T15:01:00.000Z'); // a dev trip shorter than an hour stays as is
+  });
+  it('every adventure says where she is walking to along the coast, in plain words', () => {
+    for (const t of ADVENTURE_TYPES) { expect(t.away.length).toBeGreaterThan(10); expect(t.away).not.toMatch(/[—–;]/); expect(t.away).not.toMatch(/^[A-Z]/); }
+  });
+});
+
 describe('the story', () => {
   it('is not told while she is out', async () => {
     ageAccount(3);

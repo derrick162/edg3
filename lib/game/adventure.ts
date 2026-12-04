@@ -19,26 +19,37 @@ export const ADVENTURE_HOURS = 8;
 export const ADVENTURE_GOAL_PREFIX = 'adventure:';
 export type StoryLength = 'short' | 'full';
 
-export interface AdventureType { id: string; /** "the glowing forest" (after "back from") */ label: string; /** the button and card: "Exploring a glowing forest" */ title: string; /** what the day out is like, for the story */ scene: string; /** the kind of insight it tends to carry */ leans: string }
+export interface AdventureType { id: string; /** "the glowing forest" (after "back from") */ label: string; /** the button and card: "Exploring a glowing forest" */ title: string; /** while she is out: the clip is always her walking the coast, so this says where she is walking to */ away: string; /** what the day out is like, for the story */ scene: string; /** the kind of insight it tends to carry */ leans: string }
 
 export const ADVENTURE_TYPES: readonly AdventureType[] = [
-  { id: 'forest', title: 'Exploring a glowing forest', label: 'the glowing forest',
+  { id: 'forest', title: 'Exploring a glowing forest', label: 'the glowing forest', away: 'on her way to a glowing forest past the far end of the beach',
     scene: 'You spent the day in a forest where the trees glow faintly from inside, finding your own way in without a path, marking your way back with small stones.',
     leans: 'taking the first step without knowing the way, and trusting that a way back can be marked as you go' },
-  { id: 'garden', title: 'Tending an alien garden', label: 'the garden',
+  { id: 'garden', title: 'Tending an alien garden', label: 'the garden', away: 'on her way to an old walled garden up the coast',
     scene: 'You spent the day in a walled garden somebody left behind long ago, clearing, watering and tying back plants you do not have names for yet, slow patient work with your hands.',
     leans: 'small daily care adding up, how nothing grows from one big push and everything grows from showing up again' },
-  { id: 'flora', title: 'Cataloguing strange flora', label: 'the flora walk',
+  { id: 'flora', title: 'Cataloguing strange flora', label: 'the flora walk', away: 'looking for plants nobody has named yet',
     scene: 'You spent the day crouched over plants nobody has described before, drawing them, counting petals and leaves, giving them working names, noticing what you would have walked past.',
     leans: 'paying attention, what you notice when you slow down, and naming things so they stop being frightening' },
-  { id: 'tidepool', title: 'Following the shore to a tide pool', label: 'the tide pool',
+  { id: 'tidepool', title: 'Following the shore to a tide pool', label: 'the tide pool', away: 'following the shore to a tide pool at low water',
     scene: 'You followed the shore for hours to a tide pool and waited for low water, then looked closely at what the sea had left behind in the rock: small creatures, shells, a whole quiet world.',
     leans: 'timing and rest, what surfaces when you stop pushing, and the tide going out so it can come back' },
-  { id: 'ridge', title: 'Climbing to a ridge to see where the roads go', label: 'the ridge',
+  { id: 'ridge', title: 'Climbing to a ridge to see where the roads go', label: 'the ridge', away: 'heading up the coast toward the ridge',
     scene: 'You climbed most of the day to a ridge above the coast and sat up there looking at where the roads go, the room a small dot by the sea, the whole shape of the place laid out below you.',
     leans: 'perspective, how far someone has come since day one, and what is worth heading toward next' },
 ];
 export const adventureTypeById = (id: string): AdventureType | undefined => ADVENTURE_TYPES.find(t => t.id === id);
+
+/** Energy brings her home sooner (Derrick, 2026-12-03): 10 minutes off per energy point, counted live, never under an hour. */
+export const ADVENTURE_MINUTES_PER_ENERGY = 10;
+export const ADVENTURE_MIN_MS = 60 * 60_000;
+
+/** When she is back, with the player's energy now: the base trip less 10 minutes a point, never under an hour (or the base, if shorter). */
+export function effectiveEndsAt(startedAt: string, baseEndsAt: string, energy: number): Date {
+  const start = parseIso(startedAt).getTime(), base = parseIso(baseEndsAt).getTime() - start;
+  const floor = Math.min(base, ADVENTURE_MIN_MS);
+  return new Date(start + Math.max(floor, base - Math.max(0, energy) * ADVENTURE_MINUTES_PER_ENERGY * 60_000));
+}
 
 /** Milliseconds an adventure lasts: eight hours, or ZONE3_ADVENTURE_MINUTES (dev and tests) when set. */
 export function adventureDurationMs(): number {
@@ -68,19 +79,21 @@ export interface AdventureView {
   /** today's date in the player's zone */ day: number; opensOnDay: number;
   /** the button: 'go' (can start now), 'locked' (before day 2), 'out' (she is out), 'back' (back, story not opened), 'done' (opened today; again tomorrow) */
   status: 'go' | 'locked' | 'out' | 'back' | 'done';
-  current: { id: number; typeId: string; title: string; label: string; startedAt: string; endsAt: string; back: boolean; opened: boolean } | null;
+  current: { id: number; typeId: string; title: string; label: string; away: string; startedAt: string; /** when she is back, energy counted */ endsAt: string; /** minutes the player's energy takes off the trip */ soonerMinutes: number; back: boolean; opened: boolean } | null;
   energy: number;
 }
 
-function viewOf(a: GameAdventure, now: Date) {
+function viewOf(a: GameAdventure, now: Date, energy: number) {
   const t = adventureTypeById(a.type_id);
-  return { id: a.id, typeId: a.type_id, title: t?.title ?? 'An adventure', label: t?.label ?? 'the planet', startedAt: a.started_at, endsAt: a.ends_at, back: parseIso(a.ends_at).getTime() <= now.getTime(), opened: !!a.opened_at };
+  const end = effectiveEndsAt(a.started_at, a.ends_at, energy);
+  const sooner = Math.round((parseIso(a.ends_at).getTime() - end.getTime()) / 60_000);
+  return { id: a.id, typeId: a.type_id, title: t?.title ?? 'An adventure', label: t?.label ?? 'the planet', away: t?.away ?? 'walking the coast', startedAt: a.started_at, endsAt: toIso(end), soonerMinutes: sooner, back: end.getTime() <= now.getTime(), opened: !!a.opened_at };
 }
 
 export function adventureStateFor(userId: number, now: Date = new Date()): AdventureView {
   const day = daysTogetherFor(userId, now);
   const latest = gameQueries.latestAdventure(userId);
-  const current = latest ? viewOf(latest, now) : null;
+  const current = latest ? viewOf(latest, now, gameQueries.getEnergy(userId)) : null;
   let status: AdventureView['status'] = day >= ADVENTURE_OPENS_ON_DAY ? 'go' : 'locked';
   if (current) {
     if (!current.back) status = 'out';
@@ -231,7 +244,7 @@ export type StoryResult = { ok: true; id: number; typeId: string; title: string;
 export async function adventureStoryFor(userId: number, reflect?: Reflector, now: Date = new Date()): Promise<StoryResult> {
   const a = gameQueries.latestAdventure(userId);
   if (!a) return { ok: false, error: 'No adventure yet' };
-  if (parseIso(a.ends_at).getTime() > now.getTime()) return { ok: false, error: 'She is still out' };
+  if (effectiveEndsAt(a.started_at, a.ends_at, gameQueries.getEnergy(userId)).getTime() > now.getTime()) return { ok: false, error: 'She is still out' };
   const t = adventureTypeById(a.type_id) ?? ADVENTURE_TYPES[0];
   let story: AdventureStory | null = null; let fromModel = false;
   const cached = gameQueries.getAdventureStory(userId, a.id);
