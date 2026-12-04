@@ -9,7 +9,7 @@
  * `buildWorldState` is the read side the game page consumes.
  */
 import { proFor } from './pronouns';
-import { gameQueries, userQueries, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
+import { gameQueries, userQueries, effectiveTimezone, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
 import {
   themeById, accessoryById, townObjectById, ambientById, avatarById, FALLBACK_THEME_ID, THEMES, WELCOME_GIFT, giftName,
   type Theme, type AvatarAccessory, type TownObject, type AmbientDef,
@@ -27,6 +27,7 @@ import { planetItemById, planetItemPicture, PLANET_THEME_ID } from './catalog';
 import { evidenceFor } from './items';
 import { resolveGoal } from './customGoals';
 import { reflectionById } from './reflections';
+import { todayInTz } from '../time';
 
 export interface WorldDelta {
   avatar: AvatarAccessory | null;
@@ -130,8 +131,8 @@ export async function applyGameCallOutcome(
   // style-matched sprite for the new object (generated once per catalog object, cached); never blocks the webhook
   if (added.town) void ensureItemArt(added.town).catch(() => null);
   gameQueries.recordEvent(call.user_id, 'call_answered', { trigger: call.trigger, source: interp.source });
-  completeGoalsForCall(call); // Home: the call goal (+ the goal this call was placed for) earns energy
-  const awards = room ? awardPlanetItems(call.user_id, { id: call.id, themeId: interp.themeId, answer, echo: interp.echo, modelItem: interp.item }) : { callItem: null, earned: [] };
+  const done = completeGoalsForCall(call); // Home: the call goal (+ the goal this call was placed for) earns energy
+  const awards = room ? awardPlanetItems(call.user_id, { id: call.id, themeId: interp.themeId, answer, echo: interp.echo, modelItem: interp.item }, done) : { callItem: null, earned: [] };
   const n = [added.avatar, added.town, added.ambient].filter(Boolean).length + awards.earned.length;
   if (n > 0) gameQueries.recordEvent(call.user_id, 'world_update_applied', { items: n });
   console.log(`[game] call ${call.id} (user ${call.user_id}) → theme=${interp.themeId} via ${interp.source}; +${n} items${room ? ` (planet: ${awards.earned.join(',') || 'nothing this time'})` : ''}`);
@@ -222,20 +223,34 @@ export function assignStorage<T extends { kind: string; discovered: boolean }>(i
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDate = (d: string) => { const [, m, day] = d.split('-').map(Number); return m && day ? `${MONTHS[m - 1]} ${day}` : d; };
 
+/** The player's local date (YYYY-MM-DD) of a row's applied_at (SQLite UTC, "YYYY-MM-DD HH:MM:SS"). */
+export function localDateOf(appliedAt: string, timeZone: string): string {
+  const at = new Date(`${appliedAt.trim().replace(' ', 'T')}${/[zZ]|[+-]\d\d:?\d\d$/.test(appliedAt) ? '' : 'Z'}`);
+  if (Number.isNaN(at.getTime())) return appliedAt.slice(0, 10);
+  try { return todayInTz(timeZone, at); } catch { return appliedAt.slice(0, 10); }
+}
+
 /**
  * A goal- or reflection-earned item's card names what really earned it, on or before the day it arrived:
  * "Because you tidied one thing. You ticked "Make my bed" on Dec 2." (Derrick, 2026-12-03: items arrive one at a time,
- * so an item can come days after the goal that earned it.)
+ * so an item can come days after the goal that earned it.) When what earned it came before the day it arrived, the card
+ * says so plainly, so a catch-up never reads as the reward for what the player just did: "Because you took a quiet moment.
+ * Something from earlier: you did the "Work cooldown" reflection on Dec 2."
  */
-export function earnedBecause(userId: number, itemId: string, because: string, appliedAt: string, log: ReadonlyArray<{ date: string; goal_id: string }>): string {
-  const ev = evidenceFor(itemId, log.filter(r => r.date <= appliedAt.slice(0, 10)));
+export function earnedBecause(userId: number, itemId: string, because: string, appliedAt: string, log: ReadonlyArray<{ date: string; goal_id: string }>, timeZone = 'UTC'): string {
+  const arrived = localDateOf(appliedAt, timeZone);
+  const ev = evidenceFor(itemId, log.filter(r => r.date <= arrived));
   if (!ev) return because;
+  let did: string | null = null;
   if (ev.goalId.startsWith('reflection:')) {
     const r = reflectionById(ev.goalId.slice('reflection:'.length));
-    return r ? `${because} You did the "${r.title}" reflection on ${shortDate(ev.date)}.` : because;
+    if (r) did = `you did the "${r.title}" reflection on ${shortDate(ev.date)}`;
+  } else {
+    const g = resolveGoal(userId, ev.goalId, true);
+    if (g) did = `you ticked "${g.text}" on ${shortDate(ev.date)}`;
   }
-  const g = resolveGoal(userId, ev.goalId, true);
-  return g ? `${because} You ticked "${g.text}" on ${shortDate(ev.date)}.` : because;
+  if (!did) return because;
+  return ev.date < arrived ? `${because} Something from earlier: ${did}.` : `${because} ${did[0].toUpperCase()}${did.slice(1)}.`;
 }
 
 export function buildWorldState(userId: number): WorldState {
@@ -245,12 +260,14 @@ export function buildWorldState(userId: number): WorldState {
   const rows = gameQueries.listItems(userId);
   let log: Array<{ date: string; goal_id: string }> | null = null;
   const goalLog = () => (log ??= gameQueries.goalLogAll(userId, 5000).map(r => ({ date: r.date, goal_id: r.goal_id })));
+  let tz: string | null = null;
+  const timeZone = () => (tz ??= (() => { const u = userQueries.findById(userId); return u ? effectiveTimezone(u) : 'UTC'; })());
   // the welcome gift is named for the player ("A gift for Derrick"); the 3D tag and the card both read from this name
   const firstName = rows.some(r => r.item_id === WELCOME_GIFT.id) ? ((userQueries.findById(userId)?.name ?? '').split(' ')[0] || 'you') : '';
   const items: WorldStateItem[] = assignStorage(rows.filter(r => AVATAR_ITEMS_ENABLED || r.kind !== 'avatar').flatMap((row): WorldStateItem[] => {
     const base = { id: row.id, kind: row.kind, itemId: row.item_id, themeId: row.theme_id, note: row.note, appliedAt: row.applied_at, discovered: !!row.discovered_at, stored: false };
     const planet = planetItemById(row.item_id);
-    if (planet) return [{ ...base, kind: 'item', themeId: PLANET_THEME_ID, name: planet.name, desc: proFor(planet.does, player.avatar_id), because: row.game_call_id !== null ? proFor(planet.because, player.avatar_id) : earnedBecause(userId, planet.id, proFor(planet.because, player.avatar_id), row.applied_at, goalLog()), picture: planetItemPicture(planet.id), group: planet.group, fromCall: row.game_call_id !== null }];
+    if (planet) return [{ ...base, kind: 'item', themeId: PLANET_THEME_ID, name: planet.name, desc: proFor(planet.does, player.avatar_id), because: row.game_call_id !== null ? proFor(planet.because, player.avatar_id) : earnedBecause(userId, planet.id, proFor(planet.because, player.avatar_id), row.applied_at, goalLog(), timeZone()), picture: planetItemPicture(planet.id), group: planet.group, fromCall: row.game_call_id !== null }];
     if (row.kind === 'town') {
       const o = townObjectById(row.item_id); if (!o) return [];
       return [{ ...base, name: o.id === WELCOME_GIFT.id ? giftName(firstName) : o.name, desc: o.desc, x: o.x, y: o.y, sprite: o.sprite, loop: o.loop, interact: o.interact, place: o.place }];

@@ -65,7 +65,9 @@ export const EARN_RULES: EarnRule[] = [
   { item: 'steady-staff', triggers: [{ kind: 'calls_answered', count: 5 }] },
   // ── Connect ──
   { item: 'signal-beacon', triggers: [{ kind: 'goal', ids: ['message'] }] },
-  { item: 'two-cup-kettle', triggers: [{ kind: 'call_theme', theme: 'people' }] },
+  // a loved-ones goal (tell a parent you love them, thank someone, a hug) earns the kettle too (Derrick, 2026-12-03: two
+  // loved-ones goals ticked earned nothing of their own, so an older item arrived and read as the reward for them)
+  { item: 'two-cup-kettle', triggers: [{ kind: 'call_theme', theme: 'people' }, { kind: 'goal_category', category: 'loved' }] },
   { item: 'lantern-table', triggers: [{ kind: 'call_signal', signal: 'gratitude_person' }] },
   { item: 'translator-pin', triggers: [{ kind: 'call_theme', theme: 'reading' }, { kind: 'goal', ids: ['learn_one', 'good_news'] }] },
   { item: 'message-bottle', triggers: [{ kind: 'invite' }] },
@@ -196,6 +198,17 @@ export function triggerFires(t: Trigger, s: PlayerSnapshot): boolean {
   }
 }
 
+/** Does one logged row (a goal id, or 'reflection:<id>') count toward this trigger? Calls, days, energy, invites: never. */
+export function triggerMatchesRow(t: Trigger, goalId: string): boolean {
+  switch (t.kind) {
+    case 'goal': return t.ids.includes(goalId);
+    case 'goal_category': case 'goal_category_streak': case 'goal_category_total': return categoryOf(goalId) === t.category;
+    case 'reflection_tab': return reflectionTabs(goalId).includes(t.tab);
+    case 'reflections_in_week': return goalId.startsWith('reflection:');
+    default: return false;
+  }
+}
+
 /**
  * What earned a goal- or reflection-earned item: the latest matching row in the log (Derrick, 2026-12-03: "I don't
  * think I tidied up a thing today"). Items are earned by anything in the history and handed over one at a time later,
@@ -206,19 +219,21 @@ export function evidenceFor(itemId: string, log: ReadonlyArray<{ date: string; g
   const rows = [...log].sort((a, b) => a.date.localeCompare(b.date));
   let best: { goalId: string; date: string } | null = null;
   for (const t of ruleFor(itemId)?.triggers ?? []) {
-    const match = (r: { goal_id: string }): boolean => {
-      switch (t.kind) {
-        case 'goal': return t.ids.includes(r.goal_id);
-        case 'goal_category': case 'goal_category_streak': case 'goal_category_total': return categoryOf(r.goal_id) === t.category;
-        case 'reflection_tab': return reflectionTabs(r.goal_id).includes(t.tab);
-        case 'reflections_in_week': return r.goal_id.startsWith('reflection:');
-        default: return false;
-      }
-    };
-    const hit = rows.filter(match).pop();
+    const hit = rows.filter(r => triggerMatchesRow(t, r.goal_id)).pop();
     if (hit && (!best || hit.date > best.date)) best = { goalId: hit.goal_id, date: hit.date };
   }
   return best;
+}
+
+/**
+ * Due items with the ones the player's latest action earned first (the goal just ticked, the reflection a call just
+ * finished), the rest in their order. Derrick (2026-12-03) ticked two loved-ones goals and was handed the Breathing stone,
+ * owed from an older reflection: when what he just did earned something, that is what he should get.
+ */
+export function preferEarnedBy(due: readonly string[], justDone: readonly string[]): string[] {
+  if (!justDone.length) return [...due];
+  const earnedNow = (id: string) => (ruleFor(id)?.triggers ?? []).some(t => justDone.some(g => triggerMatchesRow(t, g)));
+  return [...due.filter(earnedNow), ...due.filter(id => !earnedNow(id))];
 }
 
 /** Unowned items earned by this snapshot, in catalog order. */

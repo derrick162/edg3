@@ -48,7 +48,7 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 | # | Item | What it does for Orbit | What earns it | Picture brief |
 |---|------|------------------------|---------------|---------------|
 | 21 | Signal beacon | She can call out across the bay, and one day something answers. | You check in on an old friend (the call goal). | A small brass beacon with a frosted glass top glowing lavender, on a tripod of three legs. |
-| 22 | Two-cup kettle | Tea for a visitor, when one comes. | You tell her about someone you love. | A brass kettle and two small frosted cups on a walnut tray. |
+| 22 | Two-cup kettle | Tea for a visitor, when one comes. | You tell her about someone you love, or do a loved-ones goal (tell a parent you love them, thank someone, a hug). | A brass kettle and two small frosted cups on a walnut tray. |
 | 23 | Lantern table | A table outside with lanterns strung over it: a place for others to sit. | You say what you are grateful for about a person. | A low walnut table, three frosted lanterns on a cord above it, two cushions. |
 | 24 | Translator pin | She starts to understand the locals. | You learned something new, or read something and told her about it. | A round brass pin with a frosted centre and a thin lavender ring, a small clasp behind. |
 | 25 | Message bottle | Letters go out to sea and come back with replies. | A friend leaves something at your door (the invite). | A frosted glass bottle with a cork, a rolled cream note inside, a little sand. |

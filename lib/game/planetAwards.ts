@@ -12,7 +12,7 @@
  */
 import { gameQueries, doorQueries } from '../db';
 import { planetItemById, PLANET_THEME_ID } from './catalog';
-import { dueItems, pickCallItem, type PlayerSnapshot } from './items';
+import { dueItems, pickCallItem, preferEarnedBy, type PlayerSnapshot } from './items';
 import { planGoalsFor, todayFor } from './goals';
 import { daysTogether } from './milestones';
 
@@ -38,7 +38,12 @@ export function ownedPlanetItems(userId: number): Set<string> {
   return new Set(gameQueries.listItems(userId).map(i => i.item_id).filter(id => !!planetItemById(id)));
 }
 
-export function awardPlanetItems(userId: number, call?: CallContext): AwardResult {
+/**
+ * `justDone`: what the player just did (the goal ticked, or what a call completed: 'call', its goal, 'reflection:<id>').
+ * An item that earned goes first, so the card is about what they just did; anything else is a catch-up, written with no
+ * call id (it was not earned by the call) so its card names the real goal or reflection and day, marked as from earlier.
+ */
+export function awardPlanetItems(userId: number, call?: CallContext, justDone: readonly string[] = []): AwardResult {
   if (!gameQueries.getPlayer(userId)) return { callItem: null, earned: [] };
   const owned = ownedPlanetItems(userId);
   const earned: string[] = [];
@@ -50,8 +55,8 @@ export function awardPlanetItems(userId: number, call?: CallContext): AwardResul
     // one waiting at a time between calls: the next one comes once this one is opened
     return { callItem: null, earned: [] };
   }
-  for (const id of dueItems(snapshotFor(userId), owned).slice(0, Math.max(0, AWARDS_PER_PASS - earned.length))) {
-    if (gameQueries.addItem(userId, call?.id ?? null, 'town', id, PLANET_THEME_ID, null) !== null) { earned.push(id); owned.add(id); }
+  for (const id of preferEarnedBy(dueItems(snapshotFor(userId), owned), justDone).slice(0, Math.max(0, AWARDS_PER_PASS - earned.length))) {
+    if (gameQueries.addItem(userId, null, 'town', id, PLANET_THEME_ID, null) !== null) { earned.push(id); owned.add(id); }
   }
   if (earned.length) gameQueries.recordEvent(userId, 'planet_item_earned', { items: earned.join(','), fromCall: !!call });
   return { callItem, earned };
