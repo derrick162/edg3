@@ -521,7 +521,7 @@ export const PLANET_ITEMS: PlanetItem[] = [
   { id: 'medkit', name: 'Medkit', group: 'strength', does: 'Patches scrapes so a bad fall is not the end of the day.', because: 'Because you looked after your health.' },
   { id: 'bedroll', name: 'Bedroll', group: 'strength', does: 'She can sleep anywhere and wake up ready.', because: 'Because you have done seven sleep goals.' },
   { id: 'wrist-gauge', name: 'Wrist gauge', group: 'strength', does: 'Shows her how much she has left, so she turns back in time.', because: 'Because you have earned 25 energy.' },
-  { id: 'steady-staff', name: 'Steady staff', group: 'strength', does: 'A walking staff for the long way round.', because: 'Because you answered five calls in a row.' },
+  { id: 'steady-staff', name: 'Steady staff', group: 'strength', does: 'A walking staff for the long way round.', because: 'Because you picked up five of our calls.' },
   // ── Connect (meeting whoever else is here) ──
   { id: 'signal-beacon', name: 'Signal beacon', group: 'connect', does: 'She can call out across the bay, and one day something answers.', because: 'Because you checked in on an old friend.' },
   { id: 'two-cup-kettle', name: 'Two-cup kettle', group: 'connect', does: 'Tea for a visitor, when one comes.', because: 'Because you told her about someone you love.' },

@@ -71,7 +71,9 @@ describe('game prompt', () => {
     expect(p).toMatch(/Never open a turn with "Got it", "Okay", "Yeah" or "So"/);
     expect(p).toMatch(/A friend, not a coach/);
     expect(p).toMatch(/never say you will remember, note, write down, follow up, bring something up tomorrow, call back or try again/);
-    expect(p).toMatch(/voicemail greeting, a recorded menu or an automated voice/);
+    expect(p).toMatch(/voicemail greeting, a beep, a recorded menu or an automated voice/);
+    expect(p).toMatch(/never say there is a mix up/);
+    expect(p).toMatch(/Never mention a call they missed/);
   });
   it('the close is at most three sentences, no question, and always ends with the sign-off that hangs up', () => {
     const p = buildGameSystemPrompt(base);
@@ -146,7 +148,8 @@ describe('game call tuning (what the game passes into initiateCall; call-quality
     const o = tuningOverrides(t, { transcriber: { provider: 'deepgram' }, endCallPhrases: ['goodbye'] });
     expect(o.extra.startSpeakingPlan).toEqual({ waitSeconds: GAME_START_SPEAKING_WAIT_SECONDS, smartEndpointingPlan: { provider: 'livekit' } });
     expect(o.extra.voicemailDetection).toEqual({ provider: 'vapi' });
-    expect(o.extra.voicemailMessage).toBe("Hey Derrick, it's Orbit. I'll call again tomorrow.");
+    expect(o.extra.voicemailMessage).toMatch(/^Hey Derrick, it's Orbit\. Sounds like you're busy, and that's completely fine\. I was just calling for our usual chat\. .+ Talk soon\.$/);
+    expect(o.extra.voicemailMessage).not.toMatch(/tomorrow|call (you )?(back|again)/i);
     expect(o.transcriber).toBe(t.transcriber); expect(o.endCallPhrases).toEqual([...GAME_END_CALL_PHRASES]);
     expect(o.messagePlan).toEqual({ idleMessages: gameIdleLines('Derrick'), idleTimeoutSeconds: GAME_IDLE_TIMEOUT_SECONDS, idleMessageMaxSpokenCount: 2 });
     expect(o.silenceTimeoutSeconds).toBe(GAME_SILENCE_TIMEOUT_SECONDS);

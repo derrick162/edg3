@@ -6,7 +6,7 @@
  *     looking after their health, being grateful for a person, the sky);
  *   - from goals: a goal, a goal category, a category three days running, a category's total, a full day;
  *   - from reflections: a tab, three in one week;
- *   - from being here: days with the guide, calls answered in a row, energy earned, a friend invited.
+ *   - from being here: days with the guide, calls answered (a missed one never counts against you), energy earned, a friend invited.
  * `dueItems` reads a snapshot of the player and says which unowned items are earned now; `pickCallItem` picks the one item
  * a call earns (model's pick first, keywords as the fallback, "nothing this time" when nothing fits). The server side that
  * builds the snapshot and writes the rows is lib/game/planetAwards.ts.
@@ -30,7 +30,8 @@ export type Trigger =
   | { kind: 'full_day'; goals: number }
   | { kind: 'days_with'; days: number }
   | { kind: 'energy_total'; energy: number }
-  | { kind: 'calls_in_a_row'; count: number }
+  /** answered calls in all; a missed call never resets it (Derrick, 2026-12-03: never punished for missing a call) */
+  | { kind: 'calls_answered'; count: number }
   | { kind: 'invite' };
 
 export interface EarnRule { item: string; triggers: Trigger[] }
@@ -61,7 +62,7 @@ export const EARN_RULES: EarnRule[] = [
   { item: 'medkit', triggers: [{ kind: 'call_signal', signal: 'self_care' }] },
   { item: 'bedroll', triggers: [{ kind: 'goal_category_total', category: 'sleep', count: 7 }] },
   { item: 'wrist-gauge', triggers: [{ kind: 'energy_total', energy: 25 }] },
-  { item: 'steady-staff', triggers: [{ kind: 'calls_in_a_row', count: 5 }] },
+  { item: 'steady-staff', triggers: [{ kind: 'calls_answered', count: 5 }] },
   // ── Connect ──
   { item: 'signal-beacon', triggers: [{ kind: 'goal', ids: ['message'] }] },
   { item: 'two-cup-kettle', triggers: [{ kind: 'call_theme', theme: 'people' }] },
@@ -190,7 +191,7 @@ export function triggerFires(t: Trigger, s: PlayerSnapshot): boolean {
     case 'full_day': { const today = new Set(s.goalLog.filter(r => r.date === s.today).map(r => r.goal_id)); return s.planIds.length >= t.goals && s.planIds.every(id => today.has(id)); }
     case 'days_with': return s.daysWith >= t.days;
     case 'energy_total': return s.energy >= t.energy;
-    case 'calls_in_a_row': return s.callStatuses.length >= t.count && s.callStatuses.slice(0, t.count).every(st => st === 'answered');
+    case 'calls_answered': return s.callStatuses.filter(st => st === 'answered').length >= t.count;
     case 'invite': return s.invites > 0;
   }
 }

@@ -20,6 +20,7 @@ import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts, GAME_END_CALL_PHRASES } from './prompt';
 import { reflectionById, reflectionGuide } from './reflections';
+import { voicemailMessageFor, composeVoicemail, VOICEMAIL_FALLBACK_LINES } from './voicemail';
 
 export class GameCallError extends Error {
   constructor(message: string, public code: string) { super(message); this.name = 'GameCallError'; }
@@ -70,11 +71,11 @@ export function gameTranscriber(names: Array<string | null | undefined>): NonNul
   const keywords = transcriberKeywords(names);
   return { provider: 'deepgram', model: 'nova-2', language: 'en', ...(keywords.length ? { keywords } : {}) };
 }
-export interface GameCallNames { firstName?: string | null; avatarName?: string | null }
+export interface GameCallNames { firstName?: string | null; avatarName?: string | null; /** the message she leaves on voicemail, built when the call is placed (lib/game/voicemail.ts) */ voicemailMessage?: string }
 /**
  * Call tuning for a companion: its voice, the patient turn-taking, the names boosted in the transcriber, its own idle lines,
- * the sign-off that hangs up, voicemail detection (a scheduled call that reaches voicemail ends as missed instead of
- * Orbit talking to the menu for 100 s) and no v1 tools. Names are optional (the door call passes none).
+ * the sign-off that hangs up, voicemail detection (a call that reaches voicemail leaves a short warm message and ends
+ * as missed, with no penalty, instead of Orbit talking to the menu for 100 s) and no v1 tools. Names are optional (the door call passes none).
  */
 export function gameCallTuning(avatarId: string | null | undefined, names: GameCallNames = {}): CallTuning {
   const { firstName, avatarName } = names;
@@ -88,7 +89,7 @@ export function gameCallTuning(avatarId: string | null | undefined, names: GameC
     silenceTimeoutSeconds: GAME_SILENCE_TIMEOUT_SECONDS,
     endCallPhrases: [...GAME_END_CALL_PHRASES],
     voicemailDetection: { provider: 'vapi' },
-    ...(firstName && avatarName ? { voicemailMessage: `Hey ${firstName}, it's ${avatarName}. I'll call again tomorrow.` } : {}),
+    ...(names.voicemailMessage ? { voicemailMessage: names.voicemailMessage } : firstName && avatarName ? { voicemailMessage: composeVoicemail(firstName, avatarName, VOICEMAIL_FALLBACK_LINES[0]) } : {}),
     noTools: true,
   };
 }
@@ -209,6 +210,8 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   }
 
   briefingQueries.update(briefingId, { status: 'calling' });
+  // the message she leaves if voicemail answers (Derrick, 2026-12-03): warm, no guilt, one line from the last chat
+  const voicemailMessage = await voicemailMessageFor(userId, firstName, avatarName, companionPersona(player.avatar_id));
   try {
     const call = await initiateCall(
       user.phone_number, opener, user.name, false, timezone, true,
@@ -219,7 +222,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
       systemPrompt,            // promptOverride — the game prompt wins precedence
       true,                    // recordCall — kept so the player can replay the call in Home (Calls)
       GAME_CALL_MAX_SECONDS,   // safety ceiling only; the companion closes when the player is done
-      gameCallTuning(player.avatar_id, { firstName, avatarName }),   // the companion's voice, turn-taking, names, idle lines, sign-off, voicemail
+      gameCallTuning(player.avatar_id, { firstName, avatarName, voicemailMessage }),   // the companion's voice, turn-taking, names, idle lines, sign-off, voicemail
     );
     if (call.id) briefingQueries.update(briefingId, { vapi_call_id: call.id });
     console.log(`[game] Vapi game call initiated for user ${userId}: ${call.id} (${trigger})`);

@@ -41,7 +41,7 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 | 17 | Medkit | Patches scrapes so a bad fall is not the end of the day. | You looked after your health (rested when you were ill, kept an appointment, said no to too much). | A small canvas roll, opened, with brass scissors, gauze and a lavender-capped bottle. |
 | 18 | Bedroll | She can sleep anywhere and wake up ready. | Seven sleep goals done in total. | A rolled bedroll in oatmeal canvas, two leather straps, a lavender blanket edge showing. |
 | 19 | Wrist gauge | Shows her how much she has left, so she turns back in time. | 25 energy earned in total. | A leather wristband with a round brass gauge, a frosted dial, a lavender needle. |
-| 20 | Steady staff | A walking staff for the long way round. | Five calls answered in a row. | A tall walnut staff with a brass cap, a leather wrist loop, worn smooth at the grip. |
+| 20 | Steady staff | A walking staff for the long way round. | Five calls answered (a missed call never resets it). | A tall walnut staff with a brass cap, a leather wrist loop, worn smooth at the grip. |
 
 ## Connect (meeting whoever else is here)
 

@@ -585,6 +585,22 @@ Derrick, comparing with Finch: the first open of each day gets its own screen be
 
 **Music (2026-12-03).** `ROOM_MUSIC` (`/game/room/music.mp3`) is Derrick's own track "Alien Ocean Waves", looped by `Room.tsx` while sound is on: fades in to 0.3, sits at 0.08 under the guide's voice, a card or any panel (`quiet`), pauses at 0 when muted, and is silently absent when the file is missing (`onError`). 96 kbps stereo, tags and cover art stripped, 2.3 MB. Only music Derrick made or licensed goes in that slot (public repo).
 
+## 5be. Voicemail and missed calls (2026-12-03)
+
+Derrick: "if it hits anyone's voicemail, they should just leave a nice message... something that'll brighten up the
+user's day, or an interesting insight, something for them to think about based on their last conversation. The user
+should never get punished if they can't make the morning call."
+
+- When a call reaches voicemail (Vapi detection, waiting up to 30 s for the beep), the guide leaves a message built when
+  the call is placed (`lib/game/voicemail.ts`): "Hey {name}, it's {guide}. Sounds like you're busy, and that's completely
+  fine. I was just calling for our usual chat." + one line to brighten the day or think about, drawn lightly from the
+  last answered call in the player's own words (Haiku, 3.5 s at most; lines that promise a call back, mention the miss,
+  run long or say avatar are refused) or one of seven kind lines + "Talk soon." Under about 25 seconds aloud.
+- If detection misses and the guide hears the menu, the call script tells her to wait for the beep, leave the same kind
+  of message in at most three sentences and sign off; never talk to the menu, never say there is a mix up.
+- A missed call costs nothing: no energy lost, the guide never mentions it, and the Steady staff counts five answered
+  calls in all (a miss no longer resets it). The call shows as Missed in call history, as a plain fact.
+
 ## 5bd. Adventures (2026-12-03, built)
 
 From day 2 (the day the player set up the game is day 1; `ADVENTURE_OPENS_ON_DAY`), a "Go on an adventure" button sits

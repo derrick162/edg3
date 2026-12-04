@@ -117,7 +117,7 @@ describe('goals, reflections, streaks and totals', () => {
     const three = ['2026-12-01', '2026-12-02', '2026-12-03'].map(date => ({ date, goal_id: 'reflection:work_cooldown' }));
     expect(dueItems(snap({ goalLog: three }), new Set(['field-lantern', 'breathing-stone']))).toEqual(['porch-lights']);
   });
-  it('the full day needs all seven of today\'s goals; a week with her the rope; 25 energy the gauge; five calls in a row the staff; an invite the bottle', () => {
+  it('the full day needs all seven of today\'s goals; a week with her the rope; 25 energy the gauge; five answered calls the staff (a miss never resets it); an invite the bottle', () => {
     const plan = ['call', 'water', 'teeth', 'bed', 'squats', 'lights_out', 'one_line'];
     const done = plan.map(goal_id => ({ date: '2026-12-03', goal_id }));
     expect(dueItems(snap({ planIds: plan, goalLog: done.slice(0, 6) }), none)).not.toContain('rover-scooter');
@@ -127,7 +127,8 @@ describe('goals, reflections, streaks and totals', () => {
     expect(dueItems(snap({ daysWith: 6 }), none)).toEqual([]);
     expect(dueItems(snap({ energy: 25 }), none)).toEqual(['wrist-gauge']);
     expect(dueItems(snap({ callStatuses: ['answered', 'answered', 'answered', 'answered', 'answered', 'missed'] }), none)).toEqual(['steady-staff']);
-    expect(dueItems(snap({ callStatuses: ['answered', 'missed', 'answered', 'answered', 'answered', 'answered'] }), none)).toEqual([]);
+    expect(dueItems(snap({ callStatuses: ['answered', 'missed', 'answered', 'missed', 'answered', 'answered', 'answered'] }), none)).toEqual(['steady-staff']);
+    expect(dueItems(snap({ callStatuses: ['answered', 'missed', 'answered', 'answered', 'answered'] }), none)).toEqual([]);
     expect(dueItems(snap({ invites: 1 }), none)).toEqual(['message-bottle']);
   });
   it('an owned item is never due again', () => {
