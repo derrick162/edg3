@@ -106,4 +106,9 @@ describe('game text matches the game', () => {
       for (const t of strings) expect({ f, t, bad: /[—–]/.test(t) }).toMatchObject({ bad: false });
     }
   });
+  it('the first-adventure milestone does not say every trip is along the coast or a few hours (copy check 2026-12-05: the forest alternates with the shore; trips last up to eight hours)', () => {
+    const src = readFileSync('lib/game/roomMilestones.ts', 'utf8');
+    const line = src.split('\n').find(l => /id: 'first_adventure'/.test(l)) ?? '';
+    expect(line).not.toMatch(/along the coast|a few hours/);
+  });
 });
