@@ -487,7 +487,7 @@ export default function GamePage() {
   // ── render ──
   if (error) return <Shell><p style={{ color: 'var(--danger)' }}>{error}</p></Shell>;
   if (!state) return <Shell><p style={{ color: 'var(--muted)' }}>{place('Loading your town…', 'Loading your room…')}</p></Shell>;
-  if (!state.player) return <Setup hasPhone={state.hasPhone} firstName={state.firstName} onDone={() => { showToast(place('Your town is ready. Walk around, then wait for the call.', resetupRef.current ? 'All set. Your call time is saved.' : 'All set. A few quick questions next, then your room.')); void load(true); }} />;
+  if (!state.player) return <Setup hasPhone={state.hasPhone} firstName={state.firstName} timezone={state.timezone} onDone={() => { showToast(place('Your town is ready. Walk around, then wait for the call.', resetupRef.current ? 'All set. Your call time is saved.' : 'All set. A few quick questions next, then your room.')); void load(true); }} />;
 
   // after the welcome questions the player lands in Home (the room + today's goals + the first-steps note), not the open town
   if (!state.player.onboarded) return <Onboarding avatarId={state.player.avatarId} avatarName={state.player.avatarName} firstName={state.firstName} onDone={() => { setPanel('home'); void load(false); }} />;
@@ -979,7 +979,10 @@ function Modal({ children, onClose, title, align = 'center' }: { children: React
 
 // ── setup ─────────────────────────────────────────────────────────────────────────────────────
 
-function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: string; onDone: () => void }) {
+/** "America/New_York" → "New York time": the zone the call is really placed in (setup used to say it came from the phone number; it does not) */
+function tzLabel(tz: string): string { const city = (tz || '').split('/').pop()?.replace(/_/g, ' '); return city ? `${city} time` : 'your account time'; }
+
+function Setup({ hasPhone, firstName, timezone, onDone }: { hasPhone: boolean; firstName: string; timezone: string; onDone: () => void }) {
   const [avatarId, setAvatarId] = useState<string>(ROOM_MODE ? GUIDE_AVATAR_ID : PLAYABLE_AVATARS[0].id);   // the room: everyone starts with the guide
   const [callTime, setCallTime] = useState('09:00');
   const [phone, setPhone] = useState('');
@@ -1004,7 +1007,7 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
         <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--accent)' }}>Zone 3</div>
         <h1 style={{ fontSize: 28, margin: '6px 0 4px' }}>{ROOM_MODE ? (choices.length > 1 ? `Pick your guide, ${firstName}.` : `Meet ${chosen.name}, your guide, ${firstName}.`) : `Pick your companion, ${firstName}.`}</h1>
-        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>{ROOM_MODE ? `${choices.length > 1 ? 'Your guide' : chosen.name} will call you once a day with one question. Answer in your own words, and the room changes with you.` : 'Your companion will call you once a day with one question. Answer in your own words. The next time you open this page, something will have changed.'}</p>
+        <p style={{ color: 'var(--muted)', margin: '0 0 18px' }}>{ROOM_MODE ? `${choices.length > 1 ? 'Your guide' : chosen.name} will call you once a day with one question. Answer in your own words. Some calls bring ${choices.length > 1 ? 'your guide' : chosen.name} something new.` : 'Your companion will call you once a day with one question. Answer in your own words. The next time you open this page, something will have changed.'}</p>
 
         {(!ROOM_MODE || choices.length > 1) && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 220px))', gap: 14 }}>
           {choices.map(a => (
@@ -1025,7 +1028,7 @@ function Setup({ hasPhone, firstName, onDone }: { hasPhone: boolean; firstName: 
           <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>
             <span>When should your {roleWord()} call you each day?</span>
             <input type="time" value={callTime} onChange={e => setCallTime(e.target.value)} className="input" style={{ maxWidth: 200 }} />
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Not before 7 AM. Your time zone comes from your phone number.</span>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>This is {tzLabel(timezone)}.</span>
           </label>
           {!hasPhone && (
             <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>

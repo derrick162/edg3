@@ -111,4 +111,13 @@ describe('game text matches the game', () => {
     const line = src.split('\n').find(l => /id: 'first_adventure'/.test(l)) ?? '';
     expect(line).not.toMatch(/along the coast|a few hours/);
   });
+  it('the setup screen tells the truth about the room and the call time (daily copy check 2026-12-07)', () => {
+    const src = readFileSync('app/game/page.tsx', 'utf8');
+    // nothing in the room changes after a call (2026-12-04); some calls bring the guide an item
+    expect(src).not.toMatch(/room changes with you/);
+    // the time zone is the account's stored zone (Eastern by default), not worked out from the phone number,
+    // and nothing stops a call time before 7 AM, so neither is promised
+    expect(src).not.toMatch(/comes from your phone number/);
+    expect(src).not.toMatch(/Not before 7 AM/);
+  });
 });
