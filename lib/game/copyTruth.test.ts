@@ -120,4 +120,10 @@ describe('game text matches the game', () => {
     expect(src).not.toMatch(/comes from your phone number/);
     expect(src).not.toMatch(/Not before 7 AM/);
   });
+  it('the empty energy breakdown points at the Goals tab in the room, not Home (daily copy check 2026-12-08: the room has no Home)', () => {
+    const src = readFileSync('app/game/page.tsx', 'utf8');
+    const line = src.split('\n').find(l => /earn your first energy/.test(l)) ?? '';
+    expect(line).toMatch(/place\(/);
+    expect(line).toMatch(/in the Goals tab to earn your first energy/);
+  });
 });
