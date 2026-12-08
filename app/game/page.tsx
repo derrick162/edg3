@@ -883,7 +883,7 @@ export default function GamePage() {
                         </div>
                       ))}
                     </div>
-                    {ledger.entries.length === 0 && <p style={{ margin: 0, fontSize: 14 }}>Nothing yet. Take {avatarName}&apos;s call or finish a goal at Home to earn your first energy.</p>}
+                    {ledger.entries.length === 0 && <p style={{ margin: 0, fontSize: 14 }}>{place(`Nothing yet. Take ${avatarName}'s call or finish a goal at Home to earn your first energy.`, `Nothing yet. Take ${avatarName}'s call or tick off a goal in the Goals tab to earn your first energy.`)}</p>}
                     {[...byDay.entries()].map(([d, list]) => (
                       <div key={d || 'earlier'} style={{ marginBottom: 12 }}>
                         <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)', margin: '4px 0 6px' }}>{dayLabel(d)}</div>
