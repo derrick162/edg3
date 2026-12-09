@@ -30,7 +30,7 @@ const I = (k: string) => `/game/art/icons/${k}.png`;
 export const ROOM_MILESTONES: readonly RoomMilestone[] = [
   { id: 'meet', title: 'Meet Orbit', about: 'Where it starts. Orbit asks a few questions to get to know you.', how: 'Answer {his} welcome questions.', icon: I('armchair') },
   { id: 'pet', title: 'Hatch an alien pet', about: 'Orbit finds an egg on the shore. When it hatches, a small alien friend keeps {him} company.', how: `Reach day ${PET_DAYS} with Orbit, or ${PET_ENERGY} energy. Hatching costs nothing.`, icon: I('gift') },
-  { id: 'music', title: 'Unlock new music', about: 'More calm tracks for the room, so you can pick what plays in the background.', how: `Reach day ${MUSIC_DAYS} with Orbit, or ${MUSIC_ENERGY} energy. Your energy is not spent. Then pick a song in Settings.`, icon: I('sound-on') },
+  { id: 'music', title: 'Unlock new music', about: 'A second calm song for the room, so you can pick what plays in the background.', how: `Reach day ${MUSIC_DAYS} with Orbit, or ${MUSIC_ENERGY} energy. Your energy is not spent. Then pick a song in Settings.`, icon: I('sound-on') },
   { id: 'first_call', title: 'Your first call', about: 'Orbit calls you once a day for a short chat.', how: 'Pick up when {she} calls, or tap Call me now.', icon: I('calls') },
   { id: 'first_goal', title: 'Your first goal done', about: 'Goals are small things you do in real life. Each one gives Orbit energy.', how: "Tick off any goal on today's list.", icon: I('goal-all') },
   { id: 'first_own_goal', title: 'A goal of your own', about: 'Your list can hold the things that matter to you, in your own words.', how: "Under today's goals, tap Add your own goal.", icon: I('goal-one-line') },
