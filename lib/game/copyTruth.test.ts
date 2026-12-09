@@ -126,4 +126,10 @@ describe('game text matches the game', () => {
     expect(line).toMatch(/place\(/);
     expect(line).toMatch(/in the Goals tab to earn your first energy/);
   });
+  it('the music milestone promises one new song, not several (daily copy check 2026-12-09: there are two songs in all)', () => {
+    const src = readFileSync('lib/game/roomMilestones.ts', 'utf8');
+    const line = src.split('\n').find(l => /id: 'music'/.test(l)) ?? '';
+    // one locked song in ROOM_TRACKS (lib/game/mode.ts); when more land, plural copy is fine again
+    expect(line).not.toMatch(/tracks/);
+  });
 });
