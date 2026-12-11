@@ -804,6 +804,84 @@ export function initSchema(db: Database.Database) {
       created_at   TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_game_call_insights_user ON game_call_insights(user_id);
+    -- Zone3 game at /play (2026-12-11): swipe-to-match, chat, expeditions, gifts, trust. Separate from the Orbit room.
+    -- Text the player or a character writes is encrypted; catalog characters live in code (lib/play/catalog.ts).
+    CREATE TABLE IF NOT EXISTS z3_players (
+      user_id    INTEGER PRIMARY KEY REFERENCES users(id),
+      show_me    TEXT NOT NULL DEFAULT 'everyone',
+      mature     INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS z3_custom_characters (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id     INTEGER NOT NULL REFERENCES users(id),
+      name        TEXT NOT NULL,
+      age         INTEGER NOT NULL CHECK(age >= 18),
+      gender      TEXT NOT NULL,
+      looks       TEXT NOT NULL,
+      personality TEXT NOT NULL,
+      prefs       TEXT NOT NULL,
+      portrait    BLOB,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_z3_custom_user ON z3_custom_characters(user_id);
+    CREATE TABLE IF NOT EXISTS z3_swipes (
+      user_id      INTEGER NOT NULL REFERENCES users(id),
+      character_id TEXT NOT NULL,
+      dir          TEXT NOT NULL CHECK(dir IN ('left','right')),
+      matched      INTEGER NOT NULL DEFAULT 0,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, character_id)
+    );
+    CREATE TABLE IF NOT EXISTS z3_relationships (
+      user_id        INTEGER NOT NULL REFERENCES users(id),
+      character_id   TEXT NOT NULL,
+      trust          INTEGER NOT NULL DEFAULT 0,
+      discovered     TEXT NOT NULL DEFAULT '[]',
+      memory         TEXT,
+      chat_day       TEXT,
+      chat_trust     INTEGER NOT NULL DEFAULT 0,
+      gift_day       TEXT,
+      gifts_today    INTEGER NOT NULL DEFAULT 0,
+      matched_at     TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, character_id)
+    );
+    CREATE TABLE IF NOT EXISTS z3_messages (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id),
+      character_id TEXT NOT NULL,
+      sender       TEXT NOT NULL CHECK(sender IN ('me','them')),
+      body         TEXT NOT NULL,
+      photo_prompt TEXT,
+      photo_status TEXT CHECK(photo_status IN ('pending','ready','failed')),
+      photo        BLOB,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_z3_messages_thread ON z3_messages(user_id, character_id, id);
+    CREATE TABLE IF NOT EXISTS z3_inventory (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      item_id TEXT NOT NULL,
+      qty     INTEGER NOT NULL DEFAULT 0 CHECK(qty >= 0),
+      PRIMARY KEY (user_id, item_id)
+    );
+    CREATE TABLE IF NOT EXISTS z3_expeditions (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      focus      TEXT NOT NULL,
+      companions TEXT NOT NULL DEFAULT '[]',
+      started_at TEXT NOT NULL,
+      ends_at    TEXT NOT NULL,
+      loot       TEXT,
+      claimed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_z3_expeditions_user ON z3_expeditions(user_id, id);
+    -- Catalog portraits are shared by every player (no user_id): one generated picture per catalog character.
+    CREATE TABLE IF NOT EXISTS z3_portraits (
+      character_id TEXT PRIMARY KEY,
+      bytes        BLOB NOT NULL,
+      mime         TEXT NOT NULL,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     -- Zone3 Adventures (2026-12-03): the guide goes out for hours and comes back with a story. One row per adventure;
     -- story is encrypted JSON { full, short, insight } written once she is back and the player opens it; the two voice
     -- clips are cached per length. opened_at = the player has heard it (energy awarded once, via game_goal_log).
@@ -2010,6 +2088,13 @@ export const schedulerLockQueries = {
 // both read this, so adding a user-scoped table without adding it here fails the test.
 // `users` is intentionally absent — it is deleted last, after all children.
 export const USER_SCOPED_DELETE_ORDER: readonly string[] = [
+  'z3_messages',
+  'z3_relationships',
+  'z3_swipes',
+  'z3_inventory',
+  'z3_expeditions',
+  'z3_custom_characters',
+  'z3_players',
   'game_letters',       // FK invite_id → game_door_invites, game_call_id → game_calls; delete first
   'game_door_invites',  // FK game_call_id → game_calls; delete before game_calls
   'game_call_insights', // FK game_call_id → game_calls; delete before game_calls
