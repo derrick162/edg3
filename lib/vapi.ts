@@ -633,10 +633,23 @@ DATE SPEECH: Speak dates as natural spoken words — "July thirty-first", "Monda
 // Enforced at initiateCall — the single choke point every outbound call goes through.
 export const QUIET_HOURS_END = 7;
 
+/**
+ * The user's local hour of day, 0..23. Pure; testable.
+ *
+ * Uses hourCycle 'h23', NOT hour12:false. On Node 20 (the version Railway and CI run), ICU formats
+ * midnight as "24" under hour12:false, so a 00:xx call read as hour 24 and sailed past the 7 AM
+ * floor. h23 is the cycle that actually means 0..23; the modulo is a belt-and-braces guard for any
+ * ICU that still hands back "24".
+ */
+export function localHour(timezone: string, now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', hourCycle: 'h23' }).formatToParts(now);
+  const raw = parts.find(p => p.type === 'hour')?.value ?? '0';
+  return parseInt(raw, 10) % 24;
+}
+
 /** True when the user's local clock has reached QUIET_HOURS_END (7 AM). Pure; testable. */
 export function isAfterQuietHours(timezone: string, now: Date = new Date()): boolean {
-  const hour = parseInt(now.toLocaleString('en-US', { timeZone: timezone, hour: 'numeric', hour12: false }), 10);
-  return hour >= QUIET_HOURS_END;
+  return localHour(timezone, now) >= QUIET_HOURS_END;
 }
 
 /**
