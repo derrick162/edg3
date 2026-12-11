@@ -246,8 +246,8 @@ export default function Room(p: RoomProps) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <Icon src={ICON.adventure} size={28} />
               <div style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4 }}>
-                <div style={{ fontWeight: 700 }}>{p.avatarName} heads out after your daily call, or at {opensLabel}.</div>
-                <div style={{ fontSize: 12, opacity: 0.8 }}>Whichever comes first.</div>
+                <div style={{ fontWeight: 700 }}>{p.avatarName} can head out after your daily call, or at {opensLabel}.</div>
+                <div style={{ fontSize: 12, opacity: 0.8 }}>Whichever comes first. Then tap Go on an adventure to send {pn.him}.</div>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
