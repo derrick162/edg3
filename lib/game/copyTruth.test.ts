@@ -132,4 +132,9 @@ describe('game text matches the game', () => {
     // one locked song in ROOM_TRACKS (lib/game/mode.ts); when more land, plural copy is fine again
     expect(line).not.toMatch(/tracks/);
   });
+  it('the adventure card does not say the guide leaves on her own (daily copy check 2026-12-11: at 10 AM the button opens, the player still taps it)', () => {
+    const src = readFileSync('app/game/Room.tsx', 'utf8');
+    expect(src).not.toMatch(/heads out after your daily call/);
+    expect(src).toMatch(/Then tap Go on an adventure/);
+  });
 });
