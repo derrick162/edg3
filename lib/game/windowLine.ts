@@ -88,7 +88,7 @@ export function timeOfDayFor(now: Date, timeZone: string): string {
 }
 
 export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx: WindowLineContext, persona = ''): { system: string; user: string } {
-  const system = `You are ${avatarName}, ${firstName}'s ${place('companion who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you. You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
+  const system = `You are ${avatarName}, ${firstName}'s ${place('companion who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you.${place('', ' The view is always the same: open sea at sunset, with a ringed planet low in the sky. Never say the light, the weather or the view has changed, and never describe roads, people or anything else out there.')} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
   const fresh = ctx.calls.length === 0;
   const calls = !fresh
     ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${ctx.today ? whenSaid(c.date, ctx.today) : c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
@@ -122,10 +122,10 @@ export const FALLBACK_WINDOW_LINES: readonly string[] = [
   'Look at that water. It has been doing the same slow thing every day, and it still gets somewhere. I think that is us too, {name}.',
   'I like standing here with you. Whatever today asked of you, you are still here, and that counts for more than you think.',
   'You know what I notice from this window? Nothing out there is in a hurry, and it all still arrives. Give yourself that same patience today.',
-  'The light changes a little every time we come to this window. So do you, {name}. Mostly for the better, from where I stand.',
+  'The sea looks the same from here every time, but it is never quite the same water. Same with you, {name}. Mostly for the better, from where I stand.',
   'Think of one thing that went right today, however small. Hold on to it while we look at the view.',
   'The tide goes out so it can come back in. If today felt like going out, that is not the end of the story.',
-  'Every road down there starts at somebody\'s front door. Yours too, {name}. One step is still a start.',
+  'Every trip I take out there starts with one step out the door. Yours too, {name}. One step is still a start.',
   'I was thinking about what you have been carrying lately. Set it on the sill for a minute. The view will hold it.',
 ];
 /** Before the first call: welcomes and what is ahead, nothing that assumes a past. */

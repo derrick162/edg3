@@ -99,6 +99,9 @@ describe('game text matches the game', () => {
   it('at the window the player cannot answer, so the guide never asks them to tell her something (2026-12-04)', () => {
     for (const l of [...FALLBACK_WINDOW_LINES, ...FRESH_FALLBACK_WINDOW_LINES]) expect({ l, bad: /\btell me\b|how has your day|\bTomorrow we start\b|fills in/i.test(l) }).toMatchObject({ bad: false });
   });
+  it('the window view is one fixed clip (sea at sunset): no line says the light changes or points at roads (2026-12-12)', () => {
+    for (const l of [...FALLBACK_WINDOW_LINES, ...FRESH_FALLBACK_WINDOW_LINES]) expect({ l, bad: /light changes|\broads?\b/i.test(l) }).toMatchObject({ bad: false });
+  });
   it('call errors shown as toasts have no em dashes (2026-12-04)', () => {
     for (const f of ['lib/game/calls.ts', 'app/api/game/call/route.ts']) {
       const strings = [...readFileSync(f, 'utf8').matchAll(/(?:GameCallError\(|error: )(['"`])([^'"`]+)\1/g)].map(m => m[2]);
