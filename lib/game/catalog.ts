@@ -501,10 +501,10 @@ export function planetItemPicture(id: string): string { return `/game/items/${id
 
 export const PLANET_ITEMS: PlanetItem[] = [
   // ── Explore (going outside) ──
-  { id: 'dawn-helmet', name: 'Dawn helmet', group: 'explore', does: 'The first thing {she} needs to step outside: a clear visor with a soft lining. {His} first walk on the planet.', because: 'Because you shared some good news.' },
+  { id: 'dawn-helmet', name: 'Dawn helmet', group: 'explore', does: 'A clear visor with a soft lining, for long walks out under the planet\'s sky.', because: 'Because you shared some good news.' },
   { id: 'dune-boots', name: 'Dune boots', group: 'explore', does: 'Lets {him} walk the shore and the dunes without turning back.', because: 'Because you moved your body three days in a row.' },
-  { id: 'tide-map', name: 'Tide map', group: 'explore', does: 'A hand-drawn map of the coast that fills in as you talk.', because: 'Because you told {him} about a place.' },
-  { id: 'pocket-compass', name: 'Pocket compass', group: 'explore', does: 'Points to whatever you said matters most this week.', because: 'Because you did a Big picture reflection.' },
+  { id: 'tide-map', name: 'Tide map', group: 'explore', does: 'A hand-drawn map of the coast, so {she} can find {his} way out and back.', because: 'Because you told {him} about a place.' },
+  { id: 'pocket-compass', name: 'Pocket compass', group: 'explore', does: 'Helps {him} pick a direction and keep to it.', because: 'Because you did a Big picture reflection.' },
   { id: 'field-lantern', name: 'Field lantern', group: 'explore', does: 'Lights the path after dark so {she} can stay out past sunset.', because: 'Because you did a Night reflection.' },
   { id: 'rock-hammer', name: 'Rock hammer', group: 'explore', does: '{She} can chip samples off the cliffs and find out what this place is made of.', because: 'Because you made or fixed something with your hands.' },
   { id: 'collecting-satchel', name: 'Collecting satchel', group: 'explore', does: 'Room to bring home what {she} finds.', because: 'Because you tidied one thing.' },

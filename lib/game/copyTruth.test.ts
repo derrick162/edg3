@@ -140,4 +140,12 @@ describe('game text matches the game', () => {
     expect(src).not.toMatch(/heads out after your daily call/);
     expect(src).toMatch(/Then tap Go on an adventure/);
   });
+  it('planet items describe no feature that is not there (daily copy check 2026-12-13: no map fills in, no compass tracks what you said, the helmet is not needed to go out)', () => {
+    const does = PLANET_ITEMS.map(i => i.does).join(' ');
+    expect(does).not.toMatch(/fills in as you talk/);
+    expect(does).not.toMatch(/whatever you said/);
+    expect(does).not.toMatch(/first thing \{she\} needs to step outside/);
+    // the welcome screen's third point: the room does not change, the guide brings up recent calls
+    expect(readFileSync('app/game/Onboarding.tsx', 'utf8')).toMatch(/remembers your recent calls and talks about them/);
+  });
 });

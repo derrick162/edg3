@@ -17,10 +17,10 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 
 | # | Item | What it does for Orbit | What earns it | Picture brief |
 |---|------|------------------------|---------------|---------------|
-| 1 | Dawn helmet | The first thing she needs to step outside: a clear visor with a soft lining. Her first walk on the planet. | The first piece of good news you share on a call (something got better, a relief, a weight lifted). | Rounded helmet, clear visor with a faint sunset reflection, oatmeal lining, a small brass clasp at the chin. |
+| 1 | Dawn helmet | A clear visor with a soft lining, for long walks out under the planet's sky. | The first piece of good news you share on a call (something got better, a relief, a weight lifted). | Rounded helmet, clear visor with a faint sunset reflection, oatmeal lining, a small brass clasp at the chin. |
 | 2 | Dune boots | Lets her walk the shore and the dunes without turning back. | A move goal done three days in a row (walk, squats, step outside). | Ankle boots in waxed canvas and brass eyelets, sand on the soles, laces loose. |
-| 3 | Tide map | A hand-drawn map of the coast that fills in as you talk. | You tell her about a place: somewhere you have been, or somewhere you want to go. | A folded chart, cream paper, ink coastline, a few places marked in lavender, one corner still blank. |
-| 4 | Pocket compass | Points to whatever you said matters most this week. | You name what matters most right now (the Big picture reflections). | Brass pocket compass, lid open, the needle in lavender, glass slightly frosted. |
+| 3 | Tide map | A hand-drawn map of the coast, so she can find her way out and back. | You tell her about a place: somewhere you have been, or somewhere you want to go. | A folded chart, cream paper, ink coastline, a few places marked in lavender, one corner still blank. |
+| 4 | Pocket compass | Helps her pick a direction and keep to it. | You name what matters most right now (the Big picture reflections). | Brass pocket compass, lid open, the needle in lavender, glass slightly frosted. |
 | 5 | Field lantern | Lights the path after dark so she can stay out past sunset. | An evening reflection (the Night tab). | Frosted-glass lantern with a brass cage and a soft amber glow, a leather loop on top. |
 | 6 | Rock hammer | She can chip samples off the cliffs and find out what this place is made of. | You make or fix something with your hands. | Short walnut-handled hammer, one flat face and one pick, a little chalk dust on it. |
 | 7 | Collecting satchel | Room to bring home what she finds. | A tidy goal done (one thing put back where it lives). | Waxed canvas satchel, brass buckle, a strap, one pocket showing a shell. |
