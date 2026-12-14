@@ -53,7 +53,7 @@ export const ROOM_MILESTONES: readonly RoomMilestone[] = [
   { id: 'calls_50', title: '50 calls', about: 'Fifty conversations with Orbit.', how: 'Pick up {his} calls, on any days.', icon: I('calls') },
   { id: 'grown', title: "How you've grown", about: 'A look back at who you were when you started, and who you are now, in your own words.', how: `From day ${GROWN_OPENS_ON_DAY}, do the How I've grown reflection in the Big picture tab.`, icon: I('goal-proud') },
   { id: 'calls_75', title: '75 calls', about: 'Seventy-five conversations with Orbit.', how: 'Pick up {his} calls, on any days.', icon: I('calls') },
-  { id: 'all_items', title: 'Everything Orbit needs', about: 'All thirty things, for exploring, getting stronger and meeting the others.', how: "Keep talking with {him} and doing your goals. {His} things live under {his} name, up top.", icon: I('gift') },
+  { id: 'all_items', title: 'Everything Orbit needs', about: 'All thirty things, for exploring, getting stronger and meeting the others.', how: "Keep talking with {him} and doing your goals and reflections. One of the thirty comes from inviting a friend, and that is not in the room yet. {His} things live under {his} name, up top.", icon: I('gift') },
   { id: 'calls_100', title: '100 calls', about: 'A hundred conversations with Orbit.', how: 'Pick up {his} calls, on any days.', icon: I('calls') },
   { id: 'days_100', title: '100 days with Orbit', about: 'A hundred days together.', how: 'Keep coming back. It ticks on its own on day 100.', icon: I('refl-big') },
 ];
