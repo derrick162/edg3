@@ -530,7 +530,7 @@ export const PLANET_ITEMS: PlanetItem[] = [
   { id: 'message-bottle', name: 'Message bottle', group: 'connect', does: 'Letters go out to sea and come back with replies.', because: 'Because you invited a friend to your door.' },
   { id: 'shore-radio', name: 'Shore radio', group: 'connect', does: 'Music from home, and sometimes a voice from somewhere else on the planet.', because: 'Because you talked about music.' },
   { id: 'sketchbook', name: 'Sketchbook', group: 'connect', does: '{She} draws what {she} sees to show it to someone.', because: 'Because you made or talked about something to look at.' },
-  { id: 'journal', name: 'Journal', group: 'connect', does: '{She} writes the days down so they can be shared later.', because: 'Because you wrote something down.' },
+  { id: 'journal', name: 'Journal', group: 'connect', does: '{She} writes the days down so they can be shared later.', because: 'Because you wrote something down, or told {him} about writing.' },
   { id: 'porch-lights', name: 'Porch lights', group: 'connect', does: 'A string of lights over the door, so people know someone lives here.', because: 'Because you did three reflections in one week.' },
   { id: 'kite', name: 'Kite', group: 'connect', does: 'Playing on the beach is how {she} meets people.', because: 'Because you did something just for fun.' },
 ];

@@ -148,4 +148,10 @@ describe('game text matches the game', () => {
     // the welcome screen's third point: the room does not change, the guide brings up recent calls
     expect(readFileSync('app/game/Onboarding.tsx', 'utf8')).toMatch(/remembers your recent calls and talks about them/);
   });
+  it('the journal card fits a call that only talked about writing, and "everything Orbit needs" admits the invite is not in the room (daily copy check 2026-12-14)', () => {
+    expect(PLANET_ITEMS.find(i => i.id === 'journal')?.because).toMatch(/or told \{him\} about writing/);
+    const line = readFileSync('lib/game/roomMilestones.ts', 'utf8').split('\n').find(l => /id: 'all_items'/.test(l)) ?? '';
+    // the Message bottle needs a friend invited; the room has no invite button (only the parked town's Milestones do)
+    if (!/Invite a friend/.test(readFileSync('app/game/Room.tsx', 'utf8'))) expect(line).toMatch(/inviting a friend, and that is not in the room yet/);
+  });
 });
