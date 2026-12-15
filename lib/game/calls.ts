@@ -240,7 +240,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
     gameQueries.setCallStatus(gameCallId, 'failed');
     gameQueries.recordEvent(userId, 'call_failed', { trigger });
     const msg = String(err instanceof Error ? err.message : err);
-    if (msg.includes('QUIET_HOURS')) throw new GameCallError("It's before 7 AM where you are, and calls never come that early.", 'quiet_hours');
+    if (msg.includes('QUIET_HOURS')) throw new GameCallError(`It's before 7 AM in ${timezone.split('/').pop()!.replace(/_/g, ' ')} time, which your account is set to. Calls never go out that early.`, 'quiet_hours');
     throw new GameCallError('Could not reach the calling service. Please try again in a moment.', 'vapi_error');
   }
 }

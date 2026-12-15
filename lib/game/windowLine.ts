@@ -132,7 +132,7 @@ export const FALLBACK_WINDOW_LINES: readonly string[] = [
 export const FRESH_FALLBACK_WINDOW_LINES: readonly string[] = [
   'I am really glad you are here, {name}. This is the start of something, and I get to be part of it.',
   'It is good to see you. I am looking forward to our first call more than you might think.',
-  'Look at that coast. We have the whole thing ahead of us, {name}. One call at a time.',
+  'Look at all that sea. We have the whole thing ahead of us, {name}. One call at a time.',
   'I do not know your stories yet. I cannot wait to hear them on our first call.',
   'Welcome home, {name}. Take it slowly. We have all the time we need.',
   'Whatever your day has been so far, I am glad it brought you here.',

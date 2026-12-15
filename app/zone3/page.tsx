@@ -265,7 +265,7 @@ export default function Zone3Landing() {
             <div className="z3-step"><span className="z3-k">Rebuild</span><h3>One small thing at a time</h3><p>Pick the goals that matter and tick them off, one day at a time. The list is yours, and so is the pace.</p></div>
             <div className="z3-step"><span className="z3-k">Reskill</span><h3>Practise out loud</h3><p>Reflections are short guided calls on one subject. Talk it through with Orbit, then take it back into your day.</p></div>
             <div className="z3-step"><span className="z3-k">Relearn</span><h3>She remembers</h3><p>Orbit keeps what you told her on recent calls and brings it up when it fits, at the window and in the stories she brings back from her adventures.</p></div>
-            <div className="z3-step"><span className="z3-k">Reset</span><h3>A bad day is just a day</h3><p>Nothing goes back to zero. Tomorrow Orbit calls again, with a new question, and you pick up from where you are.</p></div>
+            <div className="z3-step"><span className="z3-k">Reset</span><h3>A bad day is just a day</h3><p>You keep your energy and everything Orbit has gathered. Tomorrow Orbit calls again, with a new question, and you pick up from where you are.</p></div>
           </div>
         </div>
       </section>

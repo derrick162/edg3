@@ -1,7 +1,7 @@
 import { musicUnlockedAt } from '@/lib/game/roomMilestones';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
-import { gameQueries } from '@/lib/db';
+import { gameQueries, effectiveTimezone } from '@/lib/db';
 import { buildWorldState } from '@/lib/game/engine';
 import { adventureStateFor } from '@/lib/game/adventure';
 import { petStateFor } from '@/lib/game/pets';
@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
     ...state,
     hasPhone: !!user.phone_number,
     firstName: (user.name || '').split(' ')[0] || user.name,
-    timezone: user.timezone,
+    // the zone calls are really placed in (a travel zone set in the dashboard wins), so the time shown is the time it rings
+    timezone: effectiveTimezone(user),
     // Zone3 Adventures (2026-12-03): the guide's day out, additive, room only
     adventure: state.player ? adventureStateFor(user.id) : null,
     pet: state.player ? petStateFor(user.id) : null,
