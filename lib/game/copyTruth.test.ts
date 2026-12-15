@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { MILESTONES } from './milestones';
 import { fallbackSummary } from './interpret';
 import { PLANET_ITEMS } from './catalog';
+import { REFLECTIONS } from './reflections';
 import { buildGameOpener, buildGameSystemPrompt } from './prompt';
 import { gameCallTuning, gameIdleLines } from './calls';
 import { ROOM_CLOSING_STYLES } from './prompt';
@@ -118,10 +119,11 @@ describe('game text matches the game', () => {
     const src = readFileSync('app/game/page.tsx', 'utf8');
     // nothing in the room changes after a call (2026-12-04); some calls bring the guide an item
     expect(src).not.toMatch(/room changes with you/);
-    // the time zone is the account's stored zone (Eastern by default), not worked out from the phone number,
-    // and nothing stops a call time before 7 AM, so neither is promised
+    // the time zone is the account's stored zone (Eastern by default), not worked out from the phone number
     expect(src).not.toMatch(/comes from your phone number/);
-    expect(src).not.toMatch(/Not before 7 AM/);
+    // an earlier time can be typed, but initiateCall (lib/vapi.ts, QUIET_HOURS_END) holds calls back before 7 AM, so the screen says so. Not "never": on Node 20 the midnight hour reads as 24 and slips through (2026-12-15)
+    expect(readFileSync('lib/vapi.ts', 'utf8')).toMatch(/QUIET_HOURS_END = 7;/);
+    expect(src).toMatch(/Pick 7 AM or later\. Earlier calls are held back/);
   });
   it('the empty energy breakdown points at the Goals tab in the room, not Home (daily copy check 2026-12-08: the room has no Home)', () => {
     const src = readFileSync('app/game/page.tsx', 'utf8');
@@ -153,5 +155,20 @@ describe('game text matches the game', () => {
     const line = readFileSync('lib/game/roomMilestones.ts', 'utf8').split('\n').find(l => /id: 'all_items'/.test(l)) ?? '';
     // the Message bottle needs a friend invited; the room has no invite button (only the parked town's Milestones do)
     if (!/Invite a friend/.test(readFileSync('app/game/Room.tsx', 'utf8'))) expect(line).toMatch(/inviting a friend, and that is not in the room yet/);
+  });
+  it('Settings, the gift card and the call texts match what happens (daily copy check 2026-12-15)', () => {
+    const src = readFileSync('app/game/page.tsx', 'utf8');
+    expect(src).toMatch(/Daily calls are paused\. When you turn them back on/);   // no "calls at 9 AM" while paused
+    expect(src).not.toMatch(/glad you called/);                                   // the guide calls, the player picks up
+    expect(src).toMatch(/'Change guide or call time'/);                          // that screen changes both
+    expect(src).toMatch(/card\.itemId === WELCOME_GIFT\.id \? `For \$\{state\.firstName\}`/); // the gift is for the player
+    expect(readFileSync('lib/game/calls.ts', 'utf8')).not.toMatch(/7 AM where you are/);   // the account's zone, not the player's whereabouts
+  });
+  it('no reflection close names the parked town or a jar to look in, and the window is open sea (2026-12-15)', () => {
+    for (const r of REFLECTIONS) expect({ id: r.id, bad: /\b(the town|the jar)\b/i.test(r.close) }).toMatchObject({ bad: false });
+    for (const l of [...FALLBACK_WINDOW_LINES, ...FRESH_FALLBACK_WINDOW_LINES]) expect({ l, bad: /\bcoast\b/i.test(l) }).toMatchObject({ bad: false });
+  });
+  it('the landing page does not say nothing resets: a run of calls starts again after a missed day (2026-12-15)', () => {
+    expect(readFileSync('app/zone3/page.tsx', 'utf8')).not.toMatch(/Nothing goes back to zero/);
   });
 });

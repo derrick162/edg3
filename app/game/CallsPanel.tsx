@@ -78,7 +78,7 @@ export function CallsPanel({ onClose, avatarName }: { onClose: () => void; avata
           {open === c.id && (
             <div style={{ marginTop: 10 }}>
               {c.hasAudio && <audio controls preload="none" src={`/api/game/calls/${c.id}/audio`} style={{ width: '100%', marginBottom: 10 }} />}
-              {!c.hasTranscript && <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>{c.status === 'answered' ? 'No transcript was saved for this call.' : 'This call was not answered, so there is nothing to read back.'}</p>}
+              {!c.hasTranscript && <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>{c.status === 'answered' ? 'No transcript was saved for this call.' : c.status === 'calling' ? 'This call is still going.' : 'This call was not answered, so there is nothing to read back.'}</p>}
               {c.hasTranscript && !(c.id in transcripts) && <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>Loading…</p>}
               {c.hasTranscript && c.id in transcripts && (transcripts[c.id]
                 ? transcriptTurns(transcripts[c.id] ?? '', avatarName).map((t, i) => (
