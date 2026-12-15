@@ -835,7 +835,7 @@ export default function GamePage() {
       {/* settings */}
       {panel === 'settings' && (
         <Modal onClose={() => setPanel('none')} title="Settings">
-          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{state.player.active ? <>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).{state.player.callTime < '07:00' ? ' Calls never go out before 7 AM, so pick a later time to get them.' : ''}</> : <>Daily calls are paused. When you turn them back on, {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).</>} One question, in your own words. {place('Your town changes after each answer.', `Some calls bring ${avatarName} something new.`)} Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
+          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{state.player.active ? <>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).{state.player.callTime < '07:00' ? ' Calls before 7 AM are held back, so pick 7 AM or later to be sure it rings.' : ''}</> : <>Daily calls are paused. When you turn them back on, {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).</>} One question, in your own words. {place('Your town changes after each answer.', `Some calls bring ${avatarName} something new.`)} Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             {state.player.active
               ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}><Label icon={ICON.pause} size={16}>Pause daily calls</Label></button>
@@ -1028,7 +1028,7 @@ function Setup({ hasPhone, firstName, timezone, onDone }: { hasPhone: boolean; f
           <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>
             <span>When should your {roleWord()} call you each day?</span>
             <input type="time" value={callTime} onChange={e => setCallTime(e.target.value)} className="input" style={{ maxWidth: 200 }} />
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>This is {tzLabel(timezone)}. Pick 7 AM or later: calls never go out before that.</span>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>This is {tzLabel(timezone)}. Pick 7 AM or later. Earlier calls are held back, so they may not ring.</span>
           </label>
           {!hasPhone && (
             <label style={{ display: 'grid', gap: 6, fontSize: 14 }}>

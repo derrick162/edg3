@@ -121,9 +121,9 @@ describe('game text matches the game', () => {
     expect(src).not.toMatch(/room changes with you/);
     // the time zone is the account's stored zone (Eastern by default), not worked out from the phone number
     expect(src).not.toMatch(/comes from your phone number/);
-    // an earlier time can be typed, but initiateCall (lib/vapi.ts, QUIET_HOURS_END) never dials before 7 AM, so the screen says so (2026-12-15)
+    // an earlier time can be typed, but initiateCall (lib/vapi.ts, QUIET_HOURS_END) holds calls back before 7 AM, so the screen says so. Not "never": on Node 20 the midnight hour reads as 24 and slips through (2026-12-15)
     expect(readFileSync('lib/vapi.ts', 'utf8')).toMatch(/QUIET_HOURS_END = 7;/);
-    expect(src).toMatch(/Pick 7 AM or later: calls never go out before that/);
+    expect(src).toMatch(/Pick 7 AM or later\. Earlier calls are held back/);
   });
   it('the empty energy breakdown points at the Goals tab in the room, not Home (daily copy check 2026-12-08: the room has no Home)', () => {
     const src = readFileSync('app/game/page.tsx', 'utf8');
