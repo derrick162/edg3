@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { MILESTONES } from './milestones';
 import { fallbackSummary } from './interpret';
 import { PLANET_ITEMS } from './catalog';
+import { giftReflection } from './welcomeGift';
 import { REFLECTIONS } from './reflections';
 import { buildGameOpener, buildGameSystemPrompt } from './prompt';
 import { gameCallTuning, gameIdleLines } from './calls';
@@ -170,5 +171,20 @@ describe('game text matches the game', () => {
   });
   it('the landing page does not say nothing resets: a run of calls starts again after a missed day (2026-12-15)', () => {
     expect(readFileSync('app/zone3/page.tsx', 'utf8')).not.toMatch(/Nothing goes back to zero/);
+  });
+  it('the landing page, the gift note and the call item cards say what really happens (daily copy check 2026-12-16)', () => {
+    const land = readFileSync('app/zone3/page.tsx', 'utf8');
+    // the next question builds on the last answer (lib/game/interpret.ts nextQuestion), so it is not "on a different thing"
+    expect(land).not.toMatch(/On a different thing|repeat herself/);
+    // goals are tapped, the pet opens by day or energy, a reflection is a call of its own
+    expect(land).not.toMatch(/Everything in Zone 3 comes from|all from one short call/);
+    // the areas come from answerCategories (a rule over the answers), not from the player saying they matter
+    expect(giftReflection('Ana', ['tidy', 'presence'])).not.toMatch(/You told me|matters? to you/);
+    // planet items are the guide's own things, never left "for you"
+    expect(readFileSync('app/game/Room.tsx', 'utf8')).not.toMatch(/left it here for you/);
+    // storage is part of the parked town
+    expect(readFileSync('app/game/page.tsx', 'utf8')).toMatch(/stored\.length > prev && !ROOM_MODE\) showToast/);
+    // the old-friend goal is done by a call that asks who you have been meaning to check in on
+    expect(PLANET_ITEMS.find(i => i.id === 'signal-beacon')?.because).not.toMatch(/you checked in on/);
   });
 });

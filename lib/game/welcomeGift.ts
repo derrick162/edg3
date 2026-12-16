@@ -22,12 +22,11 @@ const AREA_WORDS: Record<GoalCategory, string> = {
   gratitude: 'noticing the good things', hygiene: 'looking after yourself', nutrition: 'eating and drinking well', productivity: 'getting things done', mine: 'the goals you set yourself',
 };
 
-/** The companion's note on the box: the player's name, what they said matters (from the welcome questions), what is ahead. */
+/** The companion's note on the box: the player's name, where to start (the areas their welcome answers point at, which they did not always name: "unhappy with my routine" points at a tidy space), what is ahead. */
 export function giftReflection(firstName: string, categories: readonly GoalCategory[]): string {
   const areas = [...new Set(categories.filter(c => c !== 'easy').map(c => AREA_WORDS[c]))];
   const about = areas.length === 0 ? ''
-    : areas.length === 1 ? `You told me ${areas[0]} matters to you, so that is where we will start. `
-    : `You told me ${areas.slice(0, -1).join(', ')} and ${areas[areas.length - 1]} matter to you, so that is where we will start. `;
+    : `Going by your answers, we could start with ${areas.length === 1 ? areas[0] : `${areas.slice(0, -1).join(', ')} and ${areas[areas.length - 1]}`}. `;
   return `I left this here for you, ${firstName}. Nothing big. A small welcome with your name on it, so this place knows you live here now. ${about}There is a little energy inside to get you going. I am glad you are here, and I cannot wait for our first call.`;
 }
 

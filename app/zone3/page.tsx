@@ -19,7 +19,7 @@ import { REFLECTIONS, REFLECTION_CATEGORIES } from '@/lib/game/reflections';
 // poster still (same folder) stands in, and under that a gradient in the page's palette. See VIDEOS below.
 export const metadata: Metadata = {
   title: 'Zone 3',
-  description: 'A quiet room by the sea, on your phone. Orbit, your guide, calls you once a day with one question. No typing: goals, reflections, insights and an alien pet, all from one short call a day.',
+  description: 'A quiet room by the sea, on your phone. Orbit, your guide, calls you once a day with one question. Around that call: daily goals, reflections you talk through, insights from what you said, and an alien pet.',
   openGraph: { title: 'Zone 3', description: 'One call a day. A quiet room by the sea.', images: ['/zone3/video/hero-poster.jpg'] },
 };
 export const dynamic = 'force-dynamic';
@@ -188,7 +188,7 @@ export default function Zone3Landing() {
         <div className="z3-inner">
           <span className="z3-eyebrow">No typing</span>
           <h2 className="z3-giant">Just talk.<br /><span className="z3-accent">Orbit does the rest.</span></h2>
-          <p className="z3-lead z3-voice-lead">No forms, no journaling, no tapping out notes on a tiny keyboard. Everything in Zone 3 comes from a short phone call. Taking her call is one of the ways you give Orbit energy, and what you say becomes your insights, your mood over time and the things she gathers for her travels.</p>
+          <p className="z3-lead z3-voice-lead">No forms, no journaling, no tapping out notes on a tiny keyboard. The heart of Zone 3 is a short phone call. Taking her call is one of the ways you give Orbit energy, and what you say becomes your insights, your mood over time and the things she gathers for her travels.</p>
           <div className="z3-feats">
             {FEATURES.map((f, i) => (
               <div className={i % 2 ? 'z3-feat z3-feat-flip' : 'z3-feat'} key={f.k}>
@@ -244,7 +244,7 @@ export default function Zone3Landing() {
             <div className="z3-step"><span className="z3-k">The question</span><h3>One, and it&rsquo;s specific</h3><p>A song, a person, a small win, a plan for the weekend. Something you can actually answer.</p></div>
             <div className="z3-step"><span className="z3-k">The answer</span><h3>Yours, out loud</h3><p>No typing, no forms. Say it the way it comes out. Nobody is grading it.</p></div>
             <div className="z3-step"><span className="z3-k">The time</span><h3>You pick it</h3><p>Morning coffee or the walk home. The call comes when you said it should.</p></div>
-            <div className="z3-step"><span className="z3-k">Tomorrow</span><h3>A different question</h3><p>On a different thing. Orbit doesn&rsquo;t repeat herself.</p></div>
+            <div className="z3-step"><span className="z3-k">Tomorrow</span><h3>A new question</h3><p>It often picks up from what you told her last time. Want to talk about something else? Just say so.</p></div>
           </div>
         </div>
       </section>

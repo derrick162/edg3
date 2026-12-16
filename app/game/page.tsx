@@ -134,7 +134,7 @@ export default function GamePage() {
     const hour = new Date().getHours(); const isNight = hour >= 20 || hour < 6;
     // say what changed: the sky (weather talk), else something new waiting in town
     const sky = state?.sky && state.sky.callId === newest.id ? state.sky.mood : null;
-    const line = sky && !ROOM_MODE ? skyMoodLine(sky, isNight) : (state?.undiscovered ?? 0) > 0 ? place('Something is different in town. Go and have a look.', 'Something arrived for you. Have a look.') : `${p.avatarName} is glad you picked up.`;
+    const line = sky && !ROOM_MODE ? skyMoodLine(sky, isNight) : (state?.undiscovered ?? 0) > 0 ? place('Something is different in town. Go and have a look.', 'Something new arrived. Have a look.') : `${p.avatarName} is glad you picked up.`;
     setAfterCall({ from, to, shown: from, line, name: p.avatarName });
     if (ROOM_MODE) setFoldKey(k => k + 1);   // the room behind the after-call screen: sheet folded, what arrived in view
     // the chime needs the browser's audio; if it is still locked, play it on the first tap
@@ -289,7 +289,7 @@ export default function GamePage() {
   useEffect(() => {
     if (!state) return; // first real state sets the baseline; only a later increase is news
     const prev = storedCountRef.current; storedCountRef.current = stored.length;
-    if (prev !== null && stored.length > prev) showToast(`${stored.length - prev} things were tidied into storage. Find them in Home under Your storage.`);
+    if (prev !== null && stored.length > prev && !ROOM_MODE) showToast(`${stored.length - prev} things were tidied into storage. Find them in Home under Your storage.`);
   }, [state, stored.length, showToast]);
   // Earned accessories. The in-world sprite only changes when a fitted variant exists for the
   // avatar + item; otherwise the item lives in the inventory (top bar) and the reveal card.

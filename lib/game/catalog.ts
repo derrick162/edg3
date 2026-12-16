@@ -523,7 +523,7 @@ export const PLANET_ITEMS: PlanetItem[] = [
   { id: 'wrist-gauge', name: 'Wrist gauge', group: 'strength', does: 'Shows {him} how much {she} has left, so {she} turns back in time.', because: 'Because you have earned 25 energy.' },
   { id: 'steady-staff', name: 'Steady staff', group: 'strength', does: 'A walking staff for the long way round.', because: 'Because you picked up five of our calls.' },
   // ── Connect (meeting whoever else is here) ──
-  { id: 'signal-beacon', name: 'Signal beacon', group: 'connect', does: '{She} can call out across the bay, and one day something answers.', because: 'Because you checked in on an old friend.' },
+  { id: 'signal-beacon', name: 'Signal beacon', group: 'connect', does: '{She} can call out across the bay, and one day something answers.', because: 'Because you told {him} about someone you have been meaning to check in on.' },
   { id: 'two-cup-kettle', name: 'Two-cup kettle', group: 'connect', does: 'Tea for a visitor, when one comes.', because: 'Because you thought of someone you love.' },
   { id: 'lantern-table', name: 'Lantern table', group: 'connect', does: 'A table outside with lanterns strung over it: a place for others to sit.', because: 'Because you said what you are grateful for about someone.' },
   { id: 'translator-pin', name: 'Translator pin', group: 'connect', does: '{She} starts to understand the locals.', because: 'Because you learned something new.' },
