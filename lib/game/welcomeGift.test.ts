@@ -62,11 +62,11 @@ describe('welcome gift', () => {
     expect(ledger.balance).toBe(WELCOME_GIFT_ENERGY);
   });
 
-  it('the note names what the player said matters, in plain words, and never a past that does not exist', () => {
+  it('the note says where to start from the welcome answers, without claiming they said it, and never a past that does not exist', () => {
     expect(giftReflection('Ana', [])).toMatch(/Ana/);
-    expect(giftReflection('Ana', [])).not.toMatch(/You told me/);
-    expect(giftReflection('Ana', ['sleep'])).toMatch(/You told me sleep matters to you/);
-    expect(giftReflection('Ana', ['sleep', 'mind', 'easy', 'mind'])).toMatch(/You told me sleep and your mind and heart matter to you/);
+    expect(giftReflection('Ana', [])).not.toMatch(/Going by your answers/);
+    expect(giftReflection('Ana', ['sleep'])).toMatch(/Going by your answers, we could start with sleep\./);
+    expect(giftReflection('Ana', ['sleep', 'mind', 'easy', 'mind'])).toMatch(/Going by your answers, we could start with sleep and your mind and heart\./);
     for (const t of [giftReflection('Ana', []), giftReflection('Ana', ['loved', 'move', 'tidy'])]) {
       expect(t).not.toMatch(/[—–]/); expect(t).not.toMatch(/\bavatar\b/i); expect(t).toMatch(/first call/);
     }
