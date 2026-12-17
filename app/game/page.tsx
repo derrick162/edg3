@@ -126,11 +126,11 @@ export default function GamePage() {
     const newest = (state?.calls ?? []).filter(c => c.status === 'answered').sort((a, b) => b.id - a.id)[0];
     if (!newest) return;
     // "seen" lives on the server (game_players.seen_call_id), so a card watched on the phone is not shown again on the laptop
-    const seenCall = p.seenCallId ?? null, seenEnergy = p.seenEnergy ?? null;
+    const seenCall = p.seenCallId ?? null;
     const isNew = seenCall === null ? newest.date === todayLocal : newest.id > seenCall;
     if (!isNew) return;
     void fetch('/api/game/calls/seen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ callId: newest.id, energy: p.energy }) }).catch(() => null);
-    const to = p.energy, from = Math.min(to, seenEnergy !== null && seenEnergy <= to ? seenEnergy : Math.max(0, to - 3));
+    const to = p.energy, from = Math.max(0, to - (newest.earned ?? 0));   // what this call earned, never goals ticked since the last one
     const hour = new Date().getHours(); const isNight = hour >= 20 || hour < 6;
     // say what changed: the sky (weather talk), else something new waiting in town
     const sky = state?.sky && state.sky.callId === newest.id ? state.sky.mood : null;
@@ -932,7 +932,7 @@ export default function GamePage() {
           <div className="glass-card" style={{ padding: '16px 18px', textAlign: 'center', background: 'rgba(17,17,24,0.92)', border: '1px solid var(--z3-energy-border)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>After your call with {afterCall.name}</div>
             <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 1.1, margin: '6px 0 2px' }}>⚡ {afterCall.shown}</div>
-            <div style={{ fontSize: 15, color: 'var(--z3-energy)', fontWeight: 700 }}>{afterCall.to > afterCall.from ? `+${afterCall.to - afterCall.from} energy` : 'Energy saved'}</div>
+            <div style={{ fontSize: 15, color: 'var(--z3-energy)', fontWeight: 700 }}>{afterCall.to > afterCall.from ? `+${afterCall.to - afterCall.from} energy` : 'Your energy so far'}</div>
             <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.9)', marginTop: 8 }}>{afterCall.line}</div>
           </div>
         </div>
