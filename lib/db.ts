@@ -985,7 +985,7 @@ export const SCHEMA_MIGRATIONS: readonly string[] = [
   "ALTER TABLE game_players ADD COLUMN garden_note TEXT",         // encrypted: the companion's note on what the garden stands for
   "ALTER TABLE game_players ADD COLUMN garden_voice BLOB",        // cached ElevenLabs audio of that note
   "ALTER TABLE game_players ADD COLUMN seen_call_id INTEGER",     // Zone3: newest answered call whose after-call card the player has seen (any device)
-  "ALTER TABLE game_players ADD COLUMN seen_energy INTEGER",      // energy shown on that card (the next card counts up from here)
+  "ALTER TABLE game_players ADD COLUMN seen_energy INTEGER",      // energy shown on that card (kept for reference; the card now counts what the call itself earned)
   "ALTER TABLE game_players ADD COLUMN window_lines TEXT",       // Zone3 Home: encrypted JSON { lines, angles } of the last lines said at the window (never repeat)
   "ALTER TABLE game_players ADD COLUMN window_voice BLOB",       // the newest window line's mp3 (overwritten each press; served once by /api/game/window-line/voice)
   "ALTER TABLE game_adventures ADD COLUMN archived_at TEXT",     // Zone3 Adventures: the player put the story away (it moves to the guide's Adventures list)

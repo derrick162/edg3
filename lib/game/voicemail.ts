@@ -29,7 +29,7 @@ export const VOICEMAIL_FALLBACK_LINES: readonly string[] = [
   'Whatever today is asking of you, I hope you get a quiet minute in the middle of it that is just yours.',
   'A thought to carry around: the busy days are part of the good life too, not a break from it.',
   'If today gets loud, take one slow breath for me. That is the whole assignment.',
-  'I was thinking about how much you show up for things. I hope today shows up for you a little too.',
+  'Whatever you show up for today, I hope it shows up for you a little too.',
 ];
 
 /** Pure: the full message she leaves. `line` is one sentence or two of her own. */

@@ -14,6 +14,8 @@ import { REFLECTIONS } from './reflections';
 import { buildGameOpener, buildGameSystemPrompt } from './prompt';
 import { gameCallTuning, gameIdleLines } from './calls';
 import { ROOM_CLOSING_STYLES } from './prompt';
+import { callSignals } from './items';
+import { VOICEMAIL_FALLBACK_LINES } from './voicemail';
 import { FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES } from './windowLine';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
@@ -186,5 +188,18 @@ describe('game text matches the game', () => {
     expect(readFileSync('app/game/page.tsx', 'utf8')).toMatch(/stored\.length > prev && !ROOM_MODE\) showToast/);
     // the old-friend goal is done by a call that asks who you have been meaning to check in on
     expect(PLANET_ITEMS.find(i => i.id === 'signal-beacon')?.because).not.toMatch(/you checked in on/);
+  });
+  it('the after-call energy, item reasons and voicemail line say only what happened (daily copy check 2026-12-17)', () => {
+    // "+N energy" under "After your call" is what that call earned, not everything since the call before
+    expect(readFileSync('app/game/page.tsx', 'utf8')).toMatch(/to - \(newest\.earned \?\? 0\)/);
+    // "Step outside once" can be ticked at night; "Read some good news" earns the pin too
+    expect(PLANET_ITEMS.find(i => i.id === 'sun-visor')?.because).not.toMatch(/daylight/);
+    expect(PLANET_ITEMS.find(i => i.id === 'translator-pin')?.because).toMatch(/learned or read/);
+    // somebody who "passed" (died) is never good news; passing an exam is
+    expect(callSignals('my grandmother passed away last week')).not.toContain('good_news');
+    expect(callSignals('my uncle passed on Sunday')).not.toContain('good_news');
+    expect(callSignals('I passed my driving test')).toContain('good_news');
+    // the voicemail fallback may reach someone the guide has never talked to: no claims about them
+    for (const l of VOICEMAIL_FALLBACK_LINES) expect(l).not.toMatch(/how much you/);
   });
 });

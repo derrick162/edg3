@@ -187,7 +187,7 @@ export interface WorldState {
   items: WorldStateItem[];
   photoItems: PhotoWorldItem[];
   undiscovered: number;
-  calls: Array<{ id: number; date: string; question: string; status: GameCall['status']; themeId: string | null; trigger: string }>;
+  calls: Array<{ id: number; date: string; question: string; status: GameCall['status']; themeId: string | null; trigger: string; /** the newest answered call only: the energy that call earned (its goals and reflection), for the after-call screen */ earned?: number }>;
   /** the sky a recent call set (talked about the weather), shown on that call's day; null = an ordinary sky */
   sky?: { mood: SkyMood; callId: number; date: string } | null;
   /** Gratitude Tree leaves: calls where the player said what they're thankful for (their words), newest first */
@@ -247,10 +247,22 @@ export function earnedBecause(userId: number, itemId: string, because: string, a
     if (r) did = `you did the "${r.title}" reflection on ${shortDate(ev.date)}`;
   } else {
     const g = resolveGoal(userId, ev.goalId, true);
-    if (g) did = `you ticked "${g.text}" on ${shortDate(ev.date)}`;
+    // only tap goals are ticked; a call goal is done by taking its call, a photo goal by taking the photo (copy check 2026-12-17)
+    if (g) did = `${g.kind === 'call' ? 'you took the call for' : g.kind === 'photo' ? 'you took a photo for' : 'you ticked'} "${g.text}" on ${shortDate(ev.date)}`;
   }
   if (!did) return because;
   return ev.date < arrived ? `${because} Something from earlier: ${did}.` : `${because} ${did[0].toUpperCase()}${did.slice(1)}.`;
+}
+
+/**
+ * The energy one call earned: the goals and the reflection logged against it. The after-call screen used to count up from
+ * the energy shown after the call before, so goals ticked in between read as this call's (copy check 2026-12-17).
+ */
+export function energyFromCall(userId: number, call: Pick<GameCall, 'id' | 'call_date'>): number {
+  return gameQueries.goalLogFor(userId, call.call_date).filter(r => r.source === 'call' && r.ref_id === call.id).reduce((n, r) => {
+    if (r.goal_id.startsWith('reflection:')) return n + (reflectionById(r.goal_id.slice('reflection:'.length))?.energy ?? 0);
+    return n + (resolveGoal(userId, r.goal_id, true)?.energy ?? 0);   // a friend's letter is logged under its own id and resolves to nothing
+  }, 0);
 }
 
 export function buildWorldState(userId: number): WorldState {
@@ -306,7 +318,7 @@ export function buildWorldState(userId: number): WorldState {
     items,
     photoItems,
     undiscovered: items.filter(i => !i.discovered).length,
-    calls: calls.map(c => ({ id: c.id, date: c.call_date, question: c.question_text, status: c.status, themeId: c.theme_id, trigger: c.trigger })),
+    calls: calls.map(c => ({ id: c.id, date: c.call_date, question: c.question_text, status: c.status, themeId: c.theme_id, trigger: c.trigger, ...(c.id === lastAnswered?.id ? { earned: energyFromCall(userId, c) } : {}) })),
     nextQuestion: lastAnswered?.next_question ?? null,
     inFlight: !!gameQueries.inFlightCall(userId),
     wrappingUp: gameQueries.wrappingUpCall(userId),

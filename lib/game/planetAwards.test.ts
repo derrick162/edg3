@@ -90,6 +90,18 @@ describe('goals, reflections and totals in the room', () => {
     const s = buildWorldState(1);
     expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['collecting-satchel', false, expect.stringMatching(/^Because you tidied one thing\. You ticked ".+" on [A-Z][a-z]{2} \d{1,2}\.$/)]]);
   });
+  it('the after-call screen gets what the call itself earned, and a call goal is never "ticked" on an item card (copy check 2026-12-17)', async () => {
+    gameQueries.setOnboarding(1, {}, ['call', 'water', 'message'].map(id => ({ id, emoji: '', text: id })));
+    completeGoal(1, 'water', 'check'); // ticked before the call: not the call's energy
+    const gameCallId = gameQueries.createCall(1, todayFor(1), 'goal:message', 'Who have you been meaning to check in on?', 'manual', 'message', null);
+    const b = briefingQueries.create(1, '[Game] m', new Date().toISOString()) as { lastInsertRowid: number | bigint };
+    briefingQueries.markGame(Number(b.lastInsertRowid)); gameQueries.linkCallBriefing(gameCallId, Number(b.lastInsertRowid));
+    await applyGameCallOutcome(Number(b.lastInsertRowid), 'User: work was long but fine, nothing special', true, offline);
+    const s = buildWorldState(1);
+    expect(s.player?.energy).toBe(7);
+    expect(s.calls.find(c => c.id === gameCallId)?.earned).toBe(6); // the call goal and the check-in goal
+    expect(s.items.find(i => i.itemId === 'signal-beacon')?.because).toMatch(/ You took the call for "Check in on an old friend" on [A-Z][a-z]{2} \d{1,2}\.$/);
+  });
   it('a reflection finished by a call earns by its tab, and the welcome gift\'s energy counts toward the gauge', async () => {
     const gameCallId = gameQueries.createCall(1, '2026-12-03', 'r', 'How did today feel?', 'manual', null, 'work_cooldown');
     const b = briefingQueries.create(1, '[Game] r', new Date().toISOString()) as { lastInsertRowid: number | bigint };
