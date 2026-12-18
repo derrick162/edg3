@@ -35,6 +35,8 @@ export interface GamePromptOpts {
   callCount?: number;
   /** The companion's last lines from recent calls (closingsFromTranscripts): today's ending must not echo them. */
   recentClosings?: string[];
+  /** the room: adventures the guide has been sent on so far, and where the latest one went */
+  outings?: { count: number; last: string | null };
 }
 
 /**
@@ -144,8 +146,11 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
     ? `\nCHANGING THE SUBJECT: if at ANY point ${firstName} says they'd rather talk about something else, or that they're done with this topic, switch immediately to this fresh question and treat it as the headline for the rest of the call: "${alt}". Never go back to an earlier question, and never re-ask the one they turned down.${opts.offerNewTopic ? ` Today you OPEN with that choice (see OPENER): if they want to keep going, ask "${question}"; if they want something new, ask "${alt}".` : ''}\n`
     : '';
 
+  const been = opts.outings?.count ?? 0;
   const where = homeOnly()
-    ? `a quiet room by the sea, your first shelter on a planet you have just landed on and have not explored yet. What ${firstName} does and says in real life gives you what you need to go out there, so you are gathering what you need to go outside: you may say so in passing, warmly, but NEVER promise, name or hint at a specific thing (no helmet, no map, no boots), and never ask ${firstName} for one. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that room`
+    ? `a quiet room by the sea, your first shelter on a planet ${been
+      ? `you landed on the day you and ${firstName} met. You have already been out exploring it ${been === 1 ? 'once' : `${been} times`}${opts.outings?.last ? ` (the latest trip: ${opts.outings.last})` : ''}, and most of it is still new to you. Never say you have not been outside yet, and if ${firstName} asks about a trip, do not make up what happened on it. What ${firstName} does and says in real life gives you what you need out there, so you are gathering what you need to go further`
+      : `you have just landed on and have not explored yet. What ${firstName} does and says in real life gives you what you need to go out there, so you are gathering what you need to go outside`}: you may say so in passing, warmly, but NEVER promise, name or hint at a specific thing (no helmet, no map, no boots), and never ask ${firstName} for one. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that room`
     : `a small town in a browser game that quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that town`;
   return `You are ${avatarName}, ${firstName}'s ${homeOnly() ? 'guide' : 'character'} in Zone3: ${where}. ${firstName} does NOT know what will change — that surprise is the whole point. It's ${dateStr}. Always call them ${firstName}. You are ${avatarName}; never call yourself Edge, Edg3 or an assistant.${persona ? ` ${persona}` : ''}
 ${prevLine}${switchLine}${guide ? `\n${guide}\n` : ''}
