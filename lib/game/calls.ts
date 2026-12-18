@@ -17,12 +17,13 @@ import { todayFor } from './goals';
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
 import { initiateCall, VOICES_11LABS, type CallTuning } from '../vapi';
 import { ttsSafeDate, todayInTz } from '../time';
-import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, themeById, companionPersona } from './catalog';
+import { OPENING_QUESTION, avatarById, GENERIC_FOLLOW_UPS, THEMES, FALLBACK_THEME_ID, themeById, companionPersona } from './catalog';
 import { goalById } from './onboarding';
 import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts, GAME_END_CALL_PHRASES } from './prompt';
 import { reflectionById, reflectionGuide } from './reflections';
 import { daysTogether } from './milestones';
+import { adventureTypeById } from './adventure';
 import { voicemailMessageFor, composeVoicemail, VOICEMAIL_FALLBACK_LINES } from './voicemail';
 
 export class GameCallError extends Error {
@@ -125,7 +126,7 @@ export function nextQuestionFor(calls: Array<{ status: string; question_text: st
     ? last.next_question
     : pickCuratedQuestion(last.theme_id ?? 'spark', asked);
   let streak = 0;
-  for (const c of answered) { if (c.theme_id && c.theme_id === last.theme_id) streak++; else break; }
+  for (const c of answered) { if (c.theme_id && c.theme_id !== FALLBACK_THEME_ID && c.theme_id === last.theme_id) streak++; else break; }   // 'spark' means nothing fitted: two such calls are not one topic ("We've been on spark", copy check 2026-12-18)
   return { id: `q${answered.length}`, text, sameTopicStreak: streak, themeId: last.theme_id, altText: freshQuestion(last.theme_id, [...asked, text]) };
 }
 
@@ -143,6 +144,12 @@ export function freshQuestion(avoidTheme: string | null, asked: string[]): strin
 }
 
 function norm(s: string): string { return s.trim().toLowerCase().replace(/\s+/g, ' '); }
+
+/** The adventures the guide has gone on, so she never says on a call that she has not been outside yet (copy check 2026-12-18). */
+function outingsFor(userId: number): { count: number; last: string | null } {
+  const last = gameQueries.recentAdventureTypes(userId, 1)[0];
+  return { count: gameQueries.countAdventures(userId), last: last ? adventureTypeById(last)?.label ?? null : null };
+}
 
 /** The last answered call's echo (the note on its items), for the opener's one-line callback. */
 /** The companion's last lines from the player's three most recent answered calls (newest first), so today's ending can avoid them. */
@@ -197,7 +204,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
   const offerNewTopic = q.sameTopicStreak >= SAME_TOPIC_OFFER_AFTER;
   const topicLabel = q.themeId ? (themeById(q.themeId)?.label ?? q.themeId) : null;
-  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, previousEchoWhen, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history) };
+  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, previousEchoWhen, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history), outings: outingsFor(userId) };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 

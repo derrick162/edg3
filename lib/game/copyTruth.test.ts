@@ -12,7 +12,7 @@ import { PLANET_ITEMS } from './catalog';
 import { giftReflection } from './welcomeGift';
 import { REFLECTIONS } from './reflections';
 import { buildGameOpener, buildGameSystemPrompt } from './prompt';
-import { gameCallTuning, gameIdleLines } from './calls';
+import { gameCallTuning, gameIdleLines, nextQuestionFor } from './calls';
 import { ROOM_CLOSING_STYLES } from './prompt';
 import { callSignals } from './items';
 import { VOICEMAIL_FALLBACK_LINES } from './voicemail';
@@ -201,5 +201,22 @@ describe('game text matches the game', () => {
     expect(callSignals('I passed my driving test')).toContain('good_news');
     // the voicemail fallback may reach someone the guide has never talked to: no claims about them
     for (const l of VOICEMAIL_FALLBACK_LINES) expect(l).not.toMatch(/how much you/);
+  });
+  it('the star chart card, the topic opener and the guide\'s trips say what is so (daily copy check 2026-12-18)', () => {
+    // talking about rain or sun earns the chart too
+    expect(callSignals('it was raining all day here')).toContain('sky');
+    expect(PLANET_ITEMS.find(i => i.id === 'star-chart')?.because).toMatch(/sky or the weather/);
+    // two calls where no topic fitted are not one topic: never "We've been on spark the last couple of calls"
+    const vague = (q: string) => ({ status: 'answered', question_text: q, next_question: null, theme_id: 'spark' });
+    expect(nextQuestionFor([vague('a?'), vague('b?')]).sameTopicStreak).toBe(0);
+    // once she has been on an adventure, the call script no longer says she has not explored the planet
+    const base = { firstName: 'Derrick', avatarName: 'Orbit', dateStr: 'Friday December 18', question: 'What made you smile today?', isFirstGameCall: false, previousEcho: null };
+    expect(buildGameSystemPrompt({ ...base, outings: { count: 0, last: null } })).toMatch(/have not explored yet/);
+    const out = buildGameSystemPrompt({ ...base, outings: { count: 3, last: 'the glowing forest' } });
+    expect(out).not.toMatch(/have not explored yet/);
+    expect(out).toMatch(/already been out exploring it 3 times \(the latest trip: the glowing forest\)/);
+    expect(readFileSync('lib/game/calls.ts', 'utf8')).toMatch(/outings: outingsFor\(userId\)/);
+    expect(readFileSync('lib/game/reflection.ts', 'utf8')).not.toMatch(/everything beyond it still unexplored/);
+    expect(readFileSync('lib/game/windowLine.ts', 'utf8')).not.toMatch(/only just landed on/);
   });
 });
