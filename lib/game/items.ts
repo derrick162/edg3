@@ -105,9 +105,10 @@ export const CALL_RULE_LINES: Record<string, string> = {
 // ── calls ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const WORD = (list: string[]) => new RegExp(`\\b(${list.join('|')})\\b`, 'i');
-const GOOD_NEWS_RE = WORD(['good news', 'got better', 'getting better', 'is better', 'feeling better', 'much better', 'relief', 'relieved', 'recovered', 'recovering', 'remission', 'all clear', 'healed', 'went well', 'turned out (fine|okay|ok|well|great)', 'got the job', 'promoted', 'promotion', 'passed (my|the|an?|his|her|their) (\\w+ )?(exams?|tests?|class|course|interview|audition|inspection)', 'finally (did|got|made|finished|done)', 'came home', 'back home', 'out of (the )?hospital']);
-const SELF_CARE_RE = WORD(['doctor', 'dentist', 'appointment', 'check-?up', 'therapist', 'therapy', 'physio', 'rested', 'took a (day|night) off', 'sick day', 'said no', 'slept in', 'early night', 'medication', 'took it easy', 'stayed (home|in) (sick|to rest)', 'blood test', 'specialist']);
-const GRATITUDE_RE = WORD(['grateful', 'thankful', 'appreciate', 'appreciated', 'thank', 'thanks', 'gratitude', 'lucky to have']);
+const GOOD_NEWS_RE = WORD(['good news', 'got better', 'getting better', 'is better(?! than)', 'feeling better', 'much better(?! than)', 'relief', 'relieved', 'recovered', 'recovering', 'remission', 'all clear', 'healed', 'went well', 'turned out (fine|okay|ok|well|great)', 'got the job', 'promoted', 'promotion', 'passed (my|the|an?|his|her|their) (\\w+ )?(exams?|tests?|class|course|interview|audition|inspection)', 'finally (did|got|made|finished|done)', '(came|back) home from (the )?hospital', 'out of (the )?hospital']);
+const SELF_CARE_RE = WORD(['doctor', 'dentist', 'appointment', 'check-?up', 'therapist', 'therapy', 'physio', 'rested', 'took a (day|night) off', 'sick day', 'I said no', 'slept in', 'early night', 'medication', 'took it easy', 'stayed (home|in) (sick|to rest)', 'blood test', 'specialist']);
+// a bare "thanks", "thank you" or "I appreciate it" is how calls end, not gratitude for a person (copy check 2026-12-19)
+const GRATITUDE_RE = WORD(['grateful', 'thankful', 'appreciated? (?!it\\b|that\\b|you\\b|this\\b)\\w+', 'thank (him|her|them|god)', 'thanks to', 'gratitude', 'lucky to have']);
 const PEOPLE_RE = WORD([...(themeById('people')?.keywords ?? []).map(k => k.replace(/\s+/g, '\\s+')), 'someone', 'person', 'him', 'her', 'them', 'he', 'she', 'they', 'everyone', 'colleague', 'coworker', 'neighbou?r', 'teacher', 'mentor']);
 
 /** Which signals the player's words carry (keyword layer; the model does the real reading). */

@@ -22,7 +22,7 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 | 3 | Tide map | A hand-drawn map of the coast, so she can find her way out and back. | You tell her about a place: somewhere you have been, or somewhere you want to go. | A folded chart, cream paper, ink coastline, a few places marked in lavender, one corner still blank. |
 | 4 | Pocket compass | Helps her pick a direction and keep to it. | You name what matters most right now (the Big picture reflections). | Brass pocket compass, lid open, the needle in lavender, glass slightly frosted. |
 | 5 | Field lantern | Lights the path after dark so she can stay out past sunset. | An evening reflection (the Night tab). | Frosted-glass lantern with a brass cage and a soft amber glow, a leather loop on top. |
-| 6 | Rock hammer | She can chip samples off the cliffs and find out what this place is made of. | You make or fix something with your hands. | Short walnut-handled hammer, one flat face and one pick, a little chalk dust on it. |
+| 6 | Rock hammer | She can chip samples off the cliffs and find out what this place is made of. | You tell her about making or fixing something. | Short walnut-handled hammer, one flat face and one pick, a little chalk dust on it. |
 | 7 | Collecting satchel | Room to bring home what she finds. | A tidy goal done (one thing put back where it lives). | Waxed canvas satchel, brass buckle, a strap, one pocket showing a shell. |
 | 8 | Star chart | A map of her new sky, with the ringed planet on it. | You talk about the stars, the sky or the weather. | A rolled chart half open, deep navy, fine white stars, the ringed planet in pale gold. |
 | 9 | Rope and clip | To climb the headland and see the whole bay. | Seven days with her (a full first week). | Coiled oatmeal rope with a brass carabiner clipped to it. |
@@ -34,7 +34,7 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 |---|------|------------------------|---------------|---------------|
 | 11 | Thermal cloak | Warm through the cold nights out there. | In bed on time three nights in a row. | A hooded cloak in heavy oatmeal wool, lavender lining showing at the hem, a brass pin. |
 | 12 | Canteen | Fresh water on long days. | You talk about water: the sea, swimming, rain, or a swim goal. | Brushed-brass canteen with a canvas sleeve and a cork stopper. |
-| 13 | Trail rations | Food for the road, in a tin that keeps. | You cooked a meal, or told her what you ate and who with. | A hinged brass tin, lid open, oat biscuits and dried fruit inside, waxed paper. |
+| 13 | Trail rations | Food for the road, in a tin that keeps. | You cooked a meal, or told her about food. | A hinged brass tin, lid open, oat biscuits and dried fruit inside, waxed paper. |
 | 14 | Training band | She gets stronger a little every day. | Ten move goals done in total. | A looped resistance band in lavender, coiled, with a small brass tag. |
 | 15 | Breathing stone | A smooth stone she holds to settle before a hard climb. | A Calm reflection, or a presence goal (one slow breath, one quiet minute). | A palm-sized sea stone, grey with a lavender vein, slightly polished. |
 | 16 | Sun visor | Keeps the glare off at midday so she can keep going. | You got outside (the step-outside goal). | A curved tinted visor with a brass band, a faint sunset gleam on the lens. |
@@ -50,13 +50,13 @@ oatmeal, lavender accents, frosted glass that glows faintly.
 | 21 | Signal beacon | She can call out across the bay, and one day something answers. | You check in on an old friend (the call goal). | A small brass beacon with a frosted glass top glowing lavender, on a tripod of three legs. |
 | 22 | Two-cup kettle | Tea for a visitor, when one comes. | You tell her about someone you love, or do a loved-ones goal (tell a parent you love them, thank someone, a hug). | A brass kettle and two small frosted cups on a walnut tray. |
 | 23 | Lantern table | A table outside with lanterns strung over it: a place for others to sit. | You say what you are grateful for about a person. | A low walnut table, three frosted lanterns on a cord above it, two cushions. |
-| 24 | Translator pin | She starts to understand the locals. | You learned or read something new. | A round brass pin with a frosted centre and a thin lavender ring, a small clasp behind. |
+| 24 | Translator pin | She starts to understand the locals. | You learned or read something new, or told her about reading. | A round brass pin with a frosted centre and a thin lavender ring, a small clasp behind. |
 | 25 | Message bottle | Letters go out to sea and come back with replies. | A friend leaves something at your door (the invite). | A frosted glass bottle with a cork, a rolled cream note inside, a little sand. |
 | 26 | Shore radio | Music from home, and sometimes a voice from somewhere else on the planet. | You talk about a song, or music you have been listening to. | A compact radio in walnut and brass, a frosted dial lit amber, a short antenna. |
 | 27 | Sketchbook | She draws what she sees to show it to someone. | You talk about art, or made something to look at. | A cream sketchbook with a lavender ribbon, open to a quick ink drawing of the ringed planet. |
 | 28 | Journal | She writes the days down so they can be shared later. | You talk about writing, or do a written reflection. | A walnut-brown leather journal, brass corners, a pencil in the loop. |
 | 29 | Porch lights | A string of lights over the door, so people know someone lives here. | Three reflections in one week. | A string of six frosted bulbs on a brass wire, glowing soft amber. |
-| 30 | Kite | Playing on the beach is how she meets people. | You did something just for fun (the play theme). | A diamond kite in lavender and cream with a long tail, string wound on a walnut spool. |
+| 30 | Kite | Playing on the beach is how she meets people. | You did something fun, or told her about it (the play theme). | A diamond kite in lavender and cream with a long tail, string wound on a walnut spool. |
 
 ## What this changes in the app (built 2026-12-03, see specs/edg3-game.md §5bb)
 

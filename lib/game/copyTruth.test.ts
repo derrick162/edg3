@@ -16,7 +16,7 @@ import { gameCallTuning, gameIdleLines, nextQuestionFor } from './calls';
 import { ROOM_CLOSING_STYLES } from './prompt';
 import { callSignals } from './items';
 import { VOICEMAIL_FALLBACK_LINES } from './voicemail';
-import { FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES } from './windowLine';
+import { FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES, NEEDS_TWO_CALLS, WINDOW_ANGLES } from './windowLine';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
 const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\boverlook\b/i, /\btrail\b/i];
@@ -218,5 +218,25 @@ describe('game text matches the game', () => {
     expect(readFileSync('lib/game/calls.ts', 'utf8')).toMatch(/outings: outingsFor\(userId\)/);
     expect(readFileSync('lib/game/reflection.ts', 'utf8')).not.toMatch(/everything beyond it still unexplored/);
     expect(readFileSync('lib/game/windowLine.ts', 'utf8')).not.toMatch(/only just landed on/);
+  });
+  it('item cards fit every way the item is earned, and goodbyes are not gratitude (daily copy check 2026-12-19)', () => {
+    const because = (id: string) => PLANET_ITEMS.find(i => i.id === id)?.because ?? '';
+    // a call can earn these by talk alone (the theme, when the model's own pick is already owned or the model is away)
+    for (const id of ['rock-hammer', 'trail-rations', 'kite', 'translator-pin', 'two-cup-kettle']) expect(because(id), id).toMatch(/told \{him\} about/);
+    expect(because('medkit')).toMatch(/talked about/);
+    // "Water the plants" is a tidy goal, "Pet a dog or cat" and "Offer a helping hand" are loved-ones goals
+    expect(because('collecting-satchel')).not.toMatch(/tidied/);
+    expect(because('two-cup-kettle')).not.toMatch(/you love/);
+    for (const bye of ['my sister called and she was fine. okay thanks, bye', 'he came over. thank you, talk soon', 'she is great. I appreciate it']) expect(callSignals(bye), bye).not.toContain('gratitude_person');
+    for (const real of ['I really appreciate her for that', 'I want to thank him for driving me', 'lucky to have them']) expect(callSignals(real), real).toContain('gratitude_person');
+    expect(callSignals('I got back home late and tea is better than coffee')).not.toContain('good_news');
+    expect(callSignals('my dad came home from the hospital')).toContain('good_news');
+    // Settings has no phone field of its own: it is on the screen behind this button
+    expect(readFileSync('lib/game/calls.ts', 'utf8')).toMatch(/no phone number to call\. Add one in Settings, under/);
+    // the guide lives by the sea; nothing brings the coast closer
+    expect(readFileSync('lib/game/reflection.ts', 'utf8')).not.toMatch(/coast is a little less far away/);
+    // the window angles that need more than one past talk
+    for (const i of NEEDS_TWO_CALLS) expect(WINDOW_ANGLES[i]).toMatch(/recent talks|earlier talks/);
+    expect(WINDOW_ANGLES.filter(a => /recent talks|earlier talks/.test(a))).toHaveLength(NEEDS_TWO_CALLS.size);
   });
 });

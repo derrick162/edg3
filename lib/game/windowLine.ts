@@ -34,6 +34,9 @@ export const WINDOW_ANGLES: readonly string[] = [
   'a plain thank you for something they shared with you',
 ];
 
+/** Angles that speak of more than one talk: a pattern across talks, how far they have come since an earlier one. */
+export const NEEDS_TWO_CALLS: ReadonlySet<number> = new Set([5, 7]);
+
 /**
  * Before the first real call there is no shared past, so the angles look forward (Derrick, 2026-12-02: with a new account
  * Vinyl said "what you said earlier"; nothing had been said). Nothing here may refer to earlier talks.
@@ -88,7 +91,7 @@ export function timeOfDayFor(now: Date, timeZone: string): string {
 }
 
 export function buildWindowLinePrompt(firstName: string, avatarName: string, ctx: WindowLineContext, persona = ''): { system: string; user: string } {
-  const system = `You are ${avatarName}, ${firstName}'s ${place('companion who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at the coast, and ${firstName} is beside you.${place('', ' The view is always the same: open sea at sunset, with a ringed planet low in the sky. Never say the light, the weather or the view has changed, and never describe roads, people or anything else out there.')} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
+  const system = `You are ${avatarName}, ${firstName}'s ${place('companion who lives in their small town (the Zone3 game)', 'guide who lives in their quiet room by the sea (Zone3)')}.${persona ? ` ${persona}` : ''} You are standing at the living room window, looking out at ${place('the coast', 'the sea')}, and ${firstName} is beside you.${place('', ' The view is always the same: open sea at sunset, with a ringed planet low in the sky. Never say the light, the weather or the view has changed, and never describe roads, people or anything else out there.')} You speak out loud, warmly, in the first person, like a close friend thinking aloud. Never mention games, items, points, mechanics, "unlocking", the word avatar, or that you are an AI. No advice lists, no stage directions, no quotation marks around the whole thing, no emojis. Two or three short sentences, at most 45 words, plain spoken English, no dashes.`;
   const fresh = ctx.calls.length === 0;
   const calls = !fresh
     ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.calls.map(c => `- ${ctx.today ? whenSaid(c.date, ctx.today) : c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
@@ -185,7 +188,9 @@ export async function windowLineFor(userId: number, reflect?: Reflector, rand: (
   const mem = gameQueries.getWindowLines(userId);
   const hasCalls = gameQueries.recentCalls(userId, 12).some(c => c.status === 'answered');
   const angles = hasCalls ? WINDOW_ANGLES : FRESH_WINDOW_ANGLES;
-  const angleIdx = pickAngle(mem.angles, rand) % angles.length;
+  let angleIdx = pickAngle(mem.angles, rand) % angles.length;
+  // after a single call there are no "recent talks" to see a pattern in, nor an earlier one to measure from (copy check 2026-12-19)
+  if (hasCalls && NEEDS_TWO_CALLS.has(angleIdx) && gameQueries.recentCalls(userId, 60).filter(c => c.status === 'answered').length < 2) angleIdx = 0;
   let text: string | null = null;
   const model = reflect ?? (process.env.ANTHROPIC_API_KEY ? defaultReflector : null);
   if (model) {
