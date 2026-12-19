@@ -3422,6 +3422,7 @@ email-reply notification.
 Ship small / green / full preflight (real exit code) per item; log each below.
 
 ## Changelog
+- **2026-12-03** — **Briefing test fixed: "hedges facts with confidence < 0.5 with last I heard" was a time bomb, not a behaviour change.** The hedge wording is intact; the test pins today at 2026-06-17 while `buildBriefingContext` measured fact age from the real clock, so its 7-day-old fact aged past the 90-day stale cut and was dropped before the hedge ran. Fact age now follows the function's `today` argument when one is passed; live calls pass none and behave exactly as before (the helper has no live callers today).
 - **2026-07-31** — **C14 safe slice SHIPPED (2525 green) — voice-set trade alerts (parts 1, 2, 5).**
   - **Part 1 (`9bc69a9`):** `trade_alerts` table (constant defaults per S9; added to
     `USER_SCOPED_DELETE_ORDER` — the S3 drift guard caught it) + `tradeAlertQueries`. Three Vapi

@@ -526,9 +526,13 @@ export function buildBriefingContext(
 
   // 5. Stale fact filter: exclude facts older than 90 days with no recent confirmation
   //    AND confidence_score < 0.7. Keeps recently-reconfirmed old facts in context.
+  //    Fact age is measured from the function's own clock (the `today` argument when given), so a
+  //    caller that pins today also pins which facts count as stale. Live calls pass no `today` and
+  //    keep measuring from the real clock, exactly as before.
   const calendarLower = orderedCalendar.map(e => e.summary.toLowerCase()).join(' ');
+  const nowMs = today ? new Date(`${today}T12:00:00Z`).getTime() : Date.now();
   const activeFacts = (data.facts ?? []).filter(f => {
-    const daysOld = (Date.now() - new Date(f.learned_at).getTime()) / 86_400_000;
+    const daysOld = (nowMs - new Date(f.learned_at).getTime()) / 86_400_000;
     const conf = f.confidence_score ?? 1.0;
     const confirmed = f.last_confirmed_at;
     return !(daysOld > 90 && conf < 0.7 && !confirmed);
