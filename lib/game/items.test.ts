@@ -142,7 +142,7 @@ describe('loved-ones goals, and what the player just did comes first (Derrick, 2
       expect(dueItems(snap({ goalLog: [{ date: '2026-12-03', goal_id: g }] }), new Set())).toEqual(['two-cup-kettle']);
       expect(evidenceFor('two-cup-kettle', [{ date: '2026-12-03', goal_id: g }])).toEqual({ goalId: g, date: '2026-12-03' });
     }
-    expect(planetItemById('two-cup-kettle')!.because).toBe('Because you thought of someone you love.');
+    expect(planetItemById('two-cup-kettle')!.because).toBe('Because you made time for someone, or told {him} about them.');
   });
   it('the item the goal just ticked earned goes ahead of an older one owed from a reflection', () => {
     const log = [{ date: '2026-12-02', goal_id: 'reflection:work_cooldown' }, { date: '2026-12-03', goal_id: 'tell_parent' }];

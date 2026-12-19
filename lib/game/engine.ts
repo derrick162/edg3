@@ -232,7 +232,7 @@ export function localDateOf(appliedAt: string, timeZone: string): string {
 
 /**
  * A goal- or reflection-earned item's card names what really earned it, on or before the day it arrived:
- * "Because you tidied one thing. You ticked "Make my bed" on Dec 2." (Derrick, 2026-12-03: items arrive one at a time,
+ * "Because you looked after your space. You ticked "Make my bed" on Dec 2." (Derrick, 2026-12-03: items arrive one at a time,
  * so an item can come days after the goal that earned it.) When what earned it came before the day it arrived, the card
  * says so plainly, so a catch-up never reads as the reward for what the player just did: "Because you took a quiet moment.
  * Something from earlier: you did the "Work cooldown" reflection on Dec 2."

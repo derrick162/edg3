@@ -88,7 +88,7 @@ describe('goals, reflections and totals in the room', () => {
     expect(awardPlanetItems(1).earned).toEqual([]);
     expect(completeGoal(1, goal, 'check')).toMatchObject({ ok: true, created: false });
     const s = buildWorldState(1);
-    expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['collecting-satchel', false, expect.stringMatching(/^Because you tidied one thing\. You ticked ".+" on [A-Z][a-z]{2} \d{1,2}\.$/)]]);
+    expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['collecting-satchel', false, expect.stringMatching(/^Because you looked after your space\. You ticked ".+" on [A-Z][a-z]{2} \d{1,2}\.$/)]]);
   });
   it('the after-call screen gets what the call itself earned, and a call goal is never "ticked" on an item card (copy check 2026-12-17)', async () => {
     gameQueries.setOnboarding(1, {}, ['call', 'water', 'message'].map(id => ({ id, emoji: '', text: id })));
@@ -144,7 +144,7 @@ describe('what the player just did comes first; anything owed reads as from earl
     expect(completeGoal(1, 'tell_parent', 'check')).toMatchObject({ ok: true, created: true });
     expect(awardPlanetItems(1, undefined, ['tell_parent']).earned).toEqual(['two-cup-kettle']);
     let s = buildWorldState(1);
-    expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['two-cup-kettle', false, `Because you thought of someone you love. You ticked "Tell a parent I love them" on ${short(today)}.`]]);
+    expect(s.items.map(i => [i.itemId, i.fromCall, i.because])).toEqual([['two-cup-kettle', false, `Because you made time for someone, or told her about them. You ticked "Tell a parent I love them" on ${short(today)}.`]]);
     gameQueries.markDiscovered(1, s.items[0].id);
     // the next tick earns nothing new of its own: what is owed comes, and says plainly that it is from earlier
     expect(completeGoal(1, 'thank_someone', 'check')).toMatchObject({ ok: true, created: true });
@@ -160,7 +160,7 @@ describe('what the player just did comes first; anything owed reads as from earl
     const r = await applyGameCallOutcome(briefingId, 'User: I used to hike in the woods every weekend', true, offline); // earns nothing itself
     expect(r.item).toBeNull(); expect(r.earned).toEqual(['two-cup-kettle']);
     expect(gameQueries.listItems(1)[0].game_call_id).toBeNull();
-    expect(buildWorldState(1).items[0]).toMatchObject({ fromCall: false, because: `Because you thought of someone you love. Something from earlier: you ticked "Tell a parent I love them" on ${short(yesterday)}.` });
+    expect(buildWorldState(1).items[0]).toMatchObject({ fromCall: false, because: `Because you made time for someone, or told her about them. Something from earlier: you ticked "Tell a parent I love them" on ${short(yesterday)}.` });
   });
 });
 

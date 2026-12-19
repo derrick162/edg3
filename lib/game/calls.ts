@@ -13,6 +13,7 @@
  * opt in explicitly and can pause from the game.
  */
 import { whenSaid } from './dayAware';
+import { place } from './mode';
 import { todayFor } from './goals';
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
 import { initiateCall, VOICES_11LABS, type CallTuning } from '../vapi';
@@ -180,7 +181,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const player = gameQueries.getPlayer(userId);
   if (!player) throw new GameCallError('Set up your companion and call time first.', 'no_player');
   if (!player.active) throw new GameCallError('Daily calls are paused. Turn them back on in Settings.', 'paused');
-  if (!user.phone_number) throw new GameCallError('Add a phone number in Settings so your companion can call you.', 'no_phone');
+  if (!user.phone_number) throw new GameCallError(`Your account has no phone number to call. Add one in Settings, under ${place('Change companion or time', 'Change guide or call time')}.`, 'no_phone');
   if (gameQueries.inFlightCall(userId, 3)) throw new GameCallError('A call is already on its way. Give it a moment.', 'already_calling');
 
   const timezone = effectiveTimezone(user);

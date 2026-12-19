@@ -77,7 +77,7 @@ Open casually, like a friend bringing it back up: ${note ? `"Hey, you said" and 
 
 export function fallbackPlanetReflection(firstName: string, item: PlanetItem, note: string | null): string {
   const why = note ? `You said "${note}", and that gave me this.` : `${pro(item.because, FIRST_PERSON)} That gave me this.`;
-  return `I have a ${item.name.toLowerCase()} now, ${firstName}. ${why} ${PLANET_GROUP_NOW[item.group]} The coast is a little less far away today. Thank you.`;
+  return `I have a ${item.name.toLowerCase()} now, ${firstName}. ${why} ${PLANET_GROUP_NOW[item.group]} Thank you.`;
 }
 
 /** The reflection column holds the spoken text and, after this marker, the button label the player answers with. */
