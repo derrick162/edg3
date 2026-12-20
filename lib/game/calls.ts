@@ -24,7 +24,7 @@ import { pickCuratedQuestion } from './interpret';
 import { buildGameSystemPrompt, buildGameOpener, GAME_CALL_MAX_SECONDS, closingsFromTranscripts, GAME_END_CALL_PHRASES } from './prompt';
 import { reflectionById, reflectionGuide } from './reflections';
 import { daysTogether } from './milestones';
-import { adventureTypeById } from './adventure';
+import { adventureTypeById, adventureStateFor } from './adventure';
 import { voicemailMessageFor, composeVoicemail, VOICEMAIL_FALLBACK_LINES } from './voicemail';
 
 export class GameCallError extends Error {
@@ -147,9 +147,12 @@ export function freshQuestion(avoidTheme: string | null, asked: string[]): strin
 function norm(s: string): string { return s.trim().toLowerCase().replace(/\s+/g, ' '); }
 
 /** The adventures the guide has gone on, so she never says on a call that she has not been outside yet (copy check 2026-12-18). */
-function outingsFor(userId: number): { count: number; last: string | null } {
-  const last = gameQueries.recentAdventureTypes(userId, 1)[0];
-  return { count: gameQueries.countAdventures(userId), last: last ? adventureTypeById(last)?.label ?? null : null };
+export function outingsFor(userId: number, now: Date = new Date()): { count: number; last: string | null; now: string | null } {
+  // a call while she is out: the room shows her out there, so the trip she is on is not one she has been on (copy check 2026-12-20)
+  const v = adventureStateFor(userId, now);
+  const out = v.status === 'out' ? 1 : 0;
+  const last = gameQueries.recentAdventureTypes(userId, 1 + out)[out];
+  return { count: gameQueries.countAdventures(userId) - out, last: last ? adventureTypeById(last)?.label ?? null : null, now: out ? v.current?.away ?? null : null };
 }
 
 /** The last answered call's echo (the note on its items), for the opener's one-line callback. */
@@ -205,7 +208,7 @@ export async function scheduleGameCall(userId: number, trigger: 'scheduled' | 'm
   const avatarName = avatarById(player.avatar_id)?.name ?? 'your character';
   const offerNewTopic = q.sameTopicStreak >= SAME_TOPIC_OFFER_AFTER;
   const topicLabel = q.themeId ? (themeById(q.themeId)?.label ?? q.themeId) : null;
-  const promptOpts = { firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, previousEchoWhen, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history), outings: outingsFor(userId) };
+  const promptOpts = { picked: !!reflection || !!goal?.question, firstName, avatarName, persona: companionPersona(player.avatar_id), guide: reflection ? reflectionGuide(reflection, firstName) : undefined, dateStr, question: q.text, isFirstGameCall, previousEcho, previousEchoWhen, altQuestion: q.altText, offerNewTopic: reflection ? false : offerNewTopic, topicLabel, callCount: history.length, recentClosings: recentClosingsFor(userId, history), outings: outingsFor(userId) };
   const opener = buildGameOpener(promptOpts);
   const systemPrompt = buildGameSystemPrompt(promptOpts);
 

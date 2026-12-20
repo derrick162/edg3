@@ -145,7 +145,7 @@ export default function Zone3Landing() {
             <article className="z3-way">
               <span className="z3-k">02 / Talk</span>
               <h3>Answer in your own words</h3>
-              <p>Talk for as long as you like. There&rsquo;s no script and no right answer. Say it the way you&rsquo;d say it to a friend. When you&rsquo;re done, you&rsquo;re done.</p>
+              <p>Talk for two minutes or ten. There&rsquo;s no script and no right answer. Say it the way you&rsquo;d say it to a friend. When you&rsquo;re done, you&rsquo;re done.</p>
             </article>
             <article className="z3-way">
               <span className="z3-k">03 / Come back</span>

@@ -36,7 +36,9 @@ export interface GamePromptOpts {
   /** The companion's last lines from recent calls (closingsFromTranscripts): today's ending must not echo them. */
   recentClosings?: string[];
   /** the room: adventures the guide has been sent on so far, and where the latest one went */
-  outings?: { count: number; last: string | null };
+  outings?: { count: number; last: string | null; /** she is out on one right now: where she is ("deep in a glowing forest..."); it is not in `count` */ now?: string | null };
+  /** the player picked this call (a reflection, or a goal with its own question): the opener never calls it "today's question" */
+  picked?: boolean;
 }
 
 /**
@@ -74,7 +76,7 @@ export const ROOM_CLOSING_STYLES: readonly string[] = [
   'a playful question back: ask them to guess what you are about to go and do, and do not tell them',
   'a riddle built from ONE exact word or detail they used today, turned into a small mystery about the planet',
   'your own MOOD: what they said gave you an idea and you can hardly wait to get started on it',
-  'a hint that you will be thinking about what they said while you look out at the sea',
+  'a hint that you will be turning over what they said for the rest of the day',
   'a hint about COMPANY: someone or something might be keeping you company out there (only if they talked about people or animals; otherwise a hint about where you might go next)',
   'a hint that what they said made the planet feel a little less strange to you',
   'a hint that you might have something to show them one of these days, without saying what',
@@ -122,6 +124,7 @@ export function buildGameOpener(opts: GamePromptOpts): string {
   // because the opener read yesterday's item note aloud, a first-person fragment ("what you said about ... believing in
   // what I'm doing"); that note is the echo on an item, not a spoken phrase. Yesterday stays in the system
   // prompt for a callback mid-call, in her own words.
+  if (opts.picked) return `Hey ${firstName}, it's ${avatarName}. Here's the one you picked. ${question}`;
   if (isFirstGameCall) {
     return homeOnly()
       ? `Hey ${firstName}, it's ${avatarName}. One question for you today. ${question}`
@@ -148,7 +151,9 @@ export function buildGameSystemPrompt(opts: GamePromptOpts): string {
 
   const been = opts.outings?.count ?? 0;
   const where = homeOnly()
-    ? `a quiet room by the sea, your first shelter on a planet ${been
+    ? `a quiet room by the sea, your first shelter on a planet ${opts.outings?.now
+      ? `you landed on the day you and ${firstName} met. You are not in that room at the moment: you are out exploring, ${opts.outings.now}, and you are phoning ${firstName} from out there. Never say you are in the room, at the window or already back, and do not make up what has happened on this trip.${been ? ` You have been out ${been === 1 ? 'once' : `${been} times`} before this one.` : ' It is your first time out.'} Most of the planet is still new to you. What ${firstName} does and says in real life gives you what you need out there, so you are gathering what you need to go further`
+      : been
       ? `you landed on the day you and ${firstName} met. You have already been out exploring it ${been === 1 ? 'once' : `${been} times`}${opts.outings?.last ? ` (the latest trip: ${opts.outings.last})` : ''}, and most of it is still new to you. Never say you have not been outside yet, and if ${firstName} asks about a trip, do not make up what happened on it. What ${firstName} does and says in real life gives you what you need out there, so you are gathering what you need to go further`
       : `you have just landed on and have not explored yet. What ${firstName} does and says in real life gives you what you need to go out there, so you are gathering what you need to go outside`}: you may say so in passing, warmly, but NEVER promise, name or hint at a specific thing (no helmet, no map, no boots), and never ask ${firstName} for one. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that room`
     : `a small town in a browser game that quietly changes based on what ${firstName} tells you on these calls. You phone ${firstName} once a day for a few minutes as a warm, curious friend who lives in that town`;
