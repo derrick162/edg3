@@ -15,6 +15,7 @@ import { buildGameOpener, buildGameSystemPrompt } from './prompt';
 import { gameCallTuning, gameIdleLines, nextQuestionFor } from './calls';
 import { ROOM_CLOSING_STYLES } from './prompt';
 import { callSignals } from './items';
+import { ADVENTURE_TYPES, buildAdventureStoryPrompt, fallbackStory } from './adventure';
 import { VOICEMAIL_FALLBACK_LINES } from './voicemail';
 import { FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES, NEEDS_TWO_CALLS, WINDOW_ANGLES } from './windowLine';
 
@@ -238,5 +239,31 @@ describe('game text matches the game', () => {
     // the window angles that need more than one past talk
     for (const i of NEEDS_TWO_CALLS) expect(WINDOW_ANGLES[i]).toMatch(/recent talks|earlier talks/);
     expect(WINDOW_ANGLES.filter(a => /recent talks|earlier talks/.test(a))).toHaveLength(NEEDS_TWO_CALLS.size);
+  });
+  it('picked calls, calls while she is out, and adventure stories say what is so (daily copy check 2026-12-20)', () => {
+    const base = { firstName: 'Derrick', avatarName: 'Orbit', dateStr: 'Sunday December 20', question: 'What is sitting on your mind right now?', isFirstGameCall: false, previousEcho: null };
+    // a reflection or goal the player tapped is not "today's question"
+    expect(buildGameOpener({ ...base, picked: true })).toBe(`Hey Derrick, it's Orbit. Here's the one you picked. ${base.question}`);
+    expect(readFileSync('lib/game/calls.ts', 'utf8')).toMatch(/picked: !!reflection \|\| !!goal\?\.question/);
+    // a call while the room shows her out exploring: she is not in the room, and this trip is not one she has finished
+    const out = buildGameSystemPrompt({ ...base, outings: { count: 0, last: null, now: 'deep in a glowing forest past the far end of the beach' } });
+    expect(out).toMatch(/You are not in that room at the moment: you are out exploring, deep in a glowing forest/);
+    expect(out).not.toMatch(/have not explored yet|already been out/);
+    for (const c of ROOM_CLOSING_STYLES) expect(c).not.toMatch(/look out at the sea/);
+    // a trip can be an hour long and its story opened days later: no "today", "all day" or "for hours"
+    const claims = /\btoday\b|this morning|spent the day|most of the day|for hours/i;
+    for (const type of ADVENTURE_TYPES) {
+      const ctx = { firstName: 'Derrick', avatarName: 'Orbit', persona: '', day: 12, type, timeOfDay: 'morning', calls: [], goals: [], today: '2026-12-20', wentOn: '2026-12-18', hoursOut: 1 };
+      const s = fallbackStory(ctx);
+      expect({ id: type.id, bad: claims.test(`${type.scene} ${s.full} ${s.short}`) }).toMatchObject({ bad: false });
+      const p = buildAdventureStoryPrompt(ctx);
+      expect(p.user).toMatch(/2 days ago \(Friday, December 18\).*never say it happened today/);
+      expect(p.user).toMatch(/out for about an hour/);
+      // Day 12 is eleven days after landing (the landing day is Day 1)
+      expect(p.system).toMatch(/landed on alone, 11 days ago/);
+      expect(buildAdventureStoryPrompt({ ...ctx, wentOn: '2026-12-20' }).user).toMatch(/Today you went out on an adventure/);
+    }
+    // a call ends at GAME_CALL_MAX_SECONDS (15 minutes), so no page says it can run as long as you like
+    for (const f of ['app/zone3/page.tsx', 'app/game/MessagePanel.tsx']) expect(readFileSync(f, 'utf8')).not.toMatch(/as long as you like/);
   });
 });

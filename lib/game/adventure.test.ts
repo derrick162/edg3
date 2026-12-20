@@ -168,7 +168,7 @@ describe('the story', () => {
     expect(ctx.day).toBe(5); expect(ctx.firstName).toBe('Derrick'); expect(ctx.type.id).toBe('ridge');
     expect(ctx.calls[0].said.join(' ')).toContain('my dad is doing better');
     const { system, user } = buildAdventureStoryPrompt(ctx);
-    expect(system).toContain('landed on alone, 5 days ago');
+    expect(system).toContain('landed on alone, 4 days ago');
     expect(system).toMatch(/Never call yourself an avatar/);
     expect(user).toContain('It is Day 5.');
     expect(user).toContain('known Derrick for 5 days');
@@ -232,6 +232,14 @@ describe('the story', () => {
       expect(s.short.length).toBeLessThan(s.full.length); expect(s.insight.length).toBeGreaterThan(20);
       for (const t of [s.full, s.short, s.insight]) { expect(t).not.toMatch(/[—–;]/); expect(t).not.toMatch(/\bavatar\b|\btown\b|\bEdge\b/); }
     }
+  });
+  it('a call while she is out knows where she is, and does not count that trip as done (copy check 2026-12-20)', async () => {
+    const { outingsFor } = await import('./calls');
+    gameQueries.createAdventure(1, 'ridge', '2026-12-18T15:00:00Z', '2026-12-18T23:00:00Z');
+    expect(outingsFor(1, new Date('2026-12-18T16:00:00Z'))).toEqual({ count: 0, last: null, now: 'heading up the coast toward the ridge' });
+    expect(outingsFor(1, new Date('2026-12-19T01:00:00Z'))).toEqual({ count: 1, last: 'the ridge', now: null });
+    gameQueries.createAdventure(1, 'forest', '2026-12-19T15:00:00Z', '2026-12-19T23:00:00Z');
+    expect(outingsFor(1, new Date('2026-12-19T16:00:00Z'))).toEqual({ count: 1, last: 'the ridge', now: 'deep in a glowing forest past the far end of the beach' });
   });
   it('is in the account deletion order', () => { expect(USER_SCOPED_DELETE_ORDER).toContain('game_adventures'); });
 });

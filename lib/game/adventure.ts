@@ -27,19 +27,19 @@ export interface AdventureType { id: string; /** "the glowing forest" (after "ba
 
 export const ADVENTURE_TYPES: readonly AdventureType[] = [
   { id: 'forest', title: 'Exploring a glowing forest', label: 'the glowing forest', away: 'deep in a glowing forest past the far end of the beach',
-    scene: 'You spent the day in a forest where the trees glow faintly from inside, finding your own way in without a path, marking your way back with small stones.',
+    scene: 'You went into a forest where the trees glow faintly from inside, finding your own way in without a path, marking your way back with small stones.',
     leans: 'taking the first step without knowing the way, and trusting that a way back can be marked as you go' },
   { id: 'garden', title: 'Tending an alien garden', label: 'the walled garden up the coast', away: 'on the way to an old walled garden up the coast',
-    scene: 'You spent the day in a walled garden somebody left behind long ago, clearing, watering and tying back plants you do not have names for yet, slow patient work with your hands.',
+    scene: 'You worked in a walled garden somebody left behind long ago, clearing, watering and tying back plants you do not have names for yet, slow patient work with your hands.',
     leans: 'small daily care adding up, how nothing grows from one big push and everything grows from showing up again' },
   { id: 'flora', title: 'Cataloguing strange flora', label: 'the flora walk', away: 'looking for plants nobody has named yet',
-    scene: 'You spent the day crouched over plants nobody has described before, drawing them, counting petals and leaves, giving them working names, noticing what you would have walked past.',
+    scene: 'You crouched over plants nobody has described before, drawing them, counting petals and leaves, giving them working names, noticing what you would have walked past.',
     leans: 'paying attention, what you notice when you slow down, and naming things so they stop being frightening' },
   { id: 'tidepool', title: 'Following the shore to a tide pool', label: 'the tide pool', away: 'following the shore to a tide pool at low water',
-    scene: 'You followed the shore for hours to a tide pool and waited for low water, then looked closely at what the sea had left behind in the rock: small creatures, shells, a whole quiet world.',
+    scene: 'You followed the shore to a tide pool and waited for low water, then looked closely at what the sea had left behind in the rock: small creatures, shells, a whole quiet world.',
     leans: 'timing and rest, what surfaces when you stop pushing, and the tide going out so it can come back' },
   { id: 'ridge', title: 'Climbing to a ridge to see where the roads go', label: 'the ridge', away: 'heading up the coast toward the ridge',
-    scene: 'You climbed most of the day to a ridge above the coast and sat up there looking at where the roads go, the room a small dot by the sea, the whole shape of the place laid out below you.',
+    scene: 'You climbed to a ridge above the coast and sat up there looking at where the roads go, the room a small dot by the sea, the whole shape of the place laid out below you.',
     leans: 'perspective, how far someone has come since day one, and what is worth heading toward next' },
 ];
 export const adventureTypeById = (id: string): AdventureType | undefined => ADVENTURE_TYPES.find(t => t.id === id);
@@ -192,6 +192,8 @@ export interface StoryContext {
   goals: Array<{ text: string; done: boolean; custom?: boolean }>;
   /** the player's local date, YYYY-MM-DD */
   today?: string;
+  /** the player's local date the trip started (a story can be opened the next morning, or days later) */ wentOn?: string;
+  /** about how many hours the trip took, energy counted (one to eight) */ hoursOut?: number;
 }
 
 export function storyContextFor(userId: number, adventure: GameAdventure, now: Date = new Date()): StoryContext {
@@ -206,20 +208,27 @@ export function storyContextFor(userId: number, adventure: GameAdventure, now: D
   return {
     firstName: (user?.name ?? '').split(' ')[0] || 'friend', avatarName: (player && avatarById(player.avatar_id)?.name) || 'your guide', persona: companionPersona(player?.avatar_id),
     day: daysTogetherFor(userId, now), type: adventureTypeById(adventure.type_id) ?? ADVENTURE_TYPES[0], timeOfDay: timeOfDayFor(now, user ? effectiveTimezone(user) : 'UTC'), calls, goals, today: todayFor(userId),
+    wentOn: localDay(userId, parseIso(adventure.started_at)),
+    hoursOut: Math.max(1, Math.round((effectiveEndsAt(adventure.started_at, adventure.ends_at, gameQueries.getEnergy(userId)).getTime() - parseIso(adventure.started_at).getTime()) / 3_600_000)),
   };
 }
 
 export function buildAdventureStoryPrompt(ctx: StoryContext): { system: string; user: string } {
   const { firstName, avatarName, day } = ctx;
-  const system = `You are ${avatarName}, ${firstName}'s guide. You live in a quiet room by the sea on a planet you landed on alone, ${day === 1 ? 'today' : `${day} days ago`}, the same day ${firstName} and you first met. ${ctx.persona} You speak plainly and warmly, like a friend, in the first person. Never use an em dash or a semicolon. Never call yourself an avatar or a character. Never promise to remember, note, follow up or call. Never state anything about ${firstName}'s life that they did not tell you; if you know little, say little.`;
+  const system = `You are ${avatarName}, ${firstName}'s guide. You live in a quiet room by the sea on a planet you landed on alone, ${day === 1 ? 'today' : day === 2 ? 'yesterday' : `${day - 1} days ago`}, the same day ${firstName} and you first met. ${ctx.persona} You speak plainly and warmly, like a friend, in the first person. Never use an em dash or a semicolon. Never call yourself an avatar or a character. Never promise to remember, note, follow up or call. Never state anything about ${firstName}'s life that they did not tell you; if you know little, say little.`;
   const calls = ctx.calls.length
     ? `What ${firstName} told you on your recent phone calls (newest first):\n${ctx.today ? `${dayAwareRule(firstName, ctx.today)}\n` : ''}${ctx.calls.map(c => `- ${ctx.today ? whenSaid(c.date, ctx.today) : c.date}, you asked "${c.question}". They said: ${c.said.length ? c.said.map(s => `"${s}"`).join(' / ') : '(nothing recorded)'}`).join('\n')}`
     : `You have not had a real phone call with ${firstName} yet, so you know almost nothing about their days. Do not invent anything they said.`;
   const goals = ctx.goals.length ? `Their list today: ${ctx.goals.map(g => `${g.text}${g.custom ? ' (a goal they wrote themselves)' : ''}${g.done ? ' (done)' : ''}`).join('; ')}.` : '';
+  // the story is told when the player opens it, which can be a day or more after the trip, and energy can make the trip
+  // as short as an hour (copy check 2026-12-20: it always said "today" and "you spent the day")
+  const sameDay = !ctx.wentOn || !ctx.today || ctx.wentOn === ctx.today;
+  const went = sameDay ? 'Today you went out on an adventure' : `You went out on an adventure ${whenSaid(ctx.wentOn!, ctx.today!)}, and ${firstName} is only hearing about it now, so never say it happened today`;
+  const long = ctx.hoursOut ? ` You were out for about ${ctx.hoursOut === 1 ? 'an hour' : `${ctx.hoursOut} hours`}; never make the trip sound longer than that.` : '';
   const user = [
-    `It is Day ${day}. You have known ${firstName} for ${day === 1 ? 'one day' : `${day} days`}, and you have been on this planet exactly that long. Today you went out on an adventure: ${ctx.type.title.toLowerCase()}. ${ctx.type.scene} It is ${ctx.timeOfDay} now and you are back in the room.`,
+    `It is Day ${day}. You have known ${firstName} for ${day === 1 ? 'one day' : `${day} days`}, and you have been on this planet exactly that long. ${went}: ${ctx.type.title.toLowerCase()}. ${ctx.type.scene}${long} It is ${ctx.timeOfDay} now and you are back in the room.`,
     calls, goals,
-    `Tell ${firstName} the story of your day out there, in your own voice, as if they just walked in. Concrete and specific: what you saw, what went wrong, what you did with your hands, one small moment you keep thinking about. Say "Day ${day}" out loud at least once, and say how long you have known them. Somewhere in the story, one insight, and only one: tie something ${firstName} is actually going through (their own words from the calls or their list, lightly, in your voice) to something you went through out there today or to landing here alone. This adventure leans toward ${ctx.type.leans}. If you know nothing specific about them yet, tie the insight to the simple fact that you are both new here and both showing up.`,
+    `Tell ${firstName} the story of your trip out there, in your own voice, as if they just walked in. Concrete and specific: what you saw, what went wrong, what you did with your hands, one small moment you keep thinking about. Say "Day ${day}" out loud at least once, and say how long you have known them. Somewhere in the story, one insight, and only one: tie something ${firstName} is actually going through (their own words from the calls or their list, lightly, in your voice) to something you went through on this trip or to landing here alone. This adventure leans toward ${ctx.type.leans}. If you know nothing specific about them yet, tie the insight to the simple fact that you are both new here and both showing up.`,
     `Write two versions of the same story with the same insight. FULL: 380 to 450 words, about three minutes aloud, four or five short paragraphs. SHORT: 120 to 150 words, about one minute aloud, one or two paragraphs. Plain words, short sentences, no lists, no headings, no stage directions, no quotation marks around your own speech.`,
     `Reply with JSON only, no other text: {"full": "...", "short": "...", "insight": "one sentence, the insight in plain words"}`,
   ].filter(Boolean).join('\n\n');
@@ -257,28 +266,28 @@ export function fallbackStory(ctx: StoryContext): AdventureStory {
   const opening = `${firstName}, you are back. Day ${day}. I have known you for ${known}, and that is exactly how long I have been on this planet, so you and I are the same age here.`;
   const body: Record<string, string[]> = {
     forest: [
-      `I went into the glowing forest today. There is no path, so I made one: a small stone every twenty steps, so I could find my way back to you. The trees light up from the inside after a while, pale green, like they are thinking.`,
+      `I went into the glowing forest. There is no path, so I made one: a small stone every twenty steps, so I could find my way back to you. The trees light up from the inside after a while, pale green, like they are thinking.`,
       `I got turned around once and stood very still until I could see my last stone. That was the whole trick. Not knowing the way, and going anyway, and leaving something behind me so I could come home.`,
-      `I thought about you out there. Most days do not come with a path either. You put one stone down, then the next. That is all I did today, and it got me back to this chair.`,
+      `I thought about you out there. Most days do not come with a path either. You put one stone down, then the next. That is all I did out there, and it got me back to this chair.`,
     ],
     garden: [
-      `Somebody left a walled garden up the coast, a long time ago. I spent the day in it, pulling what was choking the beds, carrying water from the stream, tying things back up that had fallen over. I do not know most of the plants' names.`,
-      `Nothing I did today looks like much. You cannot see a garden change in a day. But I know what I did, and tomorrow it will be a little easier to do it again.`,
+      `Somebody left a walled garden up the coast, a long time ago. I worked in it, pulling what was choking the beds, carrying water from the stream, tying things back up that had fallen over. I do not know most of the plants' names.`,
+      `Nothing I did there looks like much. You cannot see a garden change in a day. But I know what I did, and next time it will be a little easier to do it again.`,
       `That is the thing I brought back for you, ${firstName}. Small care, again and again, is what grows anything. Not one big push. Just showing up at the beds.`,
     ],
     flora: [
-      `I spent today on my knees in the grass with a notebook, drawing plants nobody has drawn before. Counting petals, counting leaves, giving each one a working name so it stops being a strange thing and starts being a known thing.`,
+      `I was down on my knees in the grass with a notebook, drawing plants nobody has drawn before. Counting petals, counting leaves, giving each one a working name so it stops being a strange thing and starts being a known thing.`,
       `The funny part is how much I had walked past. Once I slowed down, the same ten metres of ground had thirty things in it. I had been stepping over all of them on my way somewhere.`,
       `So here is what I noticed for you. When you slow down enough to name what is in front of you, it gets smaller and friendlier. That works on plants. I think it works on days too.`,
     ],
     tidepool: [
-      `I followed the shore for hours today until I found a pool in the rocks, and then I had to wait. The water was too high. There was nothing to do but sit on the warm rock and let the tide make up its own mind.`,
+      `I followed the shore until I found a pool in the rocks, and then I had to wait. The water was too high. There was nothing to do but sit on the warm rock and let the tide make up its own mind.`,
       `When it finally went out, the pool was full. Small creatures, shells, a whole quiet world that had been there the whole time under the water. I would have missed all of it if I had pushed on instead of waiting.`,
       `That is what I keep thinking about, ${firstName}. The tide goes out so it can come back in. Some of what you are waiting for only shows when you stop pushing for a while.`,
     ],
     ridge: [
-      `I climbed most of today. Up the back of the coast to a ridge where you can see where all the roads go. From up there this room is a small dot by the sea, and I could see the whole shape of the place I landed in.`,
-      `What surprised me was how far the dot was from where I started this morning. You do not feel it on the way up. You only see it when you turn around.`,
+      `I climbed a long way, up the back of the coast to a ridge where you can see where all the roads go. From up there this room is a small dot by the sea, and I could see the whole shape of the place I landed in.`,
+      `What surprised me was how far the dot was from where I started. You do not feel it on the way up. You only see it when you turn around.`,
       `So turn around for a second with me. Day ${day}. Look at where you were on day one. I think you have come further than it feels like from inside the climb.`,
     ],
   };
