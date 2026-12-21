@@ -1,7 +1,7 @@
 /**
  * Zone3 — the daily opener (Derrick, 2026-12-03, after Finch's day screen): the first time the room is opened on a
  * given day it shows "Day N", one introspective line, a square picture with the day's inspiration on it, and the
- * energy ask ("Help Orbit fill up on energy today, so she can get out to explore and grow"), then Start today.
+ * energy ask ("Help Orbit fill up on energy today. It brings her home from exploring sooner."), then Start today.
  *
  * Thirty days of content; day 31 starts the cycle again. Nothing here names a count ("two weeks in"), because the
  * Day N line above carries that. Client-safe, no I/O. Pictures: public/game/daily/dayNN.jpg (square, 768 px:
@@ -89,10 +89,11 @@ export function dailyOpener(day: number): DailyOpener {
 }
 
 
-/** "Help Orbit fill up on energy today, so she can get out to explore and grow." */
+/** "Help Orbit fill up on energy today. It brings her home from exploring sooner." */
 export function energyAsk(avatarId: string, avatarName: string): string {
-  const who = pronounsFor(avatarId).she;   // Orbit she, Vinyl he, anyone else they
-  return `Help ${avatarName} fill up on energy today, so ${who} can get out to explore and grow.`;
+  const who = pronounsFor(avatarId).him;   // Orbit her, Vinyl him, anyone else them
+  // copy check 2026-12-21: energy is never needed to go out (any day the player sends her); it brings her home sooner
+  return `Help ${avatarName} fill up on energy today. It brings ${who} home from exploring sooner.`;
 }
 
 /** The player's local calendar day, for "seen today" (device clock; the opener is per device, like the chat-hidden flag). */

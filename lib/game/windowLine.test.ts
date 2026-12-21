@@ -65,7 +65,7 @@ describe('prompt', () => {
     expect(user).toMatch(/forward-looking/); expect(user).not.toMatch(/actually said/);
     expect(user).not.toMatch(/already said/);
   });
-  it('in the room it knows what Orbit has gathered for going outside, as her life and never as a reward', () => {
+  it('in the room it knows what Orbit has gathered for life out there, as her life and never as a reward', () => {
     const { user } = buildWindowLinePrompt('Derrick', 'Orbit', { ...ctxBase, has: [{ name: 'Dawn helmet', does: 'The first thing she needs to step outside.' }, { name: 'Tide map', does: 'Shows where the sea is safe to cross.' }] });
     expect(user).toMatch(/first shelter on a planet/); expect(user).toMatch(/So far you have: dawn helmet \(The first thing she needs to step outside\); tide map \(Shows where the sea is safe to cross\)\./);
     expect(user).toMatch(/never as a reward, a list or a hint at what comes next/);
