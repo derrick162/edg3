@@ -46,8 +46,8 @@ describe('each guide gets their own words (Orbit she, Vinyl he)', () => {
     expect(user).toContain('"him" means you, Vinyl');
   });
   it('the daily energy ask uses the guide\'s pronoun', () => {
-    expect(energyAsk('a01', 'Vinyl')).toContain('so he can');
-    expect(energyAsk('a04', 'Orbit')).toContain('so she can');
+    expect(energyAsk('a01', 'Vinyl')).toContain('brings him home');
+    expect(energyAsk('a04', 'Orbit')).toContain('brings her home');
   });
 });
 

@@ -17,7 +17,8 @@ import { ROOM_CLOSING_STYLES } from './prompt';
 import { callSignals } from './items';
 import { ADVENTURE_TYPES, buildAdventureStoryPrompt, fallbackStory } from './adventure';
 import { VOICEMAIL_FALLBACK_LINES } from './voicemail';
-import { FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES, NEEDS_TWO_CALLS, WINDOW_ANGLES } from './windowLine';
+import { FALLBACK_WINDOW_LINES, FRESH_FALLBACK_WINDOW_LINES, NEEDS_TWO_CALLS, WINDOW_ANGLES, buildWindowLinePrompt } from './windowLine';
+import { energyAsk } from './dailyOpener';
 
 /** Features that do not exist yet. A BUILT milestone must not promise any of them. Remove a word when it ships. */
 const NOT_BUILT_YET = [/\bwater(ing|s)?\b/i, /photo .*flower/i, /\bvoice clips?\b/i, /your own voice/i, /\boverlook\b/i, /\btrail\b/i];
@@ -265,5 +266,17 @@ describe('game text matches the game', () => {
     }
     // a call ends at GAME_CALL_MAX_SECONDS (15 minutes), so no page says it can run as long as you like
     for (const f of ['app/zone3/page.tsx', 'app/game/MessagePanel.tsx']) expect(readFileSync(f, 'utf8')).not.toMatch(/as long as you like/);
+  });
+  it('nothing says the guide needs things, or energy, to go outside (daily copy check 2026-12-21)', () => {
+    // she can be sent out any day: energy only brings her home sooner, and no item is needed to go
+    expect(energyAsk('a04', 'Orbit')).not.toMatch(/so she can get out/);
+    expect(energyAsk('a04', 'Orbit')).toMatch(/brings her home from exploring sooner/);
+    const base = { firstName: 'Derrick', avatarName: 'Orbit', dateStr: 'Monday December 21', question: 'What made you smile today?', isFirstGameCall: true, previousEcho: null };
+    const first = buildGameSystemPrompt({ ...base, outings: { count: 0, last: null } });
+    expect(first).not.toMatch(/what you need to go (out there|outside)/);
+    expect(first).toMatch(/can head out any day Derrick sends you/);
+    const win = buildWindowLinePrompt('Derrick', 'Orbit', { firstName: 'Derrick', avatarName: 'Orbit', persona: '', timeOfDay: 'evening', calls: [], goals: [], recentLines: [], angle: 'x', has: [{ name: 'Canteen', does: 'Fresh water on long days.' }] } as never).user;
+    expect(win).not.toMatch(/need to go out/);
+    expect(readFileSync('app/game/GuideCard.tsx', 'utf8')).not.toMatch(/for going outside/);
   });
 });

@@ -40,7 +40,7 @@ function YourItems({ items, onOpen, avatarName }: { items: WorldStateItem[]; onO
   return (
     <>
       <div style={SECTION_LABEL}>Your items</div>
-      {have.length === 0 && <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: '0 0 12px' }}>Nothing here yet. Everything {avatarName} gathers for going outside comes from what you do and say in real life.</p>}
+      {have.length === 0 && <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: '0 0 12px' }}>Nothing here yet. Everything {avatarName} gathers for life out there comes from what you do and say in real life.</p>}
       {have.map(i => (
         <div key={i.id} className="glass-card" role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined} onClick={() => open(i)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } }}
           style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', marginBottom: 8, cursor: onOpen ? 'pointer' : 'default' }}>

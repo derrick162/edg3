@@ -33,9 +33,9 @@ describe('daily opener', () => {
   });
 
   it('asks the player to fill the guide up, with the right pronoun', () => {
-    expect(energyAsk('a04', 'Orbit')).toBe('Help Orbit fill up on energy today, so she can get out to explore and grow.');
-    expect(energyAsk('a01', 'Vinyl')).toMatch(/so he can/);
-    expect(energyAsk('a09', 'Patch')).toMatch(/so they can/);
+    expect(energyAsk('a04', 'Orbit')).toBe('Help Orbit fill up on energy today. It brings her home from exploring sooner.');
+    expect(energyAsk('a01', 'Vinyl')).toMatch(/brings him home/);
+    expect(energyAsk('a09', 'Patch')).toMatch(/brings them home/);
   });
 
   it('keys "seen today" by the local calendar day', () => {
