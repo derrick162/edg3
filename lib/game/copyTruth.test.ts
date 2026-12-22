@@ -279,4 +279,10 @@ describe('game text matches the game', () => {
     expect(win).not.toMatch(/need to go out/);
     expect(readFileSync('app/game/GuideCard.tsx', 'utf8')).not.toMatch(/for going outside/);
   });
+  it('reflections and the calls list say what is so (daily copy check 2026-12-22)', () => {
+    // no call rings before QUIET_HOURS_END (7 AM), reflections included, so the landing page does not say "whenever"
+    expect(readFileSync('app/zone3/page.tsx', 'utf8')).not.toMatch(/whenever you want one/);
+    // every game call is recorded, so the calls list does not say only calls "from now on" keep the audio
+    expect(readFileSync('app/game/CallsPanel.tsx', 'utf8')).not.toMatch(/from now on/);
+  });
 });
