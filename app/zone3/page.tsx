@@ -48,7 +48,7 @@ const FEATURES = [
   { k: 'Goals', title: 'Small habits, one tap', shots: [{ file: 'goals.webp', w: 780, h: 1185, alt: "Today's goals: take Orbit's call, lights out 15 minutes earlier and a stretch break ticked off; a walk, a gratitude call and stepping outside still to do" }],
     text: 'A short list built from what you tell Orbit when you join: lights out earlier, a walk, a stretch. Tick one off, snap a photo, or let Orbit call you for it. Each one adds energy.' },
   { k: 'Reflections', title: 'Talk it through', shots: [{ file: 'reflections.webp', w: 780, h: 1114, alt: 'Reflections: six themes (Night, Calm, Deep dives, Energize, Morning, Big picture) and calls like Work cooldown, Thoughts dump, Mood check and Feel better' }],
-    text: 'Pick one and Orbit phones you with the question, then takes it from there. A few minutes, out loud, whenever you want one.', all: true },
+    text: 'Pick one and Orbit phones you with the question, then takes it from there. A few minutes, out loud, any time from 7 in the morning.', all: true },
   { k: 'Insights', title: 'What Orbit noticed', shots: [
       { file: 'insights-call.webp', w: 780, h: 895, alt: "Insights: energy call by call, and one call's reading: mixed, medium energy, what was on your mind, what went well, what gave and took your energy, each in your own words" },
       { file: 'insights-patterns.webp', w: 780, h: 487, alt: 'Across calls: what keeps coming up, and a gentle note that the work launch has come up on four calls and never yet as something going well' }],
