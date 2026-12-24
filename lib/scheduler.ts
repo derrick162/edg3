@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { autoCallsPaused } from './callsPaused';
 import { randomBytes } from 'node:crypto';
 import { format } from 'date-fns';
 import { getDb } from './db';
@@ -565,12 +566,14 @@ export function startScheduler() {
   // runNightlyContextPacks filters by local hour + skips already-built packs, so this is
   // cheap on the 23 non-matching hours. Activates once Core exports buildBriefingContextPack.
   cron.schedule('0 * * * *', () => {
+    if (autoCallsPaused()) return; // no morning call to prepare for, so no Claude spend
     runNightlyContextPacks().catch(e => console.error('[scheduler] runNightlyContextPacks failed:', e));
   });
 
   // Daily at 11pm UTC: compute + persist the Edg3 Score for every active user so the
   // sparkline trend stays continuous even on days they don't open the dashboard (R19 T5).
   cron.schedule('0 23 * * *', () => {
+    if (autoCallsPaused()) return; // the score asks Claude to compare the calendar with priorities
     runNightlyScores().catch(e => console.error('[scheduler] runNightlyScores failed:', e));
   });
 
@@ -579,6 +582,7 @@ export function startScheduler() {
   // the other). Synthesis is dynamic-imported inside the sweep to keep its LLM deps lazy.
   cron.schedule('0 4 * * 0', () => {
     decayFactConfidenceScores();
+    if (autoCallsPaused()) return; // the summaries below are written by Claude
     runWeeklySynthesisSweep().catch(e => console.error('[scheduler] runWeeklySynthesisSweep failed:', e));
     // Self-gates to the first Sunday of the month — runs the lifetime-profile consolidation ~monthly.
     runMonthlyConsolidationSweep().catch(e => console.error('[scheduler] runMonthlyConsolidationSweep failed:', e));
@@ -605,15 +609,6 @@ export function startScheduler() {
 }
 
 // Exported for testing (injectable `now` makes time-based logic deterministic in tests).
-/**
- * Founder kill switch (2026-11-03, post-freeze): AUTO_CALLS_PAUSED=1 on the Railway service stops every
- * AUTOMATIC outbound call (the daily briefing + the Whoop gratitude auto-call). User-initiated calls
- * (dashboard "call me now", journal) and inbound calls are untouched. Unset/anything else = calls run.
- */
-export function autoCallsPaused(): boolean {
-  return process.env.AUTO_CALLS_PAUSED?.trim() === '1';
-}
-
 export async function checkAndInitiateCalls(now: Date = new Date()) {
   if (autoCallsPaused()) return;
   const db = getDb();

@@ -9,10 +9,11 @@
  * `checkAndInitiateGameCalls` is the daily sweep, ticked by the scheduler's minute cron. It is
  * independent of the briefing sweep: its own call time (game_players.call_time), its own
  * once-per-local-day guard (game_calls.call_date), and NO automatic retry — a missed call leaves
- * the world as it was. AUTO_CALLS_PAUSED (the briefing kill switch) does not gate it; players
- * opt in explicitly and can pause from the game.
+ * the world as it was. AUTO_CALLS_PAUSED=1 (the founder kill switch,
+ * lib/callsPaused.ts) stops the sweep for everyone; a player can also pause their own from the game.
  */
 import { whenSaid } from './dayAware';
+import { autoCallsPaused } from '../callsPaused';
 import { place } from './mode';
 import { todayFor } from './goals';
 import { gameQueries, briefingQueries, userQueries, effectiveTimezone, type User } from '../db';
@@ -265,6 +266,7 @@ export function isDueNow(callTime: string, nowHHMM: string, graceMinutes = GAME_
 
 /** Daily sweep — called from the scheduler's minute tick. One scheduled attempt per local day. */
 export async function checkAndInitiateGameCalls(now: Date = new Date()): Promise<void> {
+  if (autoCallsPaused()) return;
   let players: ReturnType<typeof gameQueries.activePlayersWithUsers>;
   try { players = gameQueries.activePlayersWithUsers(); } catch (err) { console.error('[game] sweep: failed to list players', err); return; }
   for (const p of players) {

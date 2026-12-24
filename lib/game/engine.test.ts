@@ -178,6 +178,15 @@ describe('daily sweep', () => {
     expect(calls).toEqual([{ user_id: 1, trigger: 'scheduled', status: 'calling', question_text: OPENING_QUESTION.text }]);
     const b = getDb().prepare('SELECT is_game, content FROM briefings WHERE user_id = 1').get() as { is_game: number; content: string };
     expect(b.is_game).toBe(1); expect(b.content).toContain('[Game]');
+    // the founder switch stops every player, and the game says so
+    makeUser(5); gameQueries.upsertPlayer(5, 'a04', '09:00');
+    process.env.AUTO_CALLS_PAUSED = '1';
+    try {
+      await checkAndInitiateGameCalls(now);
+      expect(buildWorldState(5).player?.callsOff).toBe(true);
+    } finally { delete process.env.AUTO_CALLS_PAUSED; }
+    expect((getDb().prepare('SELECT COUNT(*) AS n FROM game_calls').get() as { n: number }).n).toBe(1);
+    expect(buildWorldState(5).player?.callsOff).toBe(false);
     // not due at 10:00
     makeUser(4); gameQueries.upsertPlayer(4, 'a04', '09:00');
     await checkAndInitiateGameCalls(new Date('2026-12-01T15:00:00Z'));

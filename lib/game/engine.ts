@@ -8,6 +8,7 @@
  *
  * `buildWorldState` is the read side the game page consumes.
  */
+import { autoCallsPaused } from '../callsPaused';
 import { proFor } from './pronouns';
 import { gameQueries, userQueries, effectiveTimezone, type GameWorldItem, type GameCall, type GamePlayer } from '../db';
 import {
@@ -183,7 +184,7 @@ export interface PhotoWorldItem {
 }
 
 export interface WorldState {
-  player: { avatarId: string; avatarName: string; callTime: string; active: boolean; createdAt: string; onboarded: boolean; energy: number; seenCallId: number | null; seenEnergy: number | null } | null;
+  player: { avatarId: string; avatarName: string; callTime: string; active: boolean; /** the founder switch: no daily calls for anyone, whatever the player chose */ callsOff: boolean; createdAt: string; onboarded: boolean; energy: number; seenCallId: number | null; seenEnergy: number | null } | null;
   items: WorldStateItem[];
   photoItems: PhotoWorldItem[];
   undiscovered: number;
@@ -309,6 +310,7 @@ export function buildWorldState(userId: number): WorldState {
       avatarName: avatarById(player.avatar_id)?.name ?? 'You',
       callTime: player.call_time,
       active: !!player.active,
+      callsOff: autoCallsPaused(),
       createdAt: player.created_at,
       onboarded: !!player.onboarded_at,
       energy: player.energy ?? 0,

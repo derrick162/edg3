@@ -6,6 +6,7 @@ import { User, priorityQueries, notificationLogQueries, effectiveTimezone, getDb
 import { sendPushToUser } from './push';
 import { getLatestRecovery } from './whoop';
 import { computeAlignment } from './alignment';
+import { autoCallsPaused } from './callsPaused';
 import { getWeekEvents } from './calendar';
 import { todayInTz, nowParts } from './time';
 
@@ -36,6 +37,7 @@ export async function maybeLowRecoveryAlert(user: User): Promise<boolean> {
 
 /** Job B — priority gap alert. Returns true if a push was sent. `now` drives the weekday gate. */
 export async function maybePriorityGapAlert(user: User, now: Date = new Date()): Promise<boolean> {
+  if (autoCallsPaused()) return false; // this check asks Claude; the recovery alert above does not
   // Tue–Thu only (Mon is low-signal, Fri too late) — gate on the user's LOCAL weekday. This is a
   // self-gate inside the job (the sweep just calls it every tick), preserving the R14 timing intent.
   const localDay = new Date(now.toLocaleString('en-US', { timeZone: effectiveTimezone(user) })).getDay(); // 0=Sun…6=Sat
@@ -95,7 +97,7 @@ export async function runProactiveNotifications(now: Date = new Date()): Promise
  * Self-gated + best-effort: a per-user failure never aborts the sweep. Injectable `now` for tests.
  */
 export async function runGratitudeAutoCall(now: Date = new Date()): Promise<void> {
-  if (process.env.AUTO_CALLS_PAUSED?.trim() === '1') return; // founder kill switch — see autoCallsPaused() in lib/scheduler.ts
+  if (autoCallsPaused()) return; // founder kill switch, see lib/callsPaused.ts
   const users = getDb().prepare('SELECT * FROM users WHERE gratitude_mode = 1').all() as User[];
   if (!users.length) return;
   // Dynamic import avoids a static cycle (scheduler imports this module).

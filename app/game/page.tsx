@@ -520,7 +520,7 @@ export default function GamePage() {
       )}
       <div style={{ position: 'relative', flex: ROOM_MODE ? '0 1 480px' : 1, minWidth: 0, width: '100%' }}>
       {ROOM_MODE ? (
-        <Room avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy} active={state.player.active} callTime={fmtTime(state.player.callTime)}
+        <Room avatarId={state.player.avatarId} avatarName={avatarName} firstName={state.firstName} inFlight={state.inFlight} busy={busy} active={state.player.active && !state.player.callsOff} callTime={fmtTime(state.player.callTime)}
           pending={pending} onOpenItem={(it) => openCard(it)}
           view={homeView} windowLine={windowLine} onToggleWindow={toggleWindow}
           homeKey={homeKey} onCall={(goalId) => { void callNow(goalId); }} onReflectionCall={(id) => { void callNow(undefined, id); }} onPhoto={(g) => { setCaptureGoal(g); setPanel('capture'); }} onEnergy={() => { void load(false); }}
@@ -574,7 +574,7 @@ export default function GamePage() {
         </button>
         <Chip>
           {state.inFlight ? <span style={{ color: 'var(--edg-green-light)' }}>● {avatarName} is calling you now…</span> : state.wrappingUp ? <span style={{ color: 'var(--edg-green-light)' }}>✦ {avatarName} is thinking about your call…</span>
-            : state.player.active ? <span>📞 {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b></span>
+            : state.player.active && !state.player.callsOff ? <span>📞 {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b></span>
             : <span style={{ color: 'var(--warning)' }}>⏸ Daily calls paused</span>}
         </Chip>
         <div style={{ flex: 1 }} />
@@ -835,9 +835,9 @@ export default function GamePage() {
       {/* settings */}
       {panel === 'settings' && (
         <Modal onClose={() => setPanel('none')} title="Settings">
-          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{state.player.active ? <>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).{state.player.callTime < '07:00' ? ' Calls before 7 AM are held back, so pick 7 AM or later to be sure it rings.' : ''}</> : <>Daily calls are paused. When you turn them back on, {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).</>} One question, in your own words. {place('Your town changes after each answer.', `Some calls bring ${avatarName} something new.`)} Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
+          <p style={{ color: 'var(--edg-fg-soft)', fontSize: 14 }}>{state.player.callsOff ? <>Daily calls are switched off for now. You can still tap Call me now.</> : state.player.active ? <>{avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).{state.player.callTime < '07:00' ? ' Calls before 7 AM are held back, so pick 7 AM or later to be sure it rings.' : ''}</> : <>Daily calls are paused. When you turn them back on, {avatarName} calls at <b>{fmtTime(state.player.callTime)}</b> ({state.timezone}).</>} One question, in your own words. {place('Your town changes after each answer.', `Some calls bring ${avatarName} something new.`)} Last call: {lastCall ? `${lastCall.date} (${lastCall.status})` : 'none yet'}.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-            {state.player.active
+            {state.player.callsOff ? null : state.player.active
               ? <button type="button" className="btn-secondary" onClick={() => setActive(false)}><Label icon={ICON.pause} size={16}>Pause daily calls</Label></button>
               : <button type="button" className="btn-primary" onClick={() => setActive(true)}><Label icon={ICON.play} size={16}>Resume daily calls</Label></button>}
             <button type="button" className="btn-secondary" onClick={() => { resetupRef.current = true; setState(s => s ? { ...s, player: null } : s); }}>{place('Change companion or time', 'Change guide or call time')}</button>
