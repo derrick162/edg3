@@ -1206,6 +1206,7 @@ Ship small / green / full preflight / log changelog.
 ---
 
 ## Changelog
+- **2026-12-03** — **Quiet hours: midnight calls were not blocked on Node 20 (the version Railway runs).** `isAfterQuietHours` read the local hour with `hour12: false`, which that ICU formats as "24" at midnight, so a 00:xx call counted as hour 24 and passed the 7 AM floor; 1 AM to 6 AM were blocked correctly. New `localHour()` in `lib/vapi.ts` uses `hourCycle: 'h23'` (0..23) and the floor reads from it. Fixes the CI test "midnight and small hours are inside quiet hours" that had been red on master; +1 test pinning midnight to 0.
 - **2026-07-31** — **S10 — trade-alert endpoint auth + abuse guardrails (2490 green).** _(synced master first — S9 now merged `4f895fc` + PR #2 Journaling `9ae004d`; committed local on `security`, awaiting PM merge)_
   - **What it is:** `POST /api/vapi/trade-alert` — Derrick's separate trade-monitor service POSTs `{reason, headline, context, idempotencyKey}` with an `x-trade-alert-key` header; on accept, Edge places an outbound call to Derrick with the alert. This is the **trust surface** (S10 half of the joint C14 ticket); Core (Darren) owns the call-variant.
   - **Machine-authed, not a session route** — like the Vapi webhook, it's authenticated by a shared secret, not `getSession()` (documented in-file so the OWASP sweep doesn't flag it).
